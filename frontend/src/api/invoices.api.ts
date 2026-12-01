@@ -54,6 +54,7 @@ export const invoicesApi = {
     append('commercial_id', payload.commercial_id);
     append('seller_user_id', payload.seller_user_id);
     append('invoice_date', payload.invoice_date);
+    append('date_override_reason', payload.date_override_reason);
     append('payment_type', payload.payment_type);
     append('payer_phone', payload.payer_phone);
     append('comment', payload.comment);

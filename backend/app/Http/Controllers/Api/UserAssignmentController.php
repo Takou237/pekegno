@@ -11,6 +11,7 @@ use App\Models\Department;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Services\ChiefAssignmentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +24,7 @@ class UserAssignmentController extends Controller
 
     public function __construct(
         private readonly ActivityLogger $logger,
+        private readonly ChiefAssignmentService $chiefAssignments,
     ) {}
 
     private function assertUserIsAssignable(User $user): void
@@ -104,49 +106,7 @@ class UserAssignmentController extends Controller
         $user = User::findOrFail($userId);
         $this->assertUserIsAssignable($user);
 
-        DB::transaction(function () use ($agency, $userId) {
-            $oldChiefAssignment = DB::table('user_assignments')
-                ->where('agency_id', $agency->id)
-                ->where('is_primary', true)
-                ->first();
-
-            DB::table('user_assignments')
-                ->where('agency_id', $agency->id)
-                ->where('is_primary', true)
-                ->update(['is_primary' => false]);
-
-            $existing = DB::table('user_assignments')
-                ->where('user_id', $userId)
-                ->where('agency_id', $agency->id)
-                ->first();
-
-            if ($existing) {
-                DB::table('user_assignments')
-                    ->where('user_id', $userId)
-                    ->where('agency_id', $agency->id)
-                    ->update(['is_primary' => true]);
-            } else {
-                DB::table('user_assignments')->insert([
-                    'user_id' => $userId,
-                    'agency_id' => $agency->id,
-                    'department_id' => null,
-                    'is_primary' => true,
-                    'is_department_chief' => false,
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]);
-            }
-
-            if ($oldChiefAssignment && $oldChiefAssignment->user_id !== $userId) {
-                $oldChief = User::find($oldChiefAssignment->user_id);
-                if ($oldChief) {
-                    $this->syncChiefRole($oldChief);
-                    if (! DB::table('user_assignments')->where('user_id', $oldChief->id)->where('is_primary', true)->exists()) {
-                        $this->clearRoleIfOrphaned($oldChief);
-                    }
-                }
-            }
-        });
+        $this->chiefAssignments->promoteToAgencyChief($user, $agency->id);
 
         $this->syncRole($user, 'responsable-agence');
         $agency->load('assignedUsers');

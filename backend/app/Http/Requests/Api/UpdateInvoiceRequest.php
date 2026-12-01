@@ -26,6 +26,7 @@ class UpdateInvoiceRequest extends FormRequest
             'payment_type' => ['nullable', 'string', \App\Support\PaymentMethods::rule()],
             'payer_phone' => ['nullable', 'required_if:payment_type,om,momo,wave', 'string', 'max:50'],
             'invoice_date' => ['nullable', 'date'],
+            'date_override_reason' => ['nullable', 'string', 'max:500'],
             'comment' => ['nullable', 'string', 'max:1000'],
             'advance' => ['nullable', 'numeric', 'min:0'],
             'discount' => ['nullable', 'numeric', 'min:0'],

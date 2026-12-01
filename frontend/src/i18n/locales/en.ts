@@ -1535,6 +1535,8 @@ export default {
     headerCommercial: 'Salesperson (optional)',
     headerCommercialPlaceholder: 'Search a seller…',
     headerDate: 'Date',
+    dateOverrideReason: 'Reason for date override (min. 10 characters)',
+    dateOverrideReasonPlaceholder: 'Explain why the date differs from today…',
     headerPaymentType: 'Payment type',
     paymentCash: 'Cash',
     paymentOm: 'Orange Money',

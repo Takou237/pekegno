@@ -59,6 +59,20 @@ class StoreUserRequest extends FormRequest
                         'Vous n\'êtes pas autorisé à attribuer ce rôle.'
                     );
                 }
+
+                if ($roleName === 'responsable-agence' && ! $this->input('agency_id')) {
+                    $validator->errors()->add(
+                        'agency_id',
+                        'L\'agence est obligatoire pour un chef d\'agence.'
+                    );
+                }
+
+                if ($roleName === 'responsable-departement' && ! $this->input('department_id')) {
+                    $validator->errors()->add(
+                        'department_id',
+                        'Le département est obligatoire pour un chef de département.'
+                    );
+                }
             },
             function (Validator $validator) {
                 $agencyId = $this->input('agency_id');

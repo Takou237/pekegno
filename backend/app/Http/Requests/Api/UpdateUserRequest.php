@@ -64,6 +64,30 @@ class UpdateUserRequest extends FormRequest
                         'Vous n\'êtes pas autorisé à attribuer ce rôle.'
                     );
                 }
+
+                if ($roleName === 'responsable-agence') {
+                    $hasAgency = $this->has('agency_id')
+                        ? (bool) $this->input('agency_id')
+                        : ($target instanceof User && $target->assignments()->exists());
+                    if (! $hasAgency) {
+                        $validator->errors()->add(
+                            'agency_id',
+                            'L\'agence est obligatoire pour un chef d\'agence.'
+                        );
+                    }
+                }
+
+                if ($roleName === 'responsable-departement') {
+                    $hasDept = $this->has('department_id')
+                        ? (bool) $this->input('department_id')
+                        : ($target instanceof User && $target->assignments()->wherePivotNotNull('department_id')->exists());
+                    if (! $hasDept) {
+                        $validator->errors()->add(
+                            'department_id',
+                            'Le département est obligatoire pour un chef de département.'
+                        );
+                    }
+                }
             },
             function (Validator $validator) {
                 $departmentId = $this->input('department_id');

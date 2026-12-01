@@ -265,6 +265,19 @@ class CashClosingService
     }
 
     /**
+     * Vérifie si une journée (ou une journée ultérieure) est déjà clôturée et
+     * non rouverte pour la caisse espèces de l'agence.
+     */
+    public function isDayClosed(string $agencyId, Carbon $date): bool
+    {
+        return CashClosing::query()
+            ->whereNull('reopened_at')
+            ->whereDate('closing_date', '>=', $date->toDateString())
+            ->whereHas('account', fn ($q) => $q->where('agency_id', $agencyId)->where('type', 'cash'))
+            ->exists();
+    }
+
+    /**
      * Validation par le chef d'agence (T2.10) ou la direction — jamais par la
      * personne qui a fait la clôture.
      */

@@ -22,6 +22,8 @@ class AssignRoleRequest extends FormRequest
     {
         return [
             'role_id' => ['required', 'string', 'exists:roles,id'],
+            'agency_id' => ['sometimes', 'nullable', 'uuid', 'exists:agencies,id'],
+            'department_id' => ['sometimes', 'nullable', 'uuid', 'exists:departments,id'],
         ];
     }
 

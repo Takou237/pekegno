@@ -269,6 +269,7 @@ export default function UserListPage() {
   // directeur général est rattaché à un pays, pas à une agence).
   const createRoleName = roles.find((r) => r.id === createForm.role_id)?.name ?? '';
   const createAgencyRequired = !['super-admin', 'direction-generale', 'directeur'].includes(createRoleName);
+  const createDepartmentRequired = createRoleName === 'responsable-departement';
   const createDepartmentOptions = useMemo(
     () =>
       (agencies.find((a) => a.id === createForm.agency_id)?.departments ?? [])
@@ -1167,8 +1168,9 @@ export default function UserListPage() {
           </Select>
 
           <Select
-            label={t('users.optionalDepartment')}
+            label={createDepartmentRequired ? t('users.department') : t('users.optionalDepartment')}
             value={createForm.department_id ?? ''}
+            required={createDepartmentRequired}
             onChange={(e) => setCreateForm((p) => ({ ...p, department_id: e.target.value }))}
             disabled={!createForm.agency_id}
             error={createErrors.department_id}

@@ -13,6 +13,7 @@ use App\Models\Department;
 use App\Models\Trainer;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Services\ChiefAssignmentService;
 use App\Services\CommercialProfileService;
 use App\Services\WelcomeEmailService;
 use Illuminate\Http\JsonResponse;
@@ -38,6 +39,7 @@ class UserController extends Controller
         private readonly ActivityLogger $logger,
         private readonly WelcomeEmailService $welcomeEmailService,
         private readonly CommercialProfileService $commercialProfileService,
+        private readonly ChiefAssignmentService $chiefAssignments,
     ) {}
 
     private function parseWith(Request $request): array
@@ -373,6 +375,13 @@ class UserController extends Controller
                 ]);
             }
 
+            $roleName = $user->role?->name;
+            if ($roleName === 'responsable-agence' && $agencyId) {
+                $this->chiefAssignments->promoteToAgencyChief($user, $agencyId);
+            } elseif ($roleName === 'responsable-departement' && $departmentId) {
+                $this->chiefAssignments->promoteToDepartmentChief($user, $departmentId);
+            }
+
             return $user;
         });
 
@@ -478,6 +487,23 @@ class UserController extends Controller
 
             if ($assignmentChanged) {
                 $this->syncAssignment($user, $newAgencyId, $newDepartmentId);
+            }
+
+            $updatedRoleName = $user->fresh()?->role?->name;
+            if ($updatedRoleName === 'responsable-agence') {
+                $targetAgencyId = $assignmentChanged
+                    ? $newAgencyId
+                    : DB::table('user_assignments')->where('user_id', $user->id)->value('agency_id');
+                if ($targetAgencyId) {
+                    $this->chiefAssignments->promoteToAgencyChief($user, $targetAgencyId);
+                }
+            } elseif ($updatedRoleName === 'responsable-departement') {
+                $targetDeptId = $assignmentChanged
+                    ? $newDepartmentId
+                    : DB::table('user_assignments')->where('user_id', $user->id)->whereNotNull('department_id')->value('department_id');
+                if ($targetDeptId) {
+                    $this->chiefAssignments->promoteToDepartmentChief($user, $targetDeptId);
+                }
             }
 
             $this->syncProfiles($user);

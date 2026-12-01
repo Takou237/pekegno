@@ -112,6 +112,7 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
   const [payMethod, setPayMethod] = useState<PaymentMethod>('cash');
   const [payComment, setPayComment] = useState('');
   const [payPaidAt, setPayPaidAt] = useState('');
+  const [payDateOverrideReason, setPayDateOverrideReason] = useState('');
   const [payErrors, setPayErrors] = useState<Record<string, string>>({});
   const [paySubmitting, setPaySubmitting] = useState(false);
 
@@ -134,6 +135,10 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
   const [editSellerUserId, setEditSellerUserId] = useState('');
   const [editPaymentType, setEditPaymentType] = useState<'' | PaymentMethod>('');
   const [editInvoiceDate, setEditInvoiceDate] = useState('');
+  const [editDateOverrideReason, setEditDateOverrideReason] = useState('');
+  const canOverrideDate = ['super-admin', 'direction-generale', 'directeur'].includes(
+    currentUser?.role?.name ?? ''
+  );
   const [editPayerPhone, setEditPayerPhone] = useState('');
   const [editAdvance, setEditAdvance] = useState('');
   const [editDiscount, setEditDiscount] = useState('');
@@ -268,6 +273,7 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
     setPayAmount('');
     setPayComment('');
     setPayPaidAt(todayLocal());
+    setPayDateOverrideReason('');
     setPayErrors({});
   }
 
@@ -287,6 +293,7 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
     setEditPaymentType(invoice.payment_type ?? '');
     setEditComment(invoice.comment ?? '');
     setEditInvoiceDate(String(invoice.invoice_date ?? '').slice(0, 10));
+    setEditDateOverrideReason('');
     setEditPayerPhone(invoice.payer_phone ?? '');
     setEditAdvance(invoice.declared_advance ?? '');
     setEditDiscount(invoice.discount ?? '0');
@@ -330,10 +337,12 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
     setPayErrors({});
     try {
       const knownIds = new Set((invoice.payments ?? []).map((p) => p.id));
+      const isPayDateOverridden = canOverrideDate && payPaidAt !== todayLocal();
       const updated = await invoicesApi.pay(invoice.id, {
         amount,
         payment_method: payMethod,
-        paid_at: payPaidAt ? businessInstantForDay(payPaidAt) : undefined,
+        paid_at: canOverrideDate && payPaidAt ? businessInstantForDay(payPaidAt) : undefined,
+        date_override_reason: isPayDateOverridden ? payDateOverrideReason.trim() : undefined,
         comment: payComment || undefined,
       });
       showToast(t('invoices.paid'), 'success');
@@ -522,12 +531,14 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
     setEditErrors({});
     try {
       const freeClientName = editClientId.startsWith(FREE_TEXT_PREFIX) ? editClientId.slice(FREE_TEXT_PREFIX.length) : '';
+      const isEditDateOverridden = canOverrideDate && editInvoiceDate !== String(invoice.invoice_date ?? '').slice(0, 10);
       const updated = await invoicesApi.update(invoice.id, {
         client_id: freeClientName ? null : editClientId || null,
         client_name: freeClientName || null,
         commercial_id: editSellerIsTrainer ? null : editCommercialId || null,
         seller_user_id: editSellerUserId || null,
-        invoice_date: editInvoiceDate,
+        invoice_date: canOverrideDate ? editInvoiceDate : undefined,
+        date_override_reason: isEditDateOverridden ? editDateOverrideReason.trim() : undefined,
         payment_type: editPaymentType || null,
         payer_phone: requiresPayerPhone(editPaymentType) ? editPayerPhone.trim() : null,
         comment: editComment || null,
@@ -1206,8 +1217,20 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
               type="date"
               value={payPaidAt}
               onChange={(e) => setPayPaidAt(e.target.value)}
+              disabled={!canOverrideDate}
             />
           </div>
+          {canOverrideDate && payPaidAt !== todayLocal() && (
+            <Input
+              label={t('invoices.dateOverrideReason')}
+              value={payDateOverrideReason}
+              onChange={(e) => setPayDateOverrideReason(e.target.value)}
+              placeholder={t('invoices.dateOverrideReasonPlaceholder')}
+              required
+              minLength={10}
+              error={payErrors.date_override_reason}
+            />
+          )}
           <Input
             label={t('invoices.payComment')}
             value={payComment}
@@ -1386,8 +1409,20 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
                 type="date"
                 value={editInvoiceDate}
                 onChange={(event) => setEditInvoiceDate(event.target.value)}
+                disabled={!canOverrideDate}
                 error={editErrors.invoice_date}
               />
+              {canOverrideDate && editInvoiceDate !== String(invoice?.invoice_date ?? '').slice(0, 10) && (
+                <Input
+                  label={t('invoices.dateOverrideReason')}
+                  value={editDateOverrideReason}
+                  onChange={(event) => setEditDateOverrideReason(event.target.value)}
+                  placeholder={t('invoices.dateOverrideReasonPlaceholder')}
+                  required
+                  minLength={10}
+                  error={editErrors.date_override_reason}
+                />
+              )}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Select
                   label={t('invoices.headerPaymentType')}

@@ -96,10 +96,16 @@ export function CreateUserModal({
       .catch(() => {});
   }, [isOpen, departmentAgencyId, fixedDepartmentId]);
 
+  // Agence obligatoire, sauf pour les rôles globaux (super-admin, directeur général).
+  const roleName = roles.find((r) => r.id === form.role_id)?.name ?? '';
+  const agencyRequired = !fixedAgencyId && !['super-admin', 'direction-generale', 'directeur'].includes(roleName);
+  const departmentRequired = !fixedDepartmentId && roleName === 'responsable-departement';
+
   const departmentSelect = (
     <Select
-      label={t('users.optionalDepartment')}
+      label={departmentRequired ? t('users.department') : t('users.optionalDepartment')}
       value={form.department_id ?? ''}
+      required={departmentRequired}
       onChange={(e) => setForm((p) => ({ ...p, department_id: e.target.value }))}
       disabled={!departmentAgencyId}
       error={errors.department_id}
@@ -112,10 +118,6 @@ export function CreateUserModal({
       ))}
     </Select>
   );
-
-  // Agence obligatoire, sauf pour les rôles globaux (super-admin, directeur général).
-  const roleName = roles.find((r) => r.id === form.role_id)?.name ?? '';
-  const agencyRequired = !fixedAgencyId && !['super-admin', 'direction-generale', 'directeur'].includes(roleName);
 
   // Le directeur (rattaché à un pays) se crée depuis la page Utilisateurs,
   // qui demande son pays : pas depuis une agence ou un département.

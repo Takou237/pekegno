@@ -5,11 +5,13 @@ namespace Tests\Feature;
 use App\Models\ActivityLog;
 use App\Models\Agency;
 use App\Models\Country;
+use App\Models\Department;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -96,5 +98,57 @@ class RoleRestructureTest extends TestCase
         $this->assertNull($scope->agencyIds($this->user('direction-generale', ['country_id' => $cmr->id])));
         $this->assertTrue($this->user('direction-generale')->hasPermission('n-importe.quoi'));
         $this->assertFalse($director->hasFullAccess());
+    }
+
+    public function test_general_director_and_super_admin_can_assign_chief_and_cm_roles_and_dg_cannot_assign_super_admin(): void
+    {
+        $agency = Agency::factory()->create();
+        $department = Department::factory()->create(['agency_id' => $agency->id]);
+
+        Sanctum::actingAs($this->user('direction-generale'));
+
+        $payload = fn (string $role, string $login, array $extra = []) => [
+            'username' => $login, 'email' => "{$login}@example.com", 'first_name' => 'X', 'last_name' => 'Y',
+            'role_id' => Role::where('name', $role)->value('id'),
+        ] + $extra;
+
+        // Chef d'agence sans agence -> 422 ; avec agence -> 201 + is_primary=true
+        $this->postJson('/api/users', $payload('responsable-agence', 'chief_missing'))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('agency_id');
+
+        $chiefRes = $this->postJson('/api/users', $payload('responsable-agence', 'chief1', ['agency_id' => $agency->id]))
+            ->assertCreated();
+        $chiefId = $chiefRes->json('id') ?? $chiefRes->json('data.id');
+        $this->assertNotNull($chiefId);
+        $this->assertTrue((bool) DB::table('user_assignments')->where('user_id', $chiefId)->where('agency_id', $agency->id)->value('is_primary'));
+
+        // Chef de département sans département -> 422 ; avec département -> 201 + department_chiefs
+        $this->postJson('/api/users', $payload('responsable-departement', 'dchief_missing', ['agency_id' => $agency->id]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('department_id');
+
+        $dchiefRes = $this->postJson('/api/users', $payload('responsable-departement', 'dchief1', [
+            'agency_id' => $agency->id,
+            'department_id' => $department->id,
+        ]))->assertCreated();
+        $dchiefId = $dchiefRes->json('id') ?? $dchiefRes->json('data.id');
+        $this->assertNotNull($dchiefId);
+        $this->assertTrue(DB::table('department_chiefs')->where('user_id', $dchiefId)->where('department_id', $department->id)->exists());
+
+        // Community manager
+        $cmRes = $this->postJson('/api/users', $payload('community-manager', 'cm1', ['agency_id' => $agency->id]))
+            ->assertCreated();
+        $cmId = $cmRes->json('id') ?? $cmRes->json('data.id');
+        $this->assertNotNull($cmId);
+
+        // Le DG ne peut pas promouvoir quelqu'un en super-admin (ni par update ni par /roles)
+        $superAdminRoleId = Role::where('name', 'super-admin')->value('id');
+        $this->putJson("/api/users/{$cmId}", ['role_id' => $superAdminRoleId])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('role_id');
+        $this->putJson("/api/users/{$cmId}/role", ['role_id' => $superAdminRoleId])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('role_id');
     }
 }

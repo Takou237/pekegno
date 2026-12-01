@@ -26,6 +26,7 @@ use App\Services\CommissionService;
 use App\Services\ContractService;
 use App\Services\DuplicateInvoiceDetector;
 use App\Services\FormationEnrollmentActivator;
+use App\Services\InvoiceDateService;
 use App\Services\InvoiceNumberGenerator;
 use App\Services\InvoiceRejectionNotifier;
 use App\Services\InvoiceCancellationService;
@@ -62,6 +63,7 @@ class InvoiceController extends Controller
         private readonly InvoiceClientCleanupService $clientCleanup,
         private readonly FormationEnrollmentActivator $enrollmentActivator,
         private readonly DuplicateInvoiceDetector $duplicates,
+        private readonly InvoiceDateService $dateService,
     ) {}
 
     private function scopeByRole($query, ?User $user)
@@ -446,22 +448,32 @@ class InvoiceController extends Controller
                 ]);
             }
 
+            $agencyId = $this->agencyResolver->resolve(
+                $data['agency_id'] ?? null,
+                $request->user(),
+                $commercialId,
+                $data['seller_user_id'] ?? null,
+            );
+
+            $dateResolution = $this->dateService->resolveDate(
+                $request->user(),
+                $data['invoice_date'] ?? null,
+                now()->toDateString(),
+                $data['date_override_reason'] ?? null,
+                $agencyId,
+            );
+
             $invoice = Invoice::create([
                 'number' => $this->numberGenerator->next(),
                 // Vente saisie hors agence (page pays, admin sans agence) : agence du
                 // vendeur, sinon la facture échappe au bilan du jour et à la caisse.
-                'agency_id' => $this->agencyResolver->resolve(
-                    $data['agency_id'] ?? null,
-                    $request->user(),
-                    $commercialId,
-                    $data['seller_user_id'] ?? null,
-                ),
+                'agency_id' => $agencyId,
                 'client_id' => $data['client_id'] ?? null,
                 'client_name' => $data['client_name'] ?? null,
                 'commercial_id' => $commercialId,
                 'seller_user_id' => $data['seller_user_id'] ?? $request->user()->id,
                 'created_by' => $request->user()->id,
-                'invoice_date' => $data['invoice_date'] ?? now(),
+                'invoice_date' => $dateResolution['date'],
                 'payment_type' => $data['payment_type'] ?? null,
                 'payer_phone' => $data['payer_phone'] ?? null,
                 'total_amount' => $total,
@@ -535,7 +547,9 @@ class InvoiceController extends Controller
                     'payment_method' => $data['payment_type'] ?? 'cash',
                     'phone_number_used' => $data['payer_phone'] ?? null,
                     'file_path' => $path,
-                    'status' => PaymentProof::STATUS_PENDING,
+                    'status' => $needsValidation ? PaymentProof::STATUS_PENDING : PaymentProof::STATUS_ACCEPTED,
+                    'reviewed_by' => $needsValidation ? null : $request->user()->id,
+                    'reviewed_at' => $needsValidation ? null : now(),
                 ]);
             } elseif ($needsPaymentProof) {
                 throw ValidationException::withMessages([
@@ -544,7 +558,21 @@ class InvoiceController extends Controller
             }
 
             if (! $needsValidation && ! empty($data['advance'])) {
-                $this->applyPayment($invoice, (float) $data['advance'], $data['payment_type'] ?? 'cash', true, $request->user()->id);
+                $advancePaidAt = $dateResolution['overridden']
+                    ? \Illuminate\Support\Carbon::parse($dateResolution['date'])->setTimeFrom(now())
+                    : null;
+                $this->applyPayment($invoice, (float) $data['advance'], $data['payment_type'] ?? 'cash', true, $request->user()->id, $advancePaidAt);
+            }
+
+            if ($dateResolution['overridden'] && $dateResolution['reason'] !== null) {
+                $this->dateService->logOverride(
+                    'invoice',
+                    $invoice->id,
+                    $dateResolution['old_date'],
+                    $dateResolution['date'],
+                    $dateResolution['reason'],
+                    $invoice->agency_id,
+                );
             }
 
             $this->logger->log(
@@ -730,15 +758,27 @@ class InvoiceController extends Controller
             'payer_phone', 'total_amount', 'declared_advance', 'discount', 'vat_rate', 'comment',
         ]);
 
-        DB::transaction(function () use ($data, $invoice) {
+        $dateResolution = $this->dateService->resolveDate(
+            $request->user(),
+            $data['invoice_date'] ?? null,
+            $invoice->invoice_date->toDateString(),
+            $data['date_override_reason'] ?? null,
+            $invoice->agency_id,
+        );
+
+        DB::transaction(function () use ($data, $invoice, $dateResolution) {
             $updates = [];
             foreach ([
-                'client_id', 'client_name', 'commercial_id', 'seller_user_id', 'invoice_date', 'payment_type',
+                'client_id', 'client_name', 'commercial_id', 'seller_user_id', 'payment_type',
                 'payer_phone', 'comment',
             ] as $field) {
                 if (array_key_exists($field, $data)) {
                     $updates[$field] = $data[$field];
                 }
+            }
+
+            if ($dateResolution['overridden']) {
+                $updates['invoice_date'] = $dateResolution['date'];
             }
 
             if (array_key_exists('client_id', $data) || array_key_exists('client_name', $data)) {
@@ -911,6 +951,17 @@ class InvoiceController extends Controller
             }
         });
 
+        if ($dateResolution['overridden'] && $dateResolution['reason'] !== null) {
+            $this->dateService->logOverride(
+                'invoice',
+                $invoice->id,
+                $dateResolution['old_date'],
+                $dateResolution['date'],
+                $dateResolution['reason'],
+                $invoice->agency_id,
+            );
+        }
+
         $this->logger->log(
             'updated',
             'invoice',
@@ -968,6 +1019,18 @@ class InvoiceController extends Controller
             ], 422);
         }
 
+        $requestedDate = $request->input('received_at') ?? $request->input('paid_at');
+        $dateResolution = $this->dateService->resolveDate(
+            $request->user(),
+            $requestedDate,
+            now()->toDateString(),
+            $request->input('date_override_reason'),
+            $invoice->agency_id,
+        );
+        $paidAt = $dateResolution['overridden']
+            ? \Illuminate\Support\Carbon::parse($dateResolution['date'])->setTimeFrom(now())
+            : null;
+
         $this->paymentService->applyPayment(
             invoice: $invoice,
             amount: $amount,
@@ -975,9 +1038,20 @@ class InvoiceController extends Controller
             isAdvance: $request->boolean('is_advance', false),
             userId: $request->user()->id,
             treasuryAccountId: $request->input('treasury_account_id'),
-            paidAt: $request->input('paid_at'),
-            receivedAt: $request->input('received_at'),
+            paidAt: $paidAt,
+            receivedAt: $paidAt,
         );
+
+        if ($dateResolution['overridden'] && $dateResolution['reason'] !== null) {
+            $this->dateService->logOverride(
+                'invoice',
+                $invoice->id,
+                $dateResolution['old_date'],
+                $dateResolution['date'],
+                $dateResolution['reason'],
+                $invoice->agency_id,
+            );
+        }
 
         $this->logger->log(
             'paid',
@@ -1215,9 +1289,9 @@ class InvoiceController extends Controller
         return response()->json($invoice->fresh()->load(['items', 'payments', 'client', 'commercial', 'agency']));
     }
 
-    private function applyPayment(Invoice $invoice, float $amount, string $method, bool $isAdvance, string $userId): void
+    private function applyPayment(Invoice $invoice, float $amount, string $method, bool $isAdvance, string $userId, ?\DateTimeInterface $paidAt = null): void
     {
-        $this->paymentService->applyPayment($invoice, $amount, $method, $isAdvance, $userId);
+        $this->paymentService->applyPayment($invoice, $amount, $method, $isAdvance, $userId, paidAt: $paidAt);
     }
 
     /**

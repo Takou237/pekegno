@@ -46,7 +46,7 @@ Ordre conseillé : **P13 → P20 → P2/P21 → P3/P5 → P15/P16 → P1** (ce q
 
 ### Lot A — Ventes, dates, paiements, preuves
 
-- [ ] **P13 · Vente de l'admin / DG validée mais preuve « en attente » chez la caissière** — P0 · S
+- [x] **P13 · Vente de l'admin / DG validée mais preuve « en attente » chez la caissière** — P0 · S
   - Cause trouvée : `InvoiceController::store` (~l.410) valide directement si le créateur est validateur
     (`app/Support/InvoiceValidators.php` : super-admin, caissier, direction-generale, directeur), mais
     l.527-539 crée **toujours** la `PaymentProof` en `pending` avec `amount = null`. Même schéma dans
@@ -60,7 +60,7 @@ Ordre conseillé : **P13 → P20 → P2/P21 → P3/P5 → P15/P16 → P1** (ce q
   - Recette : vente créée par le DG avec preuve → absente de la file caissière ; vente d'un chef d'agence → toujours en file (point 9 validé, ne pas casser).
   - Tests voisins : `PaymentProofFileTest`, `DirectorInvoiceValidationTest`.
 
-- [ ] **P2 + P21 · Date de vente verrouillée comme la date de paiement** — P0 · M
+- [x] **P2 + P21 · Date de vente verrouillée comme la date de paiement** — P0 · M
   - Règle client : *le paiement prend la date du jour ; la date de vente aussi. Seule la direction peut
     faire une exception, avec un motif, tracée au journal, et seulement tant que la journée de caisse
     n'est pas clôturée.*
@@ -106,7 +106,7 @@ Ordre conseillé : **P13 → P20 → P2/P21 → P3/P5 → P15/P16 → P1** (ce q
 
 ### Lot B — Comptes, rôles, sécurité
 
-- [ ] **P20 · Impossible de donner le rôle de chef d'agence** — P0 · M
+- [x] **P20 · Impossible de donner le rôle de chef d'agence** — P0 · M
   - Règle client : super-admin et DG attribuent **n'importe quel rôle** ; le DG ne peut pas attribuer super-admin (déjà le cas).
   - Cause : `app/Support/EmployeeRoles.php:83-91` `isAssignable()` refuse toujours `CHIEF_ROLES`
     (responsable-agence, responsable-departement) ; miroir front `frontend/src/utils/employeeRoles.ts`

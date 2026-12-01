@@ -167,6 +167,7 @@ export interface CreateInvoicePayload {
   commercial_id?: string;
   seller_user_id?: string;
   invoice_date?: string;
+  date_override_reason?: string;
   payment_type?: PaymentMethod;
   payer_phone?: string;
   comment?: string;
@@ -184,6 +185,7 @@ export interface UpdateInvoicePayload {
   payment_type?: PaymentMethod | null;
   payer_phone?: string | null;
   invoice_date?: string;
+  date_override_reason?: string;
   comment?: string | null;
   advance?: number | null;
   discount?: number;
@@ -196,6 +198,7 @@ export interface PayInvoicePayload {
   payment_method: PaymentMethod;
   is_advance?: boolean;
   paid_at?: string;
+  date_override_reason?: string;
   comment?: string;
   treasury_account_id?: string;
 }

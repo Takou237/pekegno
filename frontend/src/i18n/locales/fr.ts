@@ -1548,6 +1548,8 @@ export default {
     headerCommercial: 'Commercial (optionnel)',
     headerCommercialPlaceholder: 'Rechercher un vendeur…',
     headerDate: 'Date',
+    dateOverrideReason: 'Motif de modification de la date (min. 10 caractères)',
+    dateOverrideReasonPlaceholder: 'Expliquez pourquoi la date diffère de la date du jour…',
     headerPaymentType: 'Type de paiement',
     paymentCash: 'Espèces',
     paymentOm: 'Orange Money',

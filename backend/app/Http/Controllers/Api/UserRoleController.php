@@ -6,12 +6,16 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\AssignRoleRequest;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\ChiefAssignmentService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 use OpenApi\Attributes as OA;
 
 class UserRoleController extends Controller
 {
-    private const CHIEF_ROLE_NAMES = ['responsable-agence', 'responsable-departement'];
+    public function __construct(
+        private readonly ChiefAssignmentService $chiefAssignments,
+    ) {}
 
     #[OA\Get(
         path: '/api/users/{user}/roles',
@@ -57,16 +61,38 @@ class UserRoleController extends Controller
         $roleId = $request->validated('role_id');
         $role = Role::find($roleId);
 
-        if ($role && in_array($role->name, self::CHIEF_ROLE_NAMES, true)) {
-            return response()->json([
-                'message' => 'Les rôles de chef (agence/département) doivent être assignés depuis la page de l\'agence ou du département.',
-            ], 422);
-        }
-
         if ($role && $role->name === 'client') {
             return response()->json([
                 'message' => 'Le rôle client est attribué via l\'inscription publique ou la page Clients.',
             ], 422);
+        }
+
+        if ($role && $role->name === 'responsable-agence') {
+            $agencyId = $request->validated('agency_id')
+                ?? DB::table('user_assignments')->where('user_id', $user->id)->value('agency_id');
+            if (! $agencyId) {
+                return response()->json([
+                    'message' => 'L\'agence est obligatoire pour attribuer le rôle de chef d\'agence.',
+                ], 422);
+            }
+            $user->update(['role_id' => $roleId]);
+            $this->chiefAssignments->promoteToAgencyChief($user, $agencyId);
+
+            return response()->json($user->fresh()->load('role'));
+        }
+
+        if ($role && $role->name === 'responsable-departement') {
+            $departmentId = $request->validated('department_id')
+                ?? DB::table('user_assignments')->where('user_id', $user->id)->whereNotNull('department_id')->value('department_id');
+            if (! $departmentId) {
+                return response()->json([
+                    'message' => 'Le département est obligatoire pour attribuer le rôle de chef de département.',
+                ], 422);
+            }
+            $user->update(['role_id' => $roleId]);
+            $this->chiefAssignments->promoteToDepartmentChief($user, $departmentId);
+
+            return response()->json($user->fresh()->load('role'));
         }
 
         $user->update(['role_id' => $roleId]);

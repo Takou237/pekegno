@@ -34,20 +34,25 @@ class EmployeeRoles
                 self::SUPER_ADMIN,
                 self::DIRECTION_GENERALE,
                 self::DIRECTEUR,
+                'responsable-agence',
+                'responsable-departement',
                 'commercial',
                 'caissier',
                 'comptable',
                 'formateur',
+                'community-manager',
             ],
-            // Le directeur général crée un autre directeur général ou un
-            // directeur, jamais un super-admin.
+            // Le directeur général crée tout rôle sauf super-admin.
             self::DIRECTION_GENERALE => [
                 self::DIRECTION_GENERALE,
                 self::DIRECTEUR,
+                'responsable-agence',
+                'responsable-departement',
                 'commercial',
                 'caissier',
                 'comptable',
                 'formateur',
+                'community-manager',
             ],
             // Directeur (ancien directeur général rattaché à un pays) : un autre
             // directeur et les employés des agences de son pays.
@@ -84,6 +89,15 @@ class EmployeeRoles
     {
         if ($roleName === self::CLIENT) {
             return false;
+        }
+
+        // Super-admin et direction-generale attribuent tout rôle (DG : sauf super-admin).
+        if ($currentRoleName === self::SUPER_ADMIN) {
+            return true;
+        }
+
+        if ($currentRoleName === self::DIRECTION_GENERALE) {
+            return $roleName !== self::SUPER_ADMIN;
         }
 
         if (in_array($roleName, self::CHIEF_ROLES, true)) {

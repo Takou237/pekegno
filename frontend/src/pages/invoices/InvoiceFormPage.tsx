@@ -100,6 +100,11 @@ export default function InvoiceFormPage({
   const [agencyId, setAgencyId] = useState(presetAgencyId);
   const currency = useAgencyCurrency(agencyId);
   const [invoiceDate, setInvoiceDate] = useState(todayLocal());
+  const [dateOverrideReason, setDateOverrideReason] = useState('');
+  const canOverrideDate = ['super-admin', 'direction-generale', 'directeur'].includes(
+    currentUser?.role?.name ?? ''
+  );
+  const isDateOverridden = canOverrideDate && invoiceDate !== todayLocal();
   const [paymentType, setPaymentType] = useState<'' | PaymentMethod>('');
   const [payerPhone, setPayerPhone] = useState('');
   const [advance, setAdvance] = useState('');
@@ -423,7 +428,8 @@ export default function InvoiceFormPage({
         commercial_id: !sellerIsTrainer && sellerId ? sellerId : undefined,
         seller_user_id: sellerIsTrainer && sellerId ? sellerId : undefined,
         agency_id: agencyId || undefined,
-        invoice_date: invoiceDate,
+        invoice_date: canOverrideDate ? invoiceDate : undefined,
+        date_override_reason: isDateOverridden ? dateOverrideReason.trim() : undefined,
         payment_type: paymentType || undefined,
         payer_phone: requiresPayerPhone ? payerPhone.trim() : undefined,
         comment: comment || undefined,
@@ -627,8 +633,20 @@ export default function InvoiceFormPage({
                 type="date"
                 value={invoiceDate}
                 onChange={(e) => setInvoiceDate(e.target.value)}
+                disabled={!canOverrideDate}
                 error={errors.invoice_date}
               />
+              {isDateOverridden && (
+                <Input
+                  label={t('invoices.dateOverrideReason')}
+                  value={dateOverrideReason}
+                  onChange={(e) => setDateOverrideReason(e.target.value)}
+                  placeholder={t('invoices.dateOverrideReasonPlaceholder')}
+                  required
+                  minLength={10}
+                  error={errors.date_override_reason}
+                />
+              )}
               <Select
                 label={t('invoices.headerPaymentType')}
                 value={paymentType}

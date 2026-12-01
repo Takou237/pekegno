@@ -146,7 +146,9 @@ class PackageService
                     'phone_number_used' => $paymentProof['phone_number_used'] ?? null,
                     'reference' => $paymentProof['reference'] ?? null,
                     'file_path' => $paymentProof['file_path'],
-                    'status' => PaymentProof::STATUS_PENDING,
+                    'status' => $needsValidation ? PaymentProof::STATUS_PENDING : PaymentProof::STATUS_ACCEPTED,
+                    'reviewed_by' => $needsValidation ? null : $actorUserId,
+                    'reviewed_at' => $needsValidation ? null : now(),
                 ]);
             }
 

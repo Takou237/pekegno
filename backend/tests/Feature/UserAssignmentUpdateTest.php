@@ -126,4 +126,23 @@ class UserAssignmentUpdateTest extends TestCase
 
         $this->assertSame($own->id, DB::table('user_assignments')->where('user_id', $target->id)->value('agency_id'));
     }
+
+    public function test_updating_role_to_agency_chief_requires_agency_and_sets_is_primary(): void
+    {
+        Sanctum::actingAs($this->userWithRole('super-admin'));
+        $target = $this->userWithRole('commercial');
+        $agency = Agency::factory()->create();
+        $chiefRoleId = Role::where('name', 'responsable-agence')->value('id');
+
+        $this->putJson("/api/users/{$target->id}", ['role_id' => $chiefRoleId])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('agency_id');
+
+        $this->putJson("/api/users/{$target->id}", [
+            'role_id' => $chiefRoleId,
+            'agency_id' => $agency->id,
+        ])->assertOk();
+
+        $this->assertTrue((bool) DB::table('user_assignments')->where('user_id', $target->id)->where('agency_id', $agency->id)->value('is_primary'));
+    }
 }

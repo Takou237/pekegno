@@ -524,7 +524,9 @@ class FormationEnrollmentController extends Controller
                 'submitted_by' => $request->user()->id,
                 'payment_method' => $validated['payment_type'] ?? 'cash',
                 'file_path' => $path,
-                'status' => PaymentProof::STATUS_PENDING,
+                'status' => $needsValidation ? PaymentProof::STATUS_PENDING : PaymentProof::STATUS_ACCEPTED,
+                'reviewed_by' => $needsValidation ? null : $request->user()->id,
+                'reviewed_at' => $needsValidation ? null : now(),
             ]);
         }
 
