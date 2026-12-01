@@ -67,4 +67,10 @@ export const publicApi = {
     const { data } = await client.get<CertificateVerification>(`/public/certificates/${encodeURIComponent(serial)}/verify`);
     return data;
   },
+
+  /** Recherche publique par nom du titulaire ou numero du certificat. */
+  async searchCertificates(q: string): Promise<CertificateVerification[]> {
+    const { data } = await client.get<{ data: CertificateVerification[] }>('/public/certificates/search', { params: { q } });
+    return data.data;
+  },
 };

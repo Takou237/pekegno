@@ -27,6 +27,13 @@ class SettingController extends Controller
         'cash_auto_closing_enabled',
         'cash_closing_time',
         'cash_reopening_time',
+        // Identité du groupe sur les documents (certificats ; factures à venir) :
+        // signature et cachet sans fond (PNG transparent), RCCM, signataire.
+        'group_rccm',
+        'group_signature_url',
+        'group_stamp_url',
+        'certificate_signatory_name',
+        'certificate_signatory_title',
     ];
 
     public function __construct(private readonly ActivityLogger $logger) {}
@@ -104,6 +111,11 @@ class SettingController extends Controller
             'cash_auto_closing_enabled' => ['sometimes', 'boolean'],
             'cash_closing_time' => ['sometimes', 'date_format:H:i'],
             'cash_reopening_time' => ['sometimes', 'date_format:H:i'],
+            'group_rccm' => ['sometimes', 'nullable', 'string', 'max:80'],
+            'group_signature_url' => ['sometimes', 'nullable', 'string', 'max:500'],
+            'group_stamp_url' => ['sometimes', 'nullable', 'string', 'max:500'],
+            'certificate_signatory_name' => ['sometimes', 'nullable', 'string', 'max:120'],
+            'certificate_signatory_title' => ['sometimes', 'nullable', 'string', 'max:80'],
         ]);
 
         $userId = $request->user()->id;

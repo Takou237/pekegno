@@ -45,6 +45,8 @@ export const router = createBrowserRouter([
       { path: 'mot-de-passe-oublie', element: <GuestRoute><SuspenseWrapper><ForgotPasswordPage /></SuspenseWrapper></GuestRoute> },
       { path: 'reset-password', element: <GuestRoute><SuspenseWrapper><ResetPasswordPage /></SuspenseWrapper></GuestRoute> },
       { path: 'verifier-certificat', element: <SuspenseWrapper><CertificateVerificationPage /></SuspenseWrapper> },
+      // Cible du QR code imprime sur chaque certificat.
+      { path: 'verifier-certificat/:number', element: <SuspenseWrapper><CertificateVerificationPage /></SuspenseWrapper> },
     ],
   },
   {

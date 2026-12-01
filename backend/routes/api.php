@@ -34,6 +34,7 @@ use App\Http\Controllers\Api\BilanController;
 use App\Http\Controllers\Api\CashClosingController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\CertificateController;
+use App\Http\Controllers\Api\SessionAdmissionController;
 use App\Http\Controllers\Api\CityController;
 use App\Http\Controllers\Api\Client\CartController;
 use App\Http\Controllers\Api\Client\ClientAttendanceController;
@@ -110,7 +111,8 @@ Route::prefix('public')->group(function () {
     Route::get('/packages/{package}', [PublicCatalogController::class, 'package'])->middleware('cache.response:data,600');
     Route::get('/offers', [PublicCatalogController::class, 'offers'])->middleware('cache.response:data,600');
     Route::get('/agencies/{agency}/payment-methods', [PublicCatalogController::class, 'agencyPaymentMethods'])->middleware('cache.response:reference,3600');
-    Route::get('/certificates/{serial}/verify', [PublicCertificateController::class, 'verify']);
+    Route::get('/certificates/search', [PublicCertificateController::class, 'search'])->middleware('throttle:30,1');
+    Route::get('/certificates/{serial}/verify', [PublicCertificateController::class, 'verify'])->middleware('throttle:60,1');
 });
 
 Route::post('/auth/login', LoginController::class);
@@ -560,6 +562,12 @@ Route::middleware(['auth:sanctum', 'single.session', 'inactivity.logout', 'updat
     Route::post('/certificates', [CertificateController::class, 'store'])->middleware('permission:certificats.creer');
     Route::get('/certificates/{certificate}', [CertificateController::class, 'show'])->middleware('permission:certificats.consulter');
     Route::post('/certificates/{certificate}/revoke', [CertificateController::class, 'revoke'])->middleware('permission:certificats.modifier');
+    Route::get('/certificates/{certificate}/pdf', [CertificateController::class, 'pdf'])->middleware('permission:certificats.consulter');
+    // Admissions d'une session (formateur de la session ou responsable, vérifié dans le contrôleur).
+    Route::get('/training-sessions/{session}/admissions', [SessionAdmissionController::class, 'index'])->middleware('permission:presences.consulter');
+    Route::put('/training-sessions/{session}/admissions', [SessionAdmissionController::class, 'update'])->middleware('permission:presences.consulter');
+    Route::post('/training-sessions/{session}/certificates', [SessionAdmissionController::class, 'issue'])->middleware('permission:certificats.creer');
+    Route::get('/training-sessions/{session}/certificates/pdf', [SessionAdmissionController::class, 'pdf'])->middleware('permission:certificats.consulter');
 
     // === Sprint 5 : Contrats ===
     // === Agency — Catégories (D2) ===

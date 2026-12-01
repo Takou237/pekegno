@@ -1,4 +1,4 @@
-import { ClipboardCheck, type LucideIcon } from 'lucide-react';
+import { Award, ClipboardCheck, type LucideIcon } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/Badge';
@@ -117,6 +117,13 @@ export function TrainerSessionsTable({
                     >
                       <ClipboardCheck className="h-4 w-4" />
                       {t('academy.attendanceSheet')}
+                    </Link>
+                    <Link
+                      to={`${basePath}/sessions/${session.id}/admissions`}
+                      className="ml-4 inline-flex items-center gap-1.5 text-amber-600 hover:underline dark:text-amber-400"
+                    >
+                      <Award className="h-4 w-4" />
+                      {t('admissions.title')}
                     </Link>
                   </td>
                 </tr>

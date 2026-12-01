@@ -17,9 +17,11 @@ return [
 
     'allowed_methods' => ['*'],
 
-    'allowed_origins' => [
+    // Plateforme (admin) + site client (vérification publique des certificats, boutique).
+    'allowed_origins' => array_values(array_filter([
         env('FRONTEND_URL', 'http://localhost:5173'),
-    ],
+        env('CLIENT_FRONTEND_URL'),
+    ])),
 
     'allowed_origins_patterns' => [],
 

@@ -4,14 +4,21 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Certificate;
+use App\Models\FormationEnrollment;
+use App\Models\SessionParticipant;
+use App\Services\ActivityLogger;
+use App\Services\CertificateService;
 use App\Services\ScopeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 class CertificateController extends Controller
 {
     public function __construct(
         private readonly ScopeService $scopeService,
+        private readonly CertificateService $certificates,
+        private readonly ActivityLogger $logger,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -22,6 +29,7 @@ class CertificateController extends Controller
                 'learner:id,first_name,last_name,email',
             ]),
             'creator:id,first_name,last_name',
+            'session:id,start_at,end_at',
         ]);
 
         if ($request->filled('status')) {
@@ -83,14 +91,28 @@ class CertificateController extends Controller
             return response()->json(['message' => 'Un certificat existe déjà pour cette inscription.'], 409);
         }
 
-        $certificate = Certificate::create([
-            'enrollment_id' => $data['enrollment_id'],
-            'number' => Certificate::generateNextNumber(),
-            'issued_on' => now()->toDateString(),
-            'mention' => $data['mention'] ?? null,
-            'status' => Certificate::STATUS_ISSUED,
-            'created_by' => $request->user()->id,
-        ]);
+        // S'inscrire ne suffit pas : l'apprenant doit avoir été admis dans une session.
+        $admission = SessionParticipant::where('formation_enrollment_id', $data['enrollment_id'])
+            ->whereNotNull('admitted_at')
+            ->with('session')
+            ->latest('admitted_at')
+            ->first();
+        if (! $admission) {
+            return response()->json([
+                'message' => 'Cet apprenant n\'est pas admis : le formateur doit d\'abord l\'admettre dans sa session (Admissions & certificats).',
+                'errors' => ['enrollment_id' => ['Apprenant non admis.']],
+            ], 422);
+        }
+
+        $certificate = $this->certificates->issue(
+            FormationEnrollment::findOrFail($data['enrollment_id']),
+            $admission->session,
+            $request->user(),
+            $data['mention'] ?? null,
+            $admission->attendance_rate !== null ? (float) $admission->attendance_rate : null,
+        );
+
+        $this->logger->log('created', 'certificates', $certificate->id, "Certificat {$certificate->number} délivré");
 
         return response()->json(
             $certificate->fresh()->load([
@@ -106,6 +128,8 @@ class CertificateController extends Controller
 
     public function revoke(Request $request, Certificate $certificate): JsonResponse
     {
+        // Le front envoie « revoked_reason » ; « reason » reste accepté.
+        $request->merge(['reason' => $request->input('reason', $request->input('revoked_reason'))]);
         $data = $request->validate([
             'reason' => ['required', 'string', 'max:255'],
         ]);
@@ -114,6 +138,8 @@ class CertificateController extends Controller
             'status' => Certificate::STATUS_REVOKED,
             'revoked_reason' => $data['reason'],
         ]);
+
+        $this->logger->log('updated', 'certificates', $certificate->id, "Certificat {$certificate->number} révoqué : {$data['reason']}");
 
         return response()->json(
             $certificate->fresh()->load([
@@ -124,5 +150,11 @@ class CertificateController extends Controller
                 'creator:id,first_name,last_name',
             ])
         );
+    }
+
+    /** Certificat en PDF (A4 paysage, QR code de vérification). */
+    public function pdf(Certificate $certificate): Response
+    {
+        return $this->certificates->pdf([$certificate])->download("certificat-{$certificate->number}.pdf");
     }
 }

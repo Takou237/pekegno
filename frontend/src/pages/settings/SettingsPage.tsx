@@ -20,6 +20,7 @@ import { SkeletonDetail, SkeletonTable } from '@/components/ui/Skeleton';
 import type { CommissionType } from '@/types/settings';
 import type { AccountingCategory, AccountingType } from '@/types/accounting';
 import type { Category } from '@/types/category';
+import { GroupIdentitySettings } from '@/components/settings/GroupIdentitySettings';
 
 const UserListPage = lazyWithRetry(() => import('@/pages/users/UserListPage'));
 const RolesPrivilegesPage = lazyWithRetry(() => import('@/pages/RolesPrivilegesPage'));
@@ -27,7 +28,7 @@ const CommissionSettingsTab = lazyWithRetry(() =>
   import('@/components/commissions/CommissionSettingsTab').then((m) => ({ default: m.CommissionSettingsTab })),
 );
 
-type Tab = 'general' | 'commissions' | 'accounting-cats' | 'service-cats' | 'users' | 'privileges';
+type Tab = 'general' | 'identity' | 'commissions' | 'accounting-cats' | 'service-cats' | 'users' | 'privileges';
 
 interface SettingsForm {
   sales_points_per_sale: string;
@@ -77,6 +78,7 @@ export default function SettingsPage() {
       <div className="flex gap-1 overflow-x-auto rounded-xl border border-gray-200 bg-gray-50 p-1 dark:border-gray-700 dark:bg-gray-800">
         {([
           ['general', t('settingsPage.tabGeneral')],
+          ['identity', t('groupIdentity.tab')],
           ['commissions', t('settingsPage.tabCommissions')],
           ['accounting-cats', t('settingsPage.tabAccountingCategories')],
           ['service-cats', t('settingsPage.tabServiceCategories')],
@@ -98,6 +100,7 @@ export default function SettingsPage() {
       </div>
 
       {activeTab === 'general' && <GeneralSettingsTab />}
+      {activeTab === 'identity' && <GroupIdentitySettings />}
       {activeTab === 'commissions' && (
         <Suspense fallback={<SkeletonTable rows={5} />}>
           <CommissionSettingsTab />

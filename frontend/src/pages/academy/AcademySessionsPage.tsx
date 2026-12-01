@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useOutletContext, useParams } from 'react-router-dom';
-import { Plus, Pencil, Trash2, ClipboardList } from 'lucide-react';
+import { Plus, Pencil, Trash2, ClipboardList, Award } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
   academyApi,
@@ -435,6 +435,14 @@ export default function AcademySessionsPage() {
                           onClick={(e) => e.stopPropagation()}
                         >
                           <ClipboardList className="h-4 w-4" />
+                        </Link>
+                        <Link
+                          to={`/departments/${departmentId}/sessions/${session.id}/admissions`}
+                          className="rounded-lg p-2 text-gray-400 hover:bg-amber-50 hover:text-amber-600 dark:hover:bg-amber-500/10"
+                          title={t('admissions.title')}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <Award className="h-4 w-4" />
                         </Link>
                         {canEditSessions(user) && (
                           <button

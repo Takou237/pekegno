@@ -113,7 +113,7 @@ class RoleSeeder extends Seeder
                 $p('opportunites', ['consulter', 'creer', 'modifier', 'supprimer']),
                 $p('activites', ['consulter', 'creer', 'modifier', 'supprimer']),
                 $p('presences', ['consulter', 'creer', 'modifier', 'supprimer']),
-                $p('certificats', ['consulter']),
+                $p('certificats', ['consulter', 'creer', 'modifier']),
                 $p('contrats', ['consulter', 'creer', 'modifier']),
                 $p('modules', ['consulter', 'creer', 'modifier', 'supprimer']),
                 $p('vendeurs', ['consulter', 'creer', 'modifier', 'supprimer']),

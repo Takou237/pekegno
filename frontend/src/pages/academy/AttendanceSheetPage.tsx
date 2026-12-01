@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
-import { Save, ArrowLeft, Download, User } from 'lucide-react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Save, ArrowLeft, Download, User, Award } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { client } from '@/api/client';
 import { attendancesApi } from '@/api/attendances.api';
@@ -200,7 +200,15 @@ export default function AttendanceSheetPage() {
             )}
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Link
+            to="../admissions"
+            relative="path"
+            className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
+          >
+            <Award className="h-4 w-4" />
+            {t('admissions.title')}
+          </Link>
           <Button variant="outline" onClick={handleExport} disabled={roster.length === 0}>
             <Download className="h-4 w-4" />
             {t('common.export')}

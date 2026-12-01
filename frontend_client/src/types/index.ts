@@ -451,15 +451,23 @@ export interface PublicPackage {
   agency_count: number;
 }
 
-/** Reponse de la verification publique d'un certificat (Lot 7). */
+/** Reponse de la verification publique d'un certificat. */
 export interface CertificateVerification {
   valid: boolean;
   status?: 'issued' | 'revoked';
+  /** Statut calcule : valide, expire (au-dela de 3 ans) ou revoque. */
+  validity_status?: 'issued' | 'expired' | 'revoked';
   number?: string;
   issued_on?: string | null;
+  expires_on?: string | null;
   mention?: string | null;
   revoked_reason?: string | null;
   learner?: string | null;
   course?: string | null;
+  period?: { from: string | null; to: string | null };
+  site?: string | null;
+  verification_url?: string;
+  /** QR code (SVG en data URI) qui mene a cette page de verification. */
+  qr?: string;
   message?: string;
 }
