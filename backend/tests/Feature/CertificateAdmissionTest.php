@@ -139,6 +139,24 @@ class CertificateAdmissionTest extends TestCase
         $this->assertNotNull(SessionParticipant::where('formation_enrollment_id', $this->enrollments['lea']->id)->value('admitted_at'));
     }
 
+    public function test_criterion_preselection_can_be_adjusted_by_the_trainer(): void
+    {
+        // Critère 70 % : Awa (100 %) et Jean (75 %). Le formateur retire Jean et ajoute Léa (50 %).
+        $this->actingAs($this->trainerUser)
+            ->putJson($this->url(), [
+                'mode' => 'manual',
+                'threshold' => 70,
+                'admitted' => [$this->enrollments['awa']->id, $this->enrollments['lea']->id],
+            ])
+            ->assertOk()
+            ->assertJsonPath('summary.admitted', 2);
+
+        $modes = SessionParticipant::whereNotNull('admitted_at')->pluck('admission_mode', 'formation_enrollment_id');
+        $this->assertSame('attendance', $modes[$this->enrollments['awa']->id]); // conforme au critère
+        $this->assertSame('manual', $modes[$this->enrollments['lea']->id]);     // ajout du formateur
+        $this->assertArrayNotHasKey($this->enrollments['jean']->id, $modes->all());
+    }
+
     public function test_another_trainer_cannot_admit_in_a_session_he_does_not_run(): void
     {
         $other = User::factory()->create(['role_id' => Role::where('name', 'formateur')->value('id')]);

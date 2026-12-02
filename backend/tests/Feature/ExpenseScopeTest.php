@@ -263,6 +263,8 @@ class ExpenseScopeTest extends TestCase
     {
         return Expense::create([
             'requested_by' => User::factory()->create()->id,
+            // P12 : pas de paiement sans justificatif.
+            'justification_path' => 'expenses/justificatif-test.jpg',
             'number' => sprintf('DEP-SCP-%03d', ++$this->sequence),
             'agency_id' => $agency?->id,
             'country_id' => $agency ? null : $this->country->id,

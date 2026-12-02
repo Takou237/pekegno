@@ -670,6 +670,9 @@ export default function ExpenseListPage({ embedded = false, createSignal, prefil
               {payExpense.country?.name ? ` · ${t('expenses.administrationOption', { country: payExpense.country.name })}` : ''}
             </p>
           )}
+          {payExpense && !payExpense.justification_path && (
+            <Alert variant="error">{t('expenses.justificationRequiredToPay')}</Alert>
+          )}
           <Select
             label={t('expenses.treasuryAccount')}
             required
@@ -686,7 +689,7 @@ export default function ExpenseListPage({ embedded = false, createSignal, prefil
           </Select>
           <div className="flex justify-end gap-3">
             <Button variant="outline" onClick={() => setPayOpen(false)} className="flex-1">{t('common.cancel')}</Button>
-            <Button onClick={handlePay} disabled={!payAccount} className="flex-1">{t('common.confirm')}</Button>
+            <Button onClick={handlePay} disabled={!payAccount || !payExpense?.justification_path} className="flex-1">{t('common.confirm')}</Button>
           </div>
         </div>
       </Modal>

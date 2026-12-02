@@ -71,4 +71,4 @@ export interface SessionAdmissions {
 
 export type AdmissionPayload =
   | { mode: 'attendance'; threshold: number }
-  | { mode: 'manual'; admitted: string[] };
+  | { mode: 'manual'; admitted: string[]; threshold?: number };

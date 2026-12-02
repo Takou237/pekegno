@@ -222,7 +222,7 @@ Ordre conseillé : **P13 → P20 → P2/P21 → P3/P5 → P15/P16 → P1** (ce q
     (Déjà fait : factures, preuves, workflow dépenses, utilisateurs, clients, prospects, certificats.)
   - Remplir `agency_id` à chaque `log()` quand il est connu.
 
-- [ ] **P12 · Dépense : justificatif obligatoire + séparation des tâches** — P0 · S
+- [x] **P12 · Dépense : justificatif obligatoire + séparation des tâches** — P0 · S — *fait 02/12 (Claude pour Mike) : `ExpenseService::approve` refuse le demandeur, `pay` exige le justificatif ; modale Payer bloquée sans justificatif ; `ExpenseSegregationTest`*
   - `ExpenseService` : submit (l.20), approve (l.30), pay (l.58). `justification_path` jamais exigé ;
     `requested_by` / `approved_by` / `paid_by` jamais comparés.
   - À faire : `pay()` → 422 sans justificatif ; `approve()` → 422 si l'approbateur est le demandeur ;

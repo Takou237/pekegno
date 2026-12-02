@@ -78,7 +78,8 @@ class FormationEnrollmentController extends Controller
             'training_session_id' => 'nullable|exists:training_sessions,id',
             'amount_paid' => 'nullable|numeric|min:0',
             'notes' => 'nullable|string',
-            'payment_type' => ['nullable', 'string', \App\Support\PaymentMethods::rule()],
+            // P9 : mode de paiement obligatoire dès qu'un montant est encaissé.
+            'payment_type' => [\Illuminate\Validation\Rule::requiredIf(fn () => (float) $request->input('amount_paid', 0) > 0), 'nullable', 'string', \App\Support\PaymentMethods::rule()],
             'discount_type' => 'nullable|required_with:discount_value|in:amount,percent',
             'discount_value' => 'nullable|required_with:discount_type|numeric|min:0',
             'proof_file' => ['nullable', 'file', 'image', 'mimes:jpeg,png,gif,webp', 'max:5120'],

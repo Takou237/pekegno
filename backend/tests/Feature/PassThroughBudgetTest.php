@@ -130,6 +130,8 @@ class PassThroughBudgetTest extends TestCase
             'expense_date' => now()->toDateString(),
             'status' => Expense::STATUS_APPROVED,
             'requested_by' => $this->admin->id,
+            // P12 : pas de paiement sans justificatif.
+            'justification_path' => 'expenses/justificatif-test.jpg',
             'is_pass_through' => $passThrough,
             'invoice_id' => $invoiceId,
         ]);

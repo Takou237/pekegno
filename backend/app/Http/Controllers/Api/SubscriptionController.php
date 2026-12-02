@@ -248,7 +248,8 @@ class SubscriptionController extends Controller
             'price_per_month' => ['nullable', 'numeric', 'min:0.01'],
             'status' => ['nullable', 'in:draft,pending,active,suspended'],
             'advance' => ['nullable', 'numeric', 'min:0.01'],
-            'payment_type' => ['nullable', 'string', \App\Support\PaymentMethods::rule()],
+            // P9 : mode de paiement obligatoire dès qu'une avance est encaissée.
+            'payment_type' => [\Illuminate\Validation\Rule::requiredIf(fn () => (float) $request->input('advance', 0) > 0), 'nullable', 'string', \App\Support\PaymentMethods::rule()],
         ]);
 
         $pack = SubscriptionPack::with('packServices.service')->findOrFail($data['subscription_pack_id']);
@@ -327,7 +328,8 @@ class SubscriptionController extends Controller
         $data = $request->validate([
             'months' => ['nullable', 'integer', 'min:1', 'max:60'],
             'advance' => ['nullable', 'numeric', 'min:0.01'],
-            'payment_type' => ['nullable', 'string', \App\Support\PaymentMethods::rule()],
+            // P9 : mode de paiement obligatoire dès qu'une avance est encaissée.
+            'payment_type' => [\Illuminate\Validation\Rule::requiredIf(fn () => (float) $request->input('advance', 0) > 0), 'nullable', 'string', \App\Support\PaymentMethods::rule()],
         ]);
 
         $pack = $subscription->pack()->with('packServices.service')->firstOrFail();

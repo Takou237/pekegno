@@ -30,6 +30,14 @@ class ExpenseService
     public function approve(Expense $expense, string $actorUserId): Expense
     {
         $this->assertTransition($expense, Expense::STATUS_APPROVED);
+        // P12 (retour du 01/12) : une seule personne ne peut pas créer, approuver
+        // et payer la même dépense. L'approbation revient à une autre personne
+        // que le demandeur (le paiement peut rester à la caissière qui l'a saisie).
+        abort_if(
+            $expense->requested_by !== null && $expense->requested_by === $actorUserId,
+            422,
+            'Vous avez créé cette dépense : elle doit être approuvée par une autre personne.'
+        );
         $expense->status = Expense::STATUS_APPROVED;
         $expense->approved_by = $actorUserId;
         $expense->approved_at = now();
@@ -58,6 +66,19 @@ class ExpenseService
     public function pay(Expense $expense, string $accountId, string $actorUserId): Expense
     {
         $this->assertTransition($expense, Expense::STATUS_PAID);
+
+        // P12 : jamais de paiement sans justificatif (facture, reçu, photo…).
+        abort_if(
+            blank($expense->justification_path),
+            422,
+            'Ajoutez le justificatif de la dépense avant de la payer.'
+        );
+        // Ceinture et bretelles : celui qui a créé ET approuvé ne paie pas.
+        abort_if(
+            $expense->requested_by === $actorUserId && $expense->approved_by === $actorUserId,
+            422,
+            'Une même personne ne peut pas créer, approuver et payer une dépense.'
+        );
 
         $account = TreasuryAccount::where('id', $accountId)->where('is_active', true)->first();
         abort_if(! $account, 422, 'Compte de trésorerie inexistant ou inactif.');

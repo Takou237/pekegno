@@ -64,6 +64,8 @@ class ExpenseEditCancelTest extends TestCase
             'expense_date' => '2026-11-13',
             'status' => $status,
             'requested_by' => $this->actor->id,
+            // P12 : pas de paiement sans justificatif.
+            'justification_path' => 'expenses/justificatif-test.jpg',
         ]);
     }
 

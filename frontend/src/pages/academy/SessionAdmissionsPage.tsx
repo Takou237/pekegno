@@ -88,18 +88,31 @@ export default function SessionAdmissionsPage() {
     }
   }
 
-  const applyCriterion = () =>
-    run('criterion', async () => {
-      const res = await certificatesApi.saveAdmissions(sessionId!, { mode: 'attendance', threshold: thresholdValue });
-      apply(res);
-      showToast(t('admissions.criterionApplied', { count: res.summary.admitted }), 'success');
-    });
+  // Le critère PRÉSÉLECTIONNE (sans enregistrer) : le formateur ajuste ensuite
+  // les cases (ajoute un apprenant sous le seuil, en retire un au-dessus), puis enregistre.
+  const [criterionUsed, setCriterionUsed] = useState<number | null>(null);
 
-  const saveManual = () =>
+  function preselect() {
+    if (!data) return;
+    const next = new Set<string>();
+    for (const p of data.participants) {
+      if (p.certificate || (p.rate !== null && p.rate >= thresholdValue)) next.add(p.formation_enrollment_id);
+    }
+    setSelected(next);
+    setCriterionUsed(thresholdValue);
+    showToast(t('admissions.preselected', { count: next.size, threshold: thresholdValue }), 'info');
+  }
+
+  const saveSelection = () =>
     run('manual', async () => {
-      const res = await certificatesApi.saveAdmissions(sessionId!, { mode: 'manual', admitted: [...selected] });
+      const res = await certificatesApi.saveAdmissions(sessionId!, {
+        mode: 'manual',
+        admitted: [...selected],
+        ...(criterionUsed !== null ? { threshold: criterionUsed } : {}),
+      });
       apply(res);
-      showToast(t('common.saved'), 'success');
+      setCriterionUsed(null);
+      showToast(t('admissions.savedCount', { count: res.summary.admitted }), 'success');
     });
 
   const issueAll = () =>
@@ -206,11 +219,11 @@ export default function SessionAdmissionsPage() {
                 <Percent className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
               </div>
             </div>
-            <Button variant="outline" onClick={applyCriterion} isLoading={busy === 'criterion'} disabled={data.seances === 0}>
+            <Button variant="outline" onClick={preselect} disabled={data.seances === 0}>
               {t('admissions.applyCriterion', { threshold: thresholdValue })}
             </Button>
-            <span className="text-xs text-gray-400">{t('admissions.or')}</span>
-            <Button onClick={saveManual} isLoading={busy === 'manual'} disabled={!dirty}>
+            <span className="text-xs text-gray-400">{t('admissions.then')}</span>
+            <Button onClick={saveSelection} isLoading={busy === 'manual'} disabled={!dirty}>
               <Save className="h-4 w-4" />
               {t('admissions.saveSelection')}
             </Button>

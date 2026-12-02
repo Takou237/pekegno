@@ -199,7 +199,8 @@ class PrestationController extends Controller
 
         $data = $request->validate([
             'amount_paid' => ['nullable', 'numeric', 'min:0'],
-            'payment_type' => ['nullable', 'string', \App\Support\PaymentMethods::rule()],
+            // P9 : mode de paiement obligatoire dès qu'un montant est encaissé.
+            'payment_type' => [\Illuminate\Validation\Rule::requiredIf(fn () => (float) $request->input('amount_paid', 0) > 0), 'nullable', 'string', \App\Support\PaymentMethods::rule()],
             'treasury_account_id' => ['nullable', 'uuid', 'exists:treasury_accounts,id'],
             'proof' => ['nullable', 'file', 'image', 'mimes:jpeg,png,gif,webp', 'max:5120'],
             'discount_type' => ['nullable', 'required_with:discount_value', 'in:amount,percent'],

@@ -21,7 +21,8 @@ class StoreInvoiceRequest extends FormRequest
             'seller_user_id' => ['nullable', 'uuid', 'exists:users,id'],
             'invoice_date' => ['nullable', 'date'],
             'date_override_reason' => ['nullable', 'string', 'max:500'],
-            'payment_type' => ['nullable', 'string', \App\Support\PaymentMethods::rule()],
+            // P9 : une vente avec encaissement a toujours un mode de paiement (plus de défaut « espèces »).
+            'payment_type' => [\Illuminate\Validation\Rule::requiredIf(fn () => (float) $this->input('advance', 0) > 0), 'nullable', 'string', \App\Support\PaymentMethods::rule()],
             'payer_phone' => ['nullable', 'required_if:payment_type,om,momo,wave', 'string', 'max:50'],
             'comment' => ['nullable', 'string', 'max:1000'],
             'advance' => ['nullable', 'numeric', 'min:0.01'],
@@ -52,6 +53,7 @@ class StoreInvoiceRequest extends FormRequest
             'items.*.pass_tier.in' => 'Le pass doit être classique, premium ou vip.',
             'payer_phone.required_if' => 'Le numéro ayant payé est obligatoire pour un règlement Orange Money, MoMo ou Wave.',
             'items.*.category_id.exists' => "La catégorie choisie n'existe pas.",
+            'payment_type.required' => 'Choisissez le mode de paiement (espèces, Orange Money, MTN MoMo, Wave…).',
             'advance.min' => "L'avance doit être supérieure à 0 FCFA.",
         ];
     }

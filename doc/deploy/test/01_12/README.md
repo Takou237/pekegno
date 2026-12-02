@@ -63,7 +63,7 @@ créé automatiquement au premier certificat).
 ## `.env` du backend de test
 
 ```
-CLIENT_FRONTEND_URL=https://<sous-domaine du site client de test>
+CLIENT_FRONTEND_URL=https://public.pekegnogroup.com
 ```
 
 Cette adresse sert à deux choses : elle est **imprimée dans le QR code** de chaque
@@ -77,9 +77,18 @@ chaque téléchargement, donc un changement d'adresse s'applique aux PDF suivant
 ## Frontends
 
 - Admin : `frontend-dist.zip` → `/test.pekegnogroup.com`, extraire en écrasant.
-- Client : créer le sous-domaine (cPanel → Domaines), y extraire
-  `frontend-client-dist.zip`, activer le SSL (AutoSSL). Le `.htaccess` est inclus :
-  indispensable pour que le lien du QR (`/verifier-certificat/PEK-…`) ne donne pas 404.
+- Client : sous-domaine **`public.pekegnogroup.com`** (racine `/public.pekegnogroup.com`, créé
+  le 02/12). Y téléverser `frontend-client-dist.zip`, l'extraire **à la racine** du dossier,
+  vérifier que `.htaccess` est présent (fichiers cachés), puis cPanel → **SSL/TLS Status** →
+  cocher `public.pekegnogroup.com` → **Run AutoSSL**. Le `.htaccess` est indispensable :
+  sans lui, le lien du QR (`/verifier-certificat/PEK-…`) donne une erreur 404.
+- Ce build appelle l'API **de test** (`api.test.pekegnogroup.com`), car les certificats
+  n'existent que sur `corrections`. Le jour où `corrections` part en production, il faudra
+  reconstruire le site client avec `VITE_API_URL=https://api.plateforme.pekegnogroup.com/api`
+  et mettre `CLIENT_FRONTEND_URL=https://public.pekegnogroup.com` dans le `.env` de la prod.
+- Test rapide : `https://public.pekegnogroup.com/verifier-certificat` doit afficher la page de
+  recherche ; une recherche qui renvoie « Erreur réseau » signale presque toujours un
+  `CLIENT_FRONTEND_URL` absent du `.env` de test (CORS) ou un `config:clear` oublié.
 
 ## Contrôles après déploiement
 

@@ -7,7 +7,7 @@ APP_DEBUG=false
 APP_URL=https://api.test.pekegnogroup.com
 FRONTEND_URL=https://test.pekegnogroup.com
 # Site client (vérification publique des certificats, cible du QR code ; autorisé par CORS).
-CLIENT_FRONTEND_URL=https://<sous-domaine du site client de test>
+CLIENT_FRONTEND_URL=https://public.pekegnogroup.com
 
 DB_DATABASE=sc1fopa5058_test_pekegno
 DB_USERNAME=sc1fopa5058_test

@@ -75,9 +75,13 @@ class SessionAdmissionController extends Controller
                 $enrollmentId = $participant->formation_enrollment_id;
                 $rate = $stats['learners'][$participant->formationEnrollment->learner_user_id]['rate'] ?? ($stats['seances'] > 0 ? 0.0 : null);
 
+                $meetsCriterion = $threshold !== null && $rate !== null && $rate >= $threshold;
                 $admit = $data['mode'] === SessionParticipant::ADMISSION_ATTENDANCE
-                    ? ($rate !== null && $rate >= $threshold)
+                    ? $meetsCriterion
                     : isset($chosen[$enrollmentId]);
+                // Sélection mixte : le critère présélectionne, le formateur ajuste.
+                // Admis conforme au critère = « attendance », sinon choix du formateur.
+                $mode = $meetsCriterion ? SessionParticipant::ADMISSION_ATTENDANCE : SessionParticipant::ADMISSION_MANUAL;
 
                 // Certificat déjà délivré : l'admission ne se retire pas.
                 if (in_array($enrollmentId, $certified, true)) {
@@ -90,7 +94,7 @@ class SessionAdmissionController extends Controller
                         $participant->update([
                             'admitted_at' => now(),
                             'admitted_by' => $user->id,
-                            'admission_mode' => $data['mode'],
+                            'admission_mode' => $mode,
                             'attendance_rate' => $rate,
                         ]);
                     } else {
@@ -111,9 +115,11 @@ class SessionAdmissionController extends Controller
             'updated',
             'session_admissions',
             $session->id,
-            $data['mode'] === SessionParticipant::ADMISSION_ATTENDANCE
-                ? "Admissions de la session : critère de présence {$threshold} % ({$admittedCount} admis)"
-                : "Admissions de la session : choix du formateur ({$admittedCount} admis)",
+            match (true) {
+                $data['mode'] === SessionParticipant::ADMISSION_ATTENDANCE => "Admissions de la session : critère de présence {$threshold} % ({$admittedCount} admis)",
+                $threshold !== null => "Admissions de la session : critère {$threshold} % ajusté par le formateur ({$admittedCount} admis)",
+                default => "Admissions de la session : choix du formateur ({$admittedCount} admis)",
+            },
             newValues: ['mode' => $data['mode'], 'threshold' => $threshold, 'admitted' => $admittedCount],
             agencyId: $session->agency_id,
         );
