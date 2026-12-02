@@ -249,7 +249,7 @@ Ordre conseillé : **P13 → P20 → P2/P21 → P3/P5 → P15/P16 → P1** (ce q
 
 ### Lot E — Formations et documents
 
-- [ ] **P8 · Formations protégées** — P0 · M
+- [x] **P8 · Formations protégées** — P0 · M — *fait 02/12 (Claude pour Mike) : `CourseController::destroy` refuse une formation avec inscrits (hors annulés), `forceDelete` refuse tout historique d'inscription, `syncDeployment` garde les copies avec inscrits et renvoie un avertissement (affiché à l'enregistrement) ; suppressions journalisées ; `CourseProtectionTest`. Suppression d'une session laissée telle quelle (comportement voulu, testé par `Phase6AcademyTest`)*
   - Retirer un pays : `CourseController::syncDeployment` (l.266-316) supprime toute copie du même nom
     dans les pays décochés, **sans** regarder les inscrits ni les sessions (et même une formation
     indépendante du même nom).

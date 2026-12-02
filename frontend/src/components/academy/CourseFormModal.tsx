@@ -217,6 +217,10 @@ export function CourseFormModal({
         ? await academyApi.updateCourse(editing.id, payload)
         : await academyApi.createCourse(payload);
       showToast(t('academy.saved'), 'success');
+      // P8 : pays décoché, mais la copie d'une agence a des inscrits : elle est conservée.
+      for (const warning of (saved as { warnings?: string[] }).warnings ?? []) {
+        showToast(warning, 'warning');
+      }
       onSaved(saved, !editing);
       onClose();
     } catch (error) {

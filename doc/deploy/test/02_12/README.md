@@ -12,6 +12,7 @@ Par-dessus `01_12` (certificats) **déjà appliqué**. Branche `corrections`.
 | 4 | **P9** : le mode de paiement est obligatoire dès qu'un montant est encaissé (plus de « espèces » par défaut) | Backend + admin |
 | 5 | Site client : logo et favicon Pekegno, lien « Vérifier un certificat » dans l'en-tête | Site client |
 | 6 | **P10 — cachet et signature sur les factures et reçus** : chaque département et chaque agence a son cachet et sa signature (Paramètres de l'agence / du département → « Cachet et signature sur les factures ») ; le pays a sa signature en plus de son cachet (Pays → Modèle de facture). Une facture prend ceux du **département de la vente**, sinon de l'**agence**, sinon de la **direction du pays**, sinon de **PEKEGNO Group** (Réglages → Signature & cachet). L'entité signataire est écrite au-dessus | Backend + admin |
+| 7 | **P8 — formations protégées** : une formation qui a des inscrits ne peut plus être supprimée (message « rendez-la inactive ») ni supprimée définitivement depuis la corbeille si elle a un historique ; décocher un pays dans une formation ne supprime plus la copie d'une agence qui a des inscrits (elle est conservée et un avertissement l'indique). Suppressions tracées au journal | Backend + admin |
 
 | Partie | Action |
 |---|---|
@@ -50,5 +51,8 @@ curl -s https://api.test.pekegnogroup.com/api/public/services | head -c 200
 - Admin → Réglages → Signature & cachet (groupe), puis une facture → Imprimer : cachet + signature du groupe,
   « PEKEGNO Group » au-dessus. Ajouter un cachet à l'agence (Paramètres de l'agence) : la même facture
   affiche désormais celui de l'agence.
+- Admin → Formations : supprimer une formation qui a des inscrits → refus « … inscrit(s) : elle ne peut pas être
+  supprimée ». Modifier une formation déployée et décocher un pays dont l'agence a des inscrits → avertissement,
+  la copie reste.
 
 > Le site **client** ne dépend que des étapes 1, 2 (catalogue), 3 et 5. L'admin (étape 4) peut attendre.

@@ -18,6 +18,7 @@ class CourseController extends Controller
 {
     public function __construct(
         private readonly ScopeService $scopeService,
+        private readonly \App\Services\ActivityLogger $logger,
     ) {}
 
     /**
@@ -250,11 +251,20 @@ class CourseController extends Controller
             $course->categories()->sync($categoryIds);
         }
 
+        $kept = [];
         if ($syncDeploy) {
-            $this->syncDeployment($course->fresh()->load('categories'), $oldName, $targetCountryIds);
+            $kept = $this->syncDeployment($course->fresh()->load('categories'), $oldName, $targetCountryIds);
         }
 
-        return new CourseResource($course->fresh()->load(['agency', 'categories']));
+        $resource = new CourseResource($course->fresh()->load(['agency', 'categories']));
+
+        // P8 : copies conservées malgré le pays décoché (elles ont des inscrits).
+        return $kept === [] ? $resource : $resource->additional([
+            'warnings' => array_map(
+                fn (array $k) => "La formation de l'agence {$k['agency']} a {$k['enrollments']} inscrit(s) : elle est conservée.",
+                $kept
+            ),
+        ]);
     }
 
     /**
@@ -263,7 +273,10 @@ class CourseController extends Controller
      * - pays décochés : supprime (soft delete, réversible) les copies sœurs —
      *   la fiche actuelle et son agence ne sont jamais touchées.
      */
-    private function syncDeployment(Course $source, string $oldName, array $targetCountryIds): void
+    /**
+     * @return array<int, array{agency: string, enrollments: int}> copies conservées (inscrits)
+     */
+    private function syncDeployment(Course $source, string $oldName, array $targetCountryIds): array
     {
         $names = collect([$oldName, (string) $source->name])
             ->map(fn ($n) => mb_strtolower($n))->unique()->values()->all();
@@ -311,9 +324,29 @@ class CourseController extends Controller
                 ->when(! empty($targetCountryIds), fn ($qq) => $qq->whereNotIn('country_id', $targetCountryIds)))
             ->pluck('id');
 
-        if ($staleIds->isNotEmpty()) {
-            Course::whereIn('id', $staleIds)->delete();
+        // P8 (retour du 01/12) : une copie qui a des inscrits n'est jamais supprimée
+        // en décochant son pays ; elle est conservée et signalée.
+        $kept = [];
+        foreach (Course::with('agency:id,name')->whereIn('id', $staleIds)->get() as $copy) {
+            $enrollments = $this->activeEnrollmentCount($copy);
+            if ($enrollments > 0) {
+                $kept[] = ['agency' => $copy->agency?->name ?? '—', 'enrollments' => $enrollments];
+
+                continue;
+            }
+            $copy->delete();
+            $this->logger->log('deleted', 'courses', $copy->id, "Formation « {$copy->name} » retirée de l'agence ".($copy->agency?->name ?? '—').' (pays décoché)', agencyId: $copy->agency_id);
         }
+
+        return $kept;
+    }
+
+    /** Inscriptions qui comptent (tout sauf les annulées). */
+    private function activeEnrollmentCount(Course $course): int
+    {
+        return $course->formationEnrollments()
+            ->where('status', '!=', \App\Models\FormationEnrollment::STATUS_CANCELLED)
+            ->count();
     }
 
     #[OA\Delete(
@@ -331,7 +364,16 @@ class CourseController extends Controller
     )]
     public function destroy(Course $course): JsonResponse
     {
+        // P8 (retour du 01/12) : une formation qui a des inscrits ne se supprime pas.
+        $enrollments = $this->activeEnrollmentCount($course);
+        if ($enrollments > 0) {
+            return response()->json([
+                'message' => "Cette formation a {$enrollments} inscrit(s) : elle ne peut pas être supprimée. Rendez-la inactive pour ne plus la vendre.",
+            ], 422);
+        }
+
         $course->delete();
+        $this->logger->log('deleted', 'courses', $course->id, "Formation « {$course->name} » supprimée", agencyId: $course->agency_id);
 
         return response()->json(null, 204);
     }
@@ -370,7 +412,14 @@ class CourseController extends Controller
     public function forceDelete(string $id): JsonResponse
     {
         $course = Course::onlyTrashed()->findOrFail($id);
+        // Suppression définitive : jamais si la formation a un historique d'inscriptions.
+        abort_if(
+            $course->formationEnrollments()->exists(),
+            422,
+            'Cette formation a un historique d\'inscriptions : elle ne peut pas être supprimée définitivement.'
+        );
         $course->forceDelete();
+        $this->logger->log('deleted', 'courses', $course->id, "Formation « {$course->name} » supprimée définitivement", agencyId: $course->agency_id);
 
         return response()->json(null, 204);
     }

@@ -86,9 +86,11 @@ export const academyApi = {
     return data.data ?? (data as unknown as Course);
   },
 
-  async updateCourse(id: string, payload: Partial<CoursePayload>): Promise<Course> {
-    const { data } = await client.put<{ data: Course }>(`/courses/${id}`, payload);
-    return data.data ?? (data as unknown as Course);
+  /** `warnings` : copies conservées malgré un pays décoché, car elles ont des inscrits (P8). */
+  async updateCourse(id: string, payload: Partial<CoursePayload>): Promise<Course & { warnings?: string[] }> {
+    const { data } = await client.put<{ data?: Course; warnings?: string[] }>(`/courses/${id}`, payload);
+    const course = data.data ?? (data as unknown as Course);
+    return { ...course, warnings: data.warnings };
   },
 
   /** Pays où cette formation est déployée (pré-coche le sélecteur en modification). */
