@@ -128,6 +128,18 @@ class Invoice extends Model
         return $this->hasMany(CommissionPayment::class);
     }
 
+    /**
+     * P23 (retour du 01/12) : un paiement (preuve) attend la validation de la
+     * caissière. Tant que c'est le cas, aucun autre paiement n'est accepté sur
+     * la vente : sinon le même montant peut être encaissé deux fois.
+     */
+    public function hasPendingPayment(): bool
+    {
+        return $this->paymentProofs()->where('status', PaymentProof::STATUS_PENDING)->exists();
+    }
+
+    public const PENDING_PAYMENT_MESSAGE = 'Un paiement de cette vente attend déjà la validation de la caissière : il doit être validé ou rejeté avant d\'en enregistrer un autre.';
+
     public function paymentProofs(): HasMany
     {
         return $this->hasMany(PaymentProof::class);

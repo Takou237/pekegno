@@ -148,6 +148,8 @@ class PaymentProofController extends Controller
         abort_if($invoice->validation_status === Invoice::VALIDATION_VALIDATED, 422, 'Cette facture est déjà validée.');
         abort_if($invoice->validation_status === Invoice::VALIDATION_REJECTED, 422, 'Cette facture a été rejetée : elle ne peut plus recevoir de preuve de paiement.');
 
+        abort_if($invoice->hasPendingPayment(), 422, Invoice::PENDING_PAYMENT_MESSAGE);
+
         $data = $request->validate([
             'file' => ['required', 'file', 'image', 'mimes:jpeg,png,gif,webp', 'max:5120'],
             'payment_method' => ['required', 'string', 'max:30'],
@@ -229,14 +231,10 @@ class PaymentProofController extends Controller
 
         // Une seule preuve de règlement en attente à la fois : sinon le caissier
         // pourrait encaisser deux fois le même reste.
-        $alreadyPending = $invoice->paymentProofs()
-            ->where('status', PaymentProof::STATUS_PENDING)
-            ->whereNotNull('amount')
-            ->exists();
-
-        if ($alreadyPending) {
+        // P23 : n'importe quel paiement en attente bloque (pas seulement un reste à payer).
+        if ($invoice->hasPendingPayment()) {
             throw ValidationException::withMessages([
-                'amount' => 'Un règlement du reste à payer est déjà en attente de validation.',
+                'amount' => 'Un règlement est déjà en attente de validation par la caissière.',
             ]);
         }
 

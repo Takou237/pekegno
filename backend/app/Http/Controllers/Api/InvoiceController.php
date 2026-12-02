@@ -1006,6 +1006,8 @@ class InvoiceController extends Controller
         abort_if($invoice->is_cancelled, 422, "Impossible d'encaisser une facture annulée.");
         abort_if($invoice->status === 'paid', 422, 'Cette facture est déjà soldée.');
         abort_if($invoice->validation_status !== Invoice::VALIDATION_VALIDATED, 422, "La facture doit être validée avant d'être encaissée.");
+        // P23 : la caissière traite d'abord la preuve en attente (sinon double encaissement).
+        abort_if($invoice->hasPendingPayment(), 422, Invoice::PENDING_PAYMENT_MESSAGE);
 
         $amount = round((float) $request->input('amount'), 2);
         if ($amount > $invoice->balance_due) {

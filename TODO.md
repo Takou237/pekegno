@@ -99,7 +99,7 @@ Ordre conseillé : **P13 → P20 → P2/P21 → P3/P5 → P15/P16 → P1** (ce q
   - Front : champ à côté de « Téléphone du payeur » dans `InvoiceFormPage`, `QuickSaleModal`,
     `FormationEnrollmentModal`, `PackageSubscribeModal`.
 
-- [ ] **P23 · Deux paiements sur une vente tant que la caissière n'a pas validé le premier** — P1 · S
+- [x] **P23 · Deux paiements sur une vente tant que la caissière n'a pas validé le premier** — P1 · S — *fait 02/12 (Claude pour Mike) : `Invoice::hasPendingPayment()` bloque l'encaissement direct (`InvoiceController::pay`), une 2ᵉ preuve (`uploadStaffProof`), le reste à payer (toute preuve en attente) et la preuve du client ; `SinglePendingPaymentTest`*
   - Déjà bloqué pour « payer le reste » (`PaymentProofController::payRemaining` l.231-241).
   - Trous : `uploadStaffProof` (l.145-197) et `InvoiceController::pay` (l.943-991) ignorent une preuve
     en attente → `abort_if($invoice->paymentProofs()->where('status','pending')->exists(), 422, 'Un paiement est déjà en attente de validation par la caissière.')`.

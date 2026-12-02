@@ -105,6 +105,7 @@ class ClientInvoiceController extends Controller
     public function uploadProof(Request $request, Invoice $invoice): JsonResponse
     {
         abort_unless($invoice->client_id === $request->user()->id, 404, 'Facture introuvable.');
+        abort_if($invoice->hasPendingPayment(), 422, Invoice::PENDING_PAYMENT_MESSAGE);
 
         $data = $request->validate([
             'file' => ['required', 'file', 'image', 'mimes:jpeg,png,gif,webp', 'max:5120'],
