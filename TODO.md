@@ -240,7 +240,7 @@ Ordre conseillé : **P13 → P20 → P2/P21 → P3/P5 → P15/P16 → P1** (ce q
   - ⚠️ Le point 5 validé (total par catégorie = total des ventes) doit rester vrai : rejouer
     `SalesByCategoryTest`, `ProductBranchTest` et comparer novembre avant / après.
 
-- [ ] **P22 · Prospect en double accepté (téléphone, e-mail, nom complet)** — P1 · S
+- [x] **P22 · Prospect en double accepté (téléphone, e-mail, nom complet)** — P1 · S — *fait 02/12 (Claude pour Mike) : `ProspectDuplicateChecker` (téléphone sur les 8 derniers chiffres, indicatif ignoré ; e-mail sans casse ; nom complet dans les deux sens ; prospects + clients, toutes agences) en création et en modification → 422 « Ce prospect existe déjà… (suivi par X, agence Y) » ; `ProspectDuplicateTest`*
   - `StoreProspectRequest` sans contrôle ; `ProspectController::store` (l.109-160).
   - Modèle à copier : `ClientController::similarClients` (l.56-79, 409 `duplicate:true`).
   - À faire : refus si même téléphone normalisé, même e-mail (insensible à la casse) ou même nom complet,

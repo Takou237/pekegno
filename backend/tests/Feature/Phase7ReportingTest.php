@@ -58,12 +58,17 @@ class Phase7ReportingTest extends TestCase
         ], $attributes))->assertStatus(201)->json();
     }
 
+    private int $prospectSeq = 0;
+
     private function createProspect(array $attributes = []): array
     {
+        // P22 : chaque prospect est une personne différente (les doublons sont refusés).
+        $n = ++$this->prospectSeq;
+
         return $this->postJson('/api/prospects', array_merge([
             'first_name' => 'Paul',
-            'last_name' => 'Prospect',
-            'email' => 'prospect@example.com',
+            'last_name' => "Prospect {$n}",
+            'email' => "prospect{$n}@example.com",
         ], $attributes))->assertStatus(201)->json();
     }
 
