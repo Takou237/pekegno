@@ -111,8 +111,9 @@ class ClientInvoiceController extends Controller
             'file' => ['required', 'file', 'image', 'mimes:jpeg,png,gif,webp', 'max:5120'],
             'payment_method' => ['required', 'string', 'max:30'],
             'phone_number_used' => ['nullable', 'string', 'max:30'],
-            'reference' => ['nullable', 'string', 'max:100'],
-        ]);
+            // P11 : numéro de transaction obligatoire en mobile money, jamais réutilisé.
+            'reference' => \App\Support\TransactionReference::rules(fn () => $request->input('payment_method')),
+        ], ['reference.required' => \App\Support\TransactionReference::message()]);
 
         $path = $request->file('file')->store('payment-proofs', 'public');
 

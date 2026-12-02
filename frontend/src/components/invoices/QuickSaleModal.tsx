@@ -26,6 +26,7 @@ import type { Commercial } from '@/types/commercial';
 import { useAgencyCurrency } from '@/hooks/useAgencyCurrency';
 import { actsAsCommercial } from '@/utils/commercialRoles';
 import { PaymentMethodOptions, requiresPayerPhone as methodNeedsPhone } from '@/components/ui/PaymentMethodOptions';
+import { TransactionReferenceField, transactionReferenceFor } from '@/components/invoices/TransactionReferenceField';
 
 interface InvoiceLineDraft {
   key: string;
@@ -88,6 +89,8 @@ export default function QuickSaleModal({ isOpen, onClose, agencyId: agencyProp }
   const [myCommercial, setMyCommercial] = useState<Commercial | null>(null);
   const [paymentType, setPaymentType] = useState<'' | PaymentMethod>('cash');
   const [payerPhone, setPayerPhone] = useState('');
+  // P11 : numéro de transaction mobile money.
+  const [transactionReference, setTransactionReference] = useState('');
   const [advance, setAdvance] = useState('');
   const [discount, setDiscount] = useState('');
   const [vatRate, setVatRate] = useState('');
@@ -164,6 +167,7 @@ export default function QuickSaleModal({ isOpen, onClose, agencyId: agencyProp }
     setSellerIsTrainer(false);
     setPaymentType('cash');
     setPayerPhone('');
+    setTransactionReference('');
     setAdvance('');
     setDiscount('');
     setVatRate('');
@@ -324,6 +328,10 @@ export default function QuickSaleModal({ isOpen, onClose, agencyId: agencyProp }
       setErrors({ payer_phone: t('invoices.payerPhoneRequired') });
       return;
     }
+    if (requiresPayerPhone && !transactionReference.trim()) {
+      setErrors({ transaction_reference: t('invoices.transactionReferenceRequired') });
+      return;
+    }
     if (Number(advance) > totals.total) {
       setErrors({ advance: t('invoices.advanceExceedsTotal') });
       return;
@@ -365,6 +373,7 @@ export default function QuickSaleModal({ isOpen, onClose, agencyId: agencyProp }
         agency_id: agencyId || undefined,
         payment_type: paymentType || undefined,
         payer_phone: requiresPayerPhone ? payerPhone.trim() : undefined,
+        transaction_reference: transactionReferenceFor(paymentType, transactionReference),
         comment: comment || undefined,
         advance: Number(advance) || undefined,
         discount: Number(discount) || undefined,
@@ -634,6 +643,7 @@ export default function QuickSaleModal({ isOpen, onClose, agencyId: agencyProp }
               placeholder="+237 6XX XXX XXX"
             />
           )}
+          <TransactionReferenceField method={paymentType} value={transactionReference} onChange={setTransactionReference} error={errors.transaction_reference} />
           <Input
             label={`${t('invoices.advance')}${totals.total > 0 ? ' *' : ''}`}
             type="number"

@@ -88,7 +88,7 @@ Ordre conseillé : **P13 → P20 → P2/P21 → P3/P5 → P15/P16 → P1** (ce q
   - À faire : `required_with:advance` (ou `required` dès qu'une avance > 0). Supprimer l'option vide « — »
     de `InvoiceFormPage.tsx:633-640` (état par défaut `''` l.103).
 
-- [ ] **P11 · Orange Money / MTN / Wave sans numéro de transaction** — P1 · M
+- [x] **P11 · Orange Money / MTN / Wave sans numéro de transaction** — P1 · M — *fait 02/12 (Claude pour Mike) : `TransactionReference` (obligatoire pour tout moyen mobile money dès qu'un montant est encaissé, refus d'un numéro déjà utilisé pour le même opérateur) sur vente, inscription, souscriptions, package, prestation, encaissement, preuve staff, reste à payer, preuve client ; colonne `invoice_payments.reference` (reprise de la preuve à la validation, imprimée sur le reçu) ; champ « N° de transaction » dans les formulaires admin ; `TransactionReferenceTest` ; SQL `doc/deploy/test/02_12/migration-2026-12-02-reference-transaction.sql`*
   - Seul `payer_phone` est obligatoire (`StoreInvoiceRequest:24`). `payment_proofs.reference` existe
     mais est nullable partout et n'est même pas enregistré dans `InvoiceController::store` (l.532).
     `invoice_payments` n'a pas de colonne de référence.
@@ -269,11 +269,6 @@ Ordre conseillé : **P13 → P20 → P2/P21 → P3/P5 → P15/P16 → P1** (ce q
     Test : `InvoicePrintDataTest`.
   - Faire préciser : quelle entité signe une facture d'Academy vendue en agence ?
 
-- [ ] **Nettoyage des sessions vides de l'Académie** — P2 · S (à montrer au client)
-  - Aucune commande aujourd'hui (`academy:refresh-statuses` ne fait que les statuts).
-  - Commande `academy:purge-empty-sessions` : sessions sans participant, terminées depuis plus de N jours
-    → suppression douce, simulation par défaut, `--apply`, planifiée chaque jour, journalisée.
-
 ---
 
 ## 3. À montrer en direct au client (préparer la démo)
@@ -283,8 +278,7 @@ Ordre conseillé : **P13 → P20 → P2/P21 → P3/P5 → P15/P16 → P1** (ce q
 | Chef d'agence : ni création de compte, ni export clients | **Autorisé aujourd'hui** : `RoleSeeder` donne `users.creer` et `clients.exporter` à responsable-agence | **Décision à confirmer**, puis retirer ces deux droits (seeder + migration de données) et tester |
 | Annuler une vente annule son encaissement, la vente reste visible | **Fait** (`InvoiceCancellationService::reverseFinancials`, filtre « Annulée ») | Scénario : vendre, encaisser, annuler → caisse diminuée, vente visible avec le filtre |
 | Clôture du soir : attendu / compté / écart | **Fait** pour la clôture manuelle (`CashClosingsPage`) ; ⚠️ la clôture automatique de 22 h et la clôture groupée mettent compté = attendu (écart toujours 0) ; message de réouverture mal encodé (`CashClosingService` ~l.185) | Montrer une clôture manuelle avec écart + justification ; corriger l'encodage |
-| Rapport des primes par commercial | **Existe** (`/commercials/report`, calcul de période) | Préparer novembre (primes validées au point 7) |
-| Nettoyage des sessions vides | **À faire** (Lot E) | — |
+| Rapport des primes par commercial | **Existe** (`/commercials/report`, calcul de période) | Préparer novembre (primes validées au point 7) 
 
 ---
 

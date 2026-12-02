@@ -1493,6 +1493,10 @@ export default {
   },
 
   invoices: {
+    declaredAdvance: 'declared',
+    transactionReference: 'Transaction number',
+    transactionReferenceHint: 'Number from the operator confirmation SMS (Orange Money, MTN, Wave). A number can only be used once.',
+    transactionReferenceRequired: 'Enter the transaction number of the mobile money payment.',
     declaredAdvanceHint: 'Advance declared by the seller at creation, collected when the invoice is validated.',
     choosePaymentType: 'Choose the payment method',
     viewAgency: 'Agency invoices',

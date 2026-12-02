@@ -71,6 +71,7 @@ export const agencyDeptApi = {
     append('auto_renew', payload.auto_renew === undefined ? undefined : payload.auto_renew ? '1' : '0');
     append('advance', payload.advance);
     append('payment_type', payload.payment_type);
+    append('transaction_reference', payload.transaction_reference);
     append('discount_type', payload.discount_type);
     append('discount_value', payload.discount_value);
     append('client_was_created', payload.client_was_created ? '1' : undefined);
@@ -100,7 +101,7 @@ export const agencyDeptApi = {
     post<Prestation>(`/prestations/${id}/${action}`, reason ? { reason } : {}),
   submitWithProof: (
     id: string,
-    payload: { amount_paid?: number; payment_type?: string; treasury_account_id?: string; proof?: File; client_was_created?: boolean },
+    payload: { amount_paid?: number; payment_type?: string; transaction_reference?: string; treasury_account_id?: string; proof?: File; client_was_created?: boolean },
   ) => {
     // Multipart : la preuve de paiement est une photo jointe à la soumission.
     const formData = new FormData();
@@ -110,6 +111,7 @@ export const agencyDeptApi = {
     };
     append('amount_paid', payload.amount_paid);
     append('payment_type', payload.payment_type);
+    append('transaction_reference', payload.transaction_reference);
     append('treasury_account_id', payload.treasury_account_id);
     append('client_was_created', payload.client_was_created ? '1' : undefined);
     if (payload.proof) formData.append('proof', payload.proof);

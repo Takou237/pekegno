@@ -546,6 +546,7 @@ class InvoiceController extends Controller
                     'submitted_by' => $request->user()->id,
                     'payment_method' => $data['payment_type'] ?? 'cash',
                     'phone_number_used' => $data['payer_phone'] ?? null,
+                    'reference' => $data['transaction_reference'] ?? null,
                     'file_path' => $path,
                     'status' => $needsValidation ? PaymentProof::STATUS_PENDING : PaymentProof::STATUS_ACCEPTED,
                     'reviewed_by' => $needsValidation ? null : $request->user()->id,
@@ -561,7 +562,7 @@ class InvoiceController extends Controller
                 $advancePaidAt = $dateResolution['overridden']
                     ? \Illuminate\Support\Carbon::parse($dateResolution['date'])->setTimeFrom(now())
                     : null;
-                $this->applyPayment($invoice, (float) $data['advance'], $data['payment_type'] ?? 'cash', true, $request->user()->id, $advancePaidAt);
+                $this->applyPayment($invoice, (float) $data['advance'], $data['payment_type'] ?? 'cash', true, $request->user()->id, $advancePaidAt, $data['transaction_reference'] ?? null);
             }
 
             if ($dateResolution['overridden'] && $dateResolution['reason'] !== null) {
@@ -1046,6 +1047,7 @@ class InvoiceController extends Controller
             treasuryAccountId: $request->input('treasury_account_id'),
             paidAt: $paidAt,
             receivedAt: $paidAt,
+            reference: $request->input('transaction_reference'),
         );
 
         if ($dateResolution['overridden'] && $dateResolution['reason'] !== null) {
@@ -1134,6 +1136,8 @@ class InvoiceController extends Controller
                 isAdvance: true,
                 userId: auth()->id(),
                 receivedAt: $acceptedProof?->created_at ?? $invoice->created_at,
+                // P11 : numéro de transaction saisi avec la preuve.
+                reference: ($acceptedProof ?? $proofs->sortByDesc('created_at')->first())?->reference,
             );
         }
 
@@ -1295,9 +1299,9 @@ class InvoiceController extends Controller
         return response()->json($invoice->fresh()->load(['items', 'payments', 'client', 'commercial', 'agency']));
     }
 
-    private function applyPayment(Invoice $invoice, float $amount, string $method, bool $isAdvance, string $userId, ?\DateTimeInterface $paidAt = null): void
+    private function applyPayment(Invoice $invoice, float $amount, string $method, bool $isAdvance, string $userId, ?\DateTimeInterface $paidAt = null, ?string $reference = null): void
     {
-        $this->paymentService->applyPayment($invoice, $amount, $method, $isAdvance, $userId, paidAt: $paidAt);
+        $this->paymentService->applyPayment($invoice, $amount, $method, $isAdvance, $userId, paidAt: $paidAt, reference: $reference);
     }
 
     /**

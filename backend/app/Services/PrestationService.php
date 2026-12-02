@@ -103,11 +103,12 @@ class PrestationService
 
         $amountPaid = round((float) ($options['amount_paid'] ?? 0), 2);
         $paymentType = $options['payment_type'] ?? 'cash';
+        $transactionReference = $options['transaction_reference'] ?? null;
         $discountType = $options['discount_type'] ?? null;
         $discountValue = isset($options['discount_value']) ? (float) $options['discount_value'] : null;
         $clientWasCreated = (bool) ($options['client_was_created'] ?? false);
 
-        return DB::transaction(function () use ($prestation, $amountPaid, $paymentType, $proof, $actor, $discountType, $discountValue, $clientWasCreated) {
+        return DB::transaction(function () use ($prestation, $amountPaid, $paymentType, $transactionReference, $proof, $actor, $discountType, $discountValue, $clientWasCreated) {
             $prestation = $this->transition($prestation, Prestation::STATUS_PENDING_VALIDATION);
 
             // Contrat + facture créés dès la soumission (si pas déjà liés) : la
@@ -135,7 +136,7 @@ class PrestationService
                 'submitted_by' => $actor->id,
                 'payment_method' => $paymentType ?? 'cash',
                 'phone_number_used' => null,
-                'reference' => null,
+                'reference' => $transactionReference,
                 'file_path' => $path,
                 'status' => PaymentProof::STATUS_PENDING,
             ]);

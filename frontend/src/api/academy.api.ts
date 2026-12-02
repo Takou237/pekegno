@@ -315,6 +315,7 @@ export const academyApi = {
     append('discount_value', payload.discount_value);
     append('client_was_created', payload.client_was_created ? '1' : undefined);
     append('payment_type', paymentType);
+    append('transaction_reference', payload.transaction_reference);
     const { data } = await client.post<FormationEnrollment>('/formation-enrollments', formData);
     return data;
   },

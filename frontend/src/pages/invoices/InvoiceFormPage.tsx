@@ -30,6 +30,7 @@ import { todayLocal } from '@/utils/date';
 import { useAgencyCurrency } from '@/hooks/useAgencyCurrency';
 import { actsAsCommercial } from '@/utils/commercialRoles';
 import { PaymentMethodOptions, requiresPayerPhone as methodNeedsPhone } from '@/components/ui/PaymentMethodOptions';
+import { TransactionReferenceField, transactionReferenceFor } from '@/components/invoices/TransactionReferenceField';
 
 /** Type de ligne : il filtre la recherche du catalogue (champ à côté). */
 type LineKind = 'product' | 'course' | 'package' | 'service';
@@ -107,6 +108,8 @@ export default function InvoiceFormPage({
   const isDateOverridden = canOverrideDate && invoiceDate !== todayLocal();
   const [paymentType, setPaymentType] = useState<'' | PaymentMethod>('');
   const [payerPhone, setPayerPhone] = useState('');
+  // P11 : numéro de transaction mobile money.
+  const [transactionReference, setTransactionReference] = useState('');
   const [advance, setAdvance] = useState('');
   const [discount, setDiscount] = useState('');
   const [vatRate, setVatRate] = useState('');
@@ -406,6 +409,10 @@ export default function InvoiceFormPage({
       setErrors({ payer_phone: t('invoices.payerPhoneRequired') });
       return;
     }
+    if (requiresPayerPhone && !transactionReference.trim()) {
+      setErrors({ transaction_reference: t('invoices.transactionReferenceRequired') });
+      return;
+    }
     if (Number(advance) > totals.total) {
       setErrors({ advance: t('invoices.advanceExceedsTotal') });
       return;
@@ -432,6 +439,7 @@ export default function InvoiceFormPage({
         date_override_reason: isDateOverridden ? dateOverrideReason.trim() : undefined,
         payment_type: paymentType || undefined,
         payer_phone: requiresPayerPhone ? payerPhone.trim() : undefined,
+        transaction_reference: transactionReferenceFor(paymentType, transactionReference),
         comment: comment || undefined,
         // L'avance est envoyée aussi par un commercial : elle est enregistrée côté
         // backend comme avance déclarée (declared_advance), appliquée à la validation
@@ -668,6 +676,7 @@ export default function InvoiceFormPage({
                   placeholder="+237 6XX XXX XXX"
                 />
               )}
+              <TransactionReferenceField method={paymentType} value={transactionReference} onChange={setTransactionReference} error={errors.transaction_reference} />
             </div>
             {needsPaymentProof && (
                 <div>

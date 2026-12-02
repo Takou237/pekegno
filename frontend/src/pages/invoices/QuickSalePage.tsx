@@ -21,6 +21,7 @@ import type { PaymentMethod } from '@/types/invoice';
 import type { ServiceSearchItem, SeminarTier } from '@/types/service';
 import { actsAsCommercial } from '@/utils/commercialRoles';
 import { PaymentMethodOptions, requiresPayerPhone as methodNeedsPhone } from '@/components/ui/PaymentMethodOptions';
+import { TransactionReferenceField, transactionReferenceFor } from '@/components/invoices/TransactionReferenceField';
 
 export default function QuickSalePage() {
   const { t } = useTranslation();
@@ -59,6 +60,8 @@ export default function QuickSalePage() {
   // Payment
   const [paymentType, setPaymentType] = useState<'' | PaymentMethod>('cash');
   const [payerPhone, setPayerPhone] = useState('');
+  // P11 : numéro de transaction mobile money.
+  const [transactionReference, setTransactionReference] = useState('');
   const [amountReceived, setAmountReceived] = useState('');
   // Avance déclarée (commercial uniquement) : encaissée par le caissier à la validation.
   const [advance, setAdvance] = useState('');
@@ -106,6 +109,7 @@ export default function QuickSalePage() {
     setSeminarTiers([]);
     setPaymentType('cash');
     setPayerPhone('');
+    setTransactionReference('');
     setAmountReceived('');
     setAdvance('');
     setProofFile(null);
@@ -148,6 +152,10 @@ export default function QuickSalePage() {
       setErrors({ payer_phone: t('invoices.payerPhoneRequired') });
       return;
     }
+    if (requiresPayerPhone && !transactionReference.trim()) {
+      setErrors({ transaction_reference: t('invoices.transactionReferenceRequired') });
+      return;
+    }
     if (!paymentType && !isCommercial) {
       setErrors({ payment_type: t('invoices.quickSelectPaymentType') });
       return;
@@ -179,6 +187,7 @@ export default function QuickSalePage() {
           client_name: freeClientName || undefined,
           payment_type: paymentType || undefined,
           payer_phone: requiresPayerPhone ? payerPhone.trim() : undefined,
+          transaction_reference: transactionReferenceFor(paymentType, transactionReference),
           comment: comment || undefined,
           // L'avance d'un commercial est enregistrée comme avance déclarée
           // (declared_advance) côté backend, appliquée à la validation par le caissier.
@@ -395,6 +404,7 @@ export default function QuickSalePage() {
                 placeholder="+237 6XX XXX XXX"
               />
             )}
+            <TransactionReferenceField method={paymentType} value={transactionReference} onChange={setTransactionReference} error={errors.transaction_reference} />
             {isCommercial ? (
               <Input
                 label={`${t('invoices.advance')} *`}

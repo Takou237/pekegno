@@ -43,6 +43,8 @@ export interface InvoicePayment {
   received_by: string | null;
   comment: string | null;
   treasury_account_id: string | null;
+  /** P11 : numéro de transaction mobile money. */
+  reference?: string | null;
   /** REC-AAAAMMJJ-NNN : numéro du reçu imprimable de ce versement. */
   receipt_number: string | null;
   receiver?: { id: string; first_name: string | null; last_name: string | null; email: string } | null;
@@ -173,6 +175,8 @@ export interface CreateInvoicePayload {
   date_override_reason?: string;
   payment_type?: PaymentMethod;
   payer_phone?: string;
+  /** P11 : numéro de transaction mobile money. */
+  transaction_reference?: string;
   comment?: string;
   advance?: number;
   discount?: number;
@@ -204,6 +208,8 @@ export interface PayInvoicePayload {
   date_override_reason?: string;
   comment?: string;
   treasury_account_id?: string;
+  /** P11 : numéro de transaction mobile money. */
+  transaction_reference?: string;
 }
 
 export interface RejectInvoicePayload {

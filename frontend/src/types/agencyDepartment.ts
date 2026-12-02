@@ -115,6 +115,8 @@ export interface SubscribePayload {
   auto_renew?: boolean;
   advance?: number;
   payment_type?: string;
+  /** P11 : numéro de transaction mobile money. */
+  transaction_reference?: string;
   /** Preuve de paiement (photo) : envoyée en multipart, examinée par le caissier. */
   proof_file?: File;
   /** Remise appliquée à la souscription (montant fixe ou pourcentage). */

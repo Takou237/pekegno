@@ -27,6 +27,7 @@ import { useOrgContext } from '@/context/OrgContext';
 import SessionInfoCard from '@/components/academy/SessionInfoCard';
 import { actsAsCommercial } from '@/utils/commercialRoles';
 import { PaymentMethodOptions } from '@/components/ui/PaymentMethodOptions';
+import { TransactionReferenceField, transactionReferenceFor } from '@/components/invoices/TransactionReferenceField';
 
 
 interface FormationEnrollmentModalProps {
@@ -51,6 +52,7 @@ interface FormState {
   training_session_id: string;
   amount_paid: string;
   payment_type: '' | PaymentMethod;
+  transaction_reference: string;
   notes: string;
   discount_type: '' | EnrollmentDiscountType;
   discount_value: string;
@@ -64,6 +66,7 @@ const emptyForm: FormState = {
   training_session_id: '',
   amount_paid: '',
   payment_type: 'cash',
+  transaction_reference: '',
   notes: '',
   discount_type: '',
   discount_value: '',
@@ -325,6 +328,7 @@ export default function FormationEnrollmentModal({
         ...(form.training_session_id ? { training_session_id: form.training_session_id } : {}),
         ...(form.amount_paid ? { amount_paid: Number(form.amount_paid) } : {}),
         payment_type: form.payment_type || 'cash',
+        transaction_reference: Number(form.amount_paid) > 0 ? transactionReferenceFor(form.payment_type, form.transaction_reference) : undefined,
         notes: form.notes || undefined,
         ...(form.discount_type && form.discount_value
           ? { discount_type: form.discount_type, discount_value: Number(form.discount_value) }
@@ -535,6 +539,14 @@ export default function FormationEnrollmentModal({
               <p className="mt-1 text-xs text-red-500">{fieldErrors.payment_type}</p>
             )}
           </div>
+          {Number(form.amount_paid) > 0 && (
+            <TransactionReferenceField
+              method={form.payment_type}
+              value={form.transaction_reference}
+              onChange={(v) => setForm((prev) => ({ ...prev, transaction_reference: v }))}
+              error={fieldErrors.transaction_reference}
+            />
+          )}
         </div>
 
         {needsPaymentProof && (

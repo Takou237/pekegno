@@ -363,6 +363,7 @@ class PackageController extends Controller
             'advance' => ['nullable', 'numeric', 'min:0'],
             // P9 : mode de paiement obligatoire dès qu'une avance est encaissée.
             'payment_type' => [\Illuminate\Validation\Rule::requiredIf(fn () => (float) $request->input('advance', 0) > 0), 'nullable', 'string', \App\Support\PaymentMethods::rule()],
+            'transaction_reference' => \App\Support\TransactionReference::rules(fn () => $request->input('payment_type'), fn () => (float) $request->input('advance', 0) > 0),
             // Preuve de paiement (photo) : examinée par le caissier avant validation.
             'proof_file' => ['nullable', 'file', 'image', 'mimes:jpeg,png,gif,webp', 'max:5120'],
             'discount_type' => ['nullable', 'required_with:discount_value', 'in:amount,percent'],
@@ -422,8 +423,9 @@ class PackageController extends Controller
                 'file_path' => $proofPath,
                 'payment_method' => $data['payment_type'] ?? 'cash',
                 'phone_number_used' => null,
-                'reference' => null,
+                'reference' => $data['transaction_reference'] ?? null,
             ] : null,
+            transactionReference: $data['transaction_reference'] ?? null,
             discountType: $data['discount_type'] ?? null,
             discountValue: isset($data['discount_value']) ? (float) $data['discount_value'] : null,
             clientWasCreated: (bool) ($data['client_was_created'] ?? false),

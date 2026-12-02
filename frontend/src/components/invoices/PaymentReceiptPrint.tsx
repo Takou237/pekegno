@@ -95,6 +95,7 @@ export function PaymentReceiptPrint({ invoice, payment }: { invoice: Invoice; pa
           {row('Reçu le', formatDateTimeFr(payment.received_at ?? payment.paid_at))}
           {payment.validated_at && row('Validé le', formatDateTimeFr(payment.validated_at))}
           {row('Mode de paiement', METHOD_LABELS[payment.payment_method] ?? paymentMethodName(payment.payment_method))}
+          {payment.reference && row('N° de transaction', payment.reference)}
           {payment.treasury_account?.name && row('Compte', payment.treasury_account.name)}
           {receiver && row('Encaissé par', receiver)}
           {payment.comment && row('Commentaire', payment.comment)}

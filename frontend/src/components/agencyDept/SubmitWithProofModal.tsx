@@ -14,6 +14,7 @@ import { Alert } from '@/components/ui/Alert';
 import type { Prestation } from '@/types/agencyDepartment';
 import type { TreasuryAccount } from '@/types/treasury';
 import { PaymentMethodOptions } from '@/components/ui/PaymentMethodOptions';
+import { TransactionReferenceField, transactionReferenceFor } from '@/components/invoices/TransactionReferenceField';
 
 interface SubmitWithProofModalProps {
   prestation: Prestation;
@@ -33,6 +34,7 @@ export function SubmitWithProofModal({ prestation, onClose, onDone }: SubmitWith
 
   const [amount, setAmount] = useState('');
   const [paymentType, setPaymentType] = useState<string>('cash');
+  const [transactionReference, setTransactionReference] = useState('');
   const [treasuryAccountId, setTreasuryAccountId] = useState('');
   const [accounts, setAccounts] = useState<TreasuryAccount[]>([]);
   const [proofFile, setProofFile] = useState<File | null>(null);
@@ -86,6 +88,7 @@ export function SubmitWithProofModal({ prestation, onClose, onDone }: SubmitWith
       await agencyDeptApi.submitWithProof(prestation.id, {
         amount_paid: amountValue,
         payment_type: paymentType,
+        transaction_reference: amountValue > 0 ? transactionReferenceFor(paymentType, transactionReference) : undefined,
         treasury_account_id: treasuryAccountId || undefined,
         proof: proofFile,
       });
@@ -121,6 +124,9 @@ export function SubmitWithProofModal({ prestation, onClose, onDone }: SubmitWith
           >
             <PaymentMethodOptions agencyId={prestation.agency_id} />
           </Select>
+          {amountValue > 0 && (
+            <TransactionReferenceField method={paymentType} value={transactionReference} onChange={setTransactionReference} />
+          )}
           {accounts.length > 0 && (
             <Select
               label={t('agencyDept.submitProof.treasuryAccount')}

@@ -154,8 +154,9 @@ class PaymentProofController extends Controller
             'file' => ['required', 'file', 'image', 'mimes:jpeg,png,gif,webp', 'max:5120'],
             'payment_method' => ['required', 'string', 'max:30'],
             'phone_number_used' => ['nullable', 'string', 'max:30'],
-            'reference' => ['nullable', 'string', 'max:100'],
-        ]);
+            // P11 : numéro de transaction obligatoire en mobile money, jamais réutilisé.
+            'reference' => \App\Support\TransactionReference::rules(fn () => $request->input('payment_method')),
+        ], ['reference.required' => \App\Support\TransactionReference::message()]);
 
         $path = $request->file('file')->store('payment-proofs', 'public');
 
@@ -217,9 +218,10 @@ class PaymentProofController extends Controller
             'amount' => ['required', 'numeric', 'min:0.01'],
             'payment_method' => ['required', 'string', \App\Support\PaymentMethods::rule()],
             'phone_number_used' => ['nullable', 'string', 'max:30'],
-            'reference' => ['nullable', 'string', 'max:100'],
+            // P11 : numéro de transaction obligatoire en mobile money, jamais réutilisé.
+            'reference' => \App\Support\TransactionReference::rules(fn () => $request->input('payment_method')),
             'file' => ['required', 'file', 'image', 'mimes:jpeg,png,gif,webp', 'max:5120'],
-        ]);
+        ], ['reference.required' => \App\Support\TransactionReference::message()]);
 
         $amount = round((float) $data['amount'], 2);
 
@@ -519,6 +521,7 @@ class PaymentProofController extends Controller
                 isAdvance: true,
                 userId: $userId,
                 receivedAt: $acceptedProof->created_at,
+                reference: $acceptedProof->reference,
             );
         } elseif ($invoice->source === 'client_self' && (float) $invoice->amount_paid === 0.0) {
             // Une commande passée en ligne par le client est réglée intégralement (pas
@@ -533,6 +536,7 @@ class PaymentProofController extends Controller
                 isAdvance: false,
                 userId: $userId,
                 receivedAt: ($proof ?? $acceptedProof)->created_at,
+                reference: ($proof ?? $acceptedProof)->reference,
             );
         }
 
@@ -570,6 +574,7 @@ class PaymentProofController extends Controller
             isAdvance: false,
             userId: $userId,
             receivedAt: $proof->created_at,
+            reference: $proof->reference,
         );
 
         $this->logger->log(

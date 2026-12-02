@@ -27,6 +27,8 @@ class PaymentService
         ?string $treasuryAccountId = null,
         \DateTimeInterface|string|null $paidAt = null,
         \DateTimeInterface|string|null $receivedAt = null,
+        // P11 : numéro de transaction mobile money (repris de la preuve ou saisi).
+        ?string $reference = null,
     ): void {
         // Caisse de l'agence clôturée par la caissière : rien n'est encaissé
         // avant sa réouverture (la facture reste en attente).
@@ -53,6 +55,7 @@ class PaymentService
             'validation_status' => 'validated',
             'received_by' => $userId,
             'treasury_account_id' => $account->id,
+            'reference' => $reference !== null && trim($reference) !== '' ? trim($reference) : null,
         ]));
 
         $invoice->increment('amount_paid', $amount);

@@ -38,6 +38,7 @@ import { useAgencyCurrency } from '@/hooks/useAgencyCurrency';
 import type { ServiceSearchItem } from '@/types/service';
 import { actsAsCommercial } from '@/utils/commercialRoles';
 import { PaymentMethodOptions, requiresPayerPhone, paymentMethodName } from '@/components/ui/PaymentMethodOptions';
+import { TransactionReferenceField, transactionReferenceFor } from '@/components/invoices/TransactionReferenceField';
 
 interface EditInvoiceLine {
   key: string;
@@ -110,6 +111,7 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
 
   const [payAmount, setPayAmount] = useState('');
   const [payMethod, setPayMethod] = useState<PaymentMethod>('cash');
+  const [payReference, setPayReference] = useState('');
   const [payComment, setPayComment] = useState('');
   const [payPaidAt, setPayPaidAt] = useState('');
   const [payDateOverrideReason, setPayDateOverrideReason] = useState('');
@@ -270,6 +272,7 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
   }, [remFile]);
 
   function resetPayForm() {
+    setPayReference('');
     setPayAmount('');
     setPayComment('');
     setPayPaidAt(todayLocal());
@@ -341,6 +344,7 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
       const updated = await invoicesApi.pay(invoice.id, {
         amount,
         payment_method: payMethod,
+        transaction_reference: transactionReferenceFor(payMethod, payReference),
         paid_at: canOverrideDate && payPaidAt ? businessInstantForDay(payPaidAt) : undefined,
         date_override_reason: isPayDateOverridden ? payDateOverrideReason.trim() : undefined,
         comment: payComment || undefined,
@@ -1220,6 +1224,7 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
               disabled={!canOverrideDate}
             />
           </div>
+          <TransactionReferenceField method={payMethod} value={payReference} onChange={setPayReference} error={payErrors.transaction_reference} />
           {canOverrideDate && payPaidAt !== todayLocal() && (
             <Input
               label={t('invoices.dateOverrideReason')}
@@ -1286,9 +1291,11 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
             />
           </div>
           <Input
-            label={t('invoices.proofReference')}
+            label={requiresPayerPhone(remMethod) ? `${t('invoices.transactionReference')} *` : t('invoices.proofReference')}
             value={remReference}
             onChange={(e) => setRemReference(e.target.value)}
+            error={remErrors.reference}
+            hint={requiresPayerPhone(remMethod) ? t('invoices.transactionReferenceHint') : undefined}
           />
           <div className="flex flex-col gap-2">
             <p className="text-xs text-gray-500 dark:text-gray-400">{t('invoices.payRemainingProofHint')}</p>

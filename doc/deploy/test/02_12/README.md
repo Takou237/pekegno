@@ -17,12 +17,13 @@ Par-dessus `01_12` (certificats) **déjà appliqué**. Branche `corrections`.
 | 9 | **P22** : prospect refusé s'il existe déjà (même téléphone — indicatif et espaces ignorés —, même e-mail, ou même nom complet), ou s'il est déjà client ; le message indique qui le suit | Backend |
 | 10 | **P17** : classement des meilleurs commerciaux juste (trié sur tous les commerciaux, ventes comptées dans l'agence de la facture) et filtrable par agence sur le tableau de bord | Backend + admin |
 | 11 | **P19** : bouton « Recalculer les commissions » retiré de la fiche formateur ; tâche planifiée `commissions:recalculate` chaque nuit à 2 h | Backend + admin + **cron** |
+| 12 | **P11** : un paiement Orange Money / MTN / Wave / Moov exige le **N° de transaction** (SMS de l'opérateur) — vente, inscription, souscription, package, prestation, encaissement, preuve, reste à payer, preuve du client ; un numéro déjà utilisé pour le même opérateur est refusé ; le numéro est repris sur le versement et imprimé sur le reçu | Backend + admin + **SQL** |
 
 | Partie | Action |
 |---|---|
 | Code backend | `git pull origin corrections` |
 | `vendor/` | inchangé depuis le 01/12 |
-| Base | **2 fichiers** via **phpPgAdmin → Importer** (`artisan migrate` échoue : les tables appartiennent au rôle de phpPgAdmin) : `migration-2026-12-02-catalogue-public.sql` puis `migration-2026-12-02-cachets-signatures.sql` |
+| Base | **3 fichiers** via **phpPgAdmin → Importer** (`artisan migrate` échoue : les tables appartiennent au rôle de phpPgAdmin) : `migration-2026-12-02-catalogue-public.sql`, `migration-2026-12-02-cachets-signatures.sql`, `migration-2026-12-02-reference-transaction.sql` |
 | Frontend admin | `frontend-dist.zip` (ce dossier) → `/test.pekegnogroup.com` |
 | Site client | `frontend_client/deploy/frontend-client-dist.zip` → `/public.pekegnogroup.com` (voir `frontend_client/deploy/README.md`) |
 
@@ -30,9 +31,11 @@ Par-dessus `01_12` (certificats) **déjà appliqué**. Branche `corrections`.
 
 1. SSH : `cd ~/repositories/pekegno_test && git pull origin corrections`
 2. phpPgAdmin → base `sc1fopa5058_pekegno_test` → **Importer** → `migration-2026-12-02-catalogue-public.sql`,
-   puis **Importer** → `migration-2026-12-02-cachets-signatures.sql`
-   (chacun validé 2 fois de suite sur PostgreSQL 9.6, rejouables).
-   Contrôle : `SELECT migration FROM migrations WHERE migration LIKE '2026_12_02%';` → 2 lignes.
+   puis **Importer** → `migration-2026-12-02-cachets-signatures.sql`,
+   puis **Importer** → `migration-2026-12-02-reference-transaction.sql`
+   (chacun validé 2 fois de suite sur PostgreSQL 9.6, rejouables ; les deux premiers sont déjà importés
+   si vous avez suivi le déploiement du site client : il suffit d'importer le troisième).
+   Contrôle : `SELECT migration FROM migrations WHERE migration LIKE '2026_12_02%';` → 3 lignes.
 3. SSH, dans `backend/` : `php artisan cache:clear && php artisan config:clear && php artisan route:clear`
    (**obligatoire** : le catalogue public est en cache jusqu'à 10 minutes), puis vider l'OPcache
    (`reset-opcache.php`, README général §3.4).
@@ -63,7 +66,8 @@ curl -s https://api.test.pekegnogroup.com/api/public/services | head -c 200
 
 - `https://public.pekegnogroup.com` : catalogue rempli (onglets Formations, Produits, Packages), logo dans l'onglet du navigateur.
 - Admin → une dépense sans justificatif : la fenêtre « Payer » affiche « Justificatif manquant » et le bouton est grisé.
-- Admin → Nouvelle vente : le mode de paiement est obligatoire.
+- Admin → Nouvelle vente : le mode de paiement est obligatoire ; en Orange Money / MTN / Wave, le champ
+  « N° de transaction » apparaît et est obligatoire ; le même numéro une 2ᵉ fois est refusé ; le reçu l'affiche.
 - Admin → Sessions → 🏅 : « Cocher ceux à 70 % et plus », décocher un apprenant, « Enregistrer les admis ».
 - Admin → Réglages → Signature & cachet (groupe), puis une facture → Imprimer : cachet + signature du groupe,
   « PEKEGNO Group » au-dessus. Ajouter un cachet à l'agence (Paramètres de l'agence) : la même facture

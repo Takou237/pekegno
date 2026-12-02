@@ -54,6 +54,8 @@ class PackageService
         ?string $discountType = null,
         ?float $discountValue = null,
         bool $clientWasCreated = false,
+        // P11 : numéro de transaction mobile money (repris sur le versement).
+        ?string $transactionReference = null,
     ): array {
         if (! $package->is_active) {
             throw ValidationException::withMessages(['package' => 'Ce package est inactif.']);
@@ -156,7 +158,7 @@ class PackageService
             // en attente de validation garde l'avance en « declared_advance » : elle sera
             // encaissée par PaymentProofController quand le caissier acceptera la preuve.
             if (! $needsValidation && $advance !== null && $advance > 0) {
-                $this->payments->applyPayment($invoice, $advance, $paymentType ?? 'cash', true, $actorUserId);
+                $this->payments->applyPayment($invoice, $advance, $paymentType ?? 'cash', true, $actorUserId, reference: $transactionReference ?? ($paymentProof['reference'] ?? null));
             }
 
             return [

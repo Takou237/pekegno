@@ -80,6 +80,8 @@ class FormationEnrollmentController extends Controller
             'notes' => 'nullable|string',
             // P9 : mode de paiement obligatoire dès qu'un montant est encaissé.
             'payment_type' => [\Illuminate\Validation\Rule::requiredIf(fn () => (float) $request->input('amount_paid', 0) > 0), 'nullable', 'string', \App\Support\PaymentMethods::rule()],
+            // P11 : numéro de transaction obligatoire en mobile money dès qu'un montant est encaissé.
+            'transaction_reference' => \App\Support\TransactionReference::rules(fn () => $request->input('payment_type'), fn () => (float) $request->input('amount_paid', 0) > 0),
             'discount_type' => 'nullable|required_with:discount_value|in:amount,percent',
             'discount_value' => 'nullable|required_with:discount_type|numeric|min:0',
             'proof_file' => ['nullable', 'file', 'image', 'mimes:jpeg,png,gif,webp', 'max:5120'],
@@ -194,6 +196,7 @@ class FormationEnrollmentController extends Controller
                     $validated['payment_type'] ?? 'cash',
                     $amountPaid < (float) $invoice->total_amount,
                     $request->user()->id,
+                    reference: $validated['transaction_reference'] ?? null,
                 );
             }
 
@@ -524,6 +527,7 @@ class FormationEnrollmentController extends Controller
                 'invoice_id' => $invoice->id,
                 'submitted_by' => $request->user()->id,
                 'payment_method' => $validated['payment_type'] ?? 'cash',
+                'reference' => $validated['transaction_reference'] ?? null,
                 'file_path' => $path,
                 'status' => $needsValidation ? PaymentProof::STATUS_PENDING : PaymentProof::STATUS_ACCEPTED,
                 'reviewed_by' => $needsValidation ? null : $request->user()->id,

@@ -92,7 +92,7 @@ class PayRemainingTest extends TestCase
             'amount' => $amount,
             'payment_method' => $method,
             'phone_number_used' => '690000000',
-            'reference' => 'REF-123',
+            'reference' => 'REF-'.uniqid(), // P11 : un numéro de transaction ne sert qu'une fois
             'file' => UploadedFile::fake()->image('preuve.png'),
         ]);
     }

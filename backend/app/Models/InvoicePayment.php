@@ -25,6 +25,8 @@ class InvoicePayment extends Model
         'comment',
         'treasury_account_id',
         'receipt_number',
+        // P11 : numéro de transaction mobile money.
+        'reference',
     ];
 
     protected function casts(): array

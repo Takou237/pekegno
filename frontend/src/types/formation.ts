@@ -58,6 +58,8 @@ export interface FormationEnrollmentPayload {
   training_session_id?: string;
   amount_paid?: number;
   payment_type?: string;
+  /** P11 : numéro de transaction mobile money. */
+  transaction_reference?: string;
   status?: 'pending' | 'enrolled' | 'completed' | 'cancelled';
   notes?: string;
   discount_type?: EnrollmentDiscountType;

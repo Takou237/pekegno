@@ -1504,6 +1504,9 @@ export default {
   },
 
   invoices: {
+    transactionReference: 'N° de transaction',
+    transactionReferenceHint: "Numéro du SMS de confirmation de l'opérateur (Orange Money, MTN, Wave). Un numéro ne peut servir qu'une fois.",
+    transactionReferenceRequired: 'Saisissez le numéro de transaction du paiement mobile money.',
     choosePaymentType: 'Choisir le mode de paiement',
     viewAgency: "Factures de l'agence",
     viewMine: 'Mes ventes',
