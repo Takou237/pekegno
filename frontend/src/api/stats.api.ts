@@ -46,7 +46,8 @@ export const statsApi = {
     return data;
   },
 
-  async topCommercials(params: { limit?: number; from?: string; to?: string } = {}): Promise<TopCommercial[]> {
+  /** P17 : `agency_id` / `country_id` filtrent sur l'agence de la vente. */
+  async topCommercials(params: { limit?: number; from?: string; to?: string; agency_id?: string; country_id?: string } = {}): Promise<TopCommercial[]> {
     const { data } = await client.get<TopCommercial[]>('/stats/top-commercials', { params });
     return data;
   },

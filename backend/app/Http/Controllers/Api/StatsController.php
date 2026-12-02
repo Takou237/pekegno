@@ -28,6 +28,60 @@ use OpenApi\Attributes as OA;
 
 class StatsController extends Controller
 {
+    /**
+     * P17 (retour du 01/12) : classement des commerciaux. Le CA est celui des
+     * factures validées de la période, compté dans l'agence de la facture (B16),
+     * calculé en une requête groupée, trié PUIS limité (avant : 15 commerciaux
+     * pris au hasard puis triés, le meilleur pouvait manquer).
+     *
+     * @param  array<int, string>|null  $agencyIds  null = toutes les agences
+     * @return \Illuminate\Support\Collection<int, array{commercial: Commercial, revenue: float, invoices: int, sales_count: int}>
+     */
+    private function rankCommercials(\Illuminate\Support\Carbon $from, \Illuminate\Support\Carbon $to, ?array $agencyIds, int $limit, bool $convert = false): \Illuminate\Support\Collection
+    {
+        $rows = \App\Support\CommercialRevenue::byCommercial($from, $to, null, $agencyIds, $convert)
+            ->sortByDesc('revenue')
+            ->take($limit)
+            ->values();
+
+        $commercials = Commercial::with(['user:id,first_name,last_name,email', 'agency:id,name,code'])
+            ->whereIn('id', $rows->pluck('commercial_id')->all() ?: ['00000000-0000-0000-0000-000000000000'])
+            ->get()
+            ->keyBy('id');
+
+        return $rows
+            ->filter(fn ($row) => $commercials->has($row->commercial_id))
+            ->map(fn ($row) => [
+                'commercial' => $commercials[$row->commercial_id],
+                'revenue' => (float) $row->revenue,
+                'invoices' => (int) $row->invoices,
+                'sales_count' => (int) $row->sales_count,
+            ])
+            ->values();
+    }
+
+    /**
+     * Filtre agence / pays demandé, croisé avec le périmètre de l'utilisateur.
+     *
+     * @param  array<int, string>|null  $scope
+     * @return array<int, string>|null
+     */
+    private function requestedAgencyIds(Request $request, ?array $scope): ?array
+    {
+        $ids = null;
+        if ($request->filled('agency_id')) {
+            $ids = [(string) $request->input('agency_id')];
+        } elseif ($request->filled('country_id')) {
+            $ids = Agency::idsForCountry((string) $request->input('country_id'));
+        }
+
+        if ($ids === null) {
+            return $scope;
+        }
+
+        return $scope === null ? array_values($ids) : array_values(array_intersect($ids, $scope));
+    }
+
     #[OA\Get(
         path: '/api/stats/overview',
         summary: 'Indicateurs globaux du tableau de bord',
@@ -66,34 +120,17 @@ class StatsController extends Controller
             ->count();
         $activeCommercials = Commercial::where('is_active', true)->count();
 
-        $topCommercials = Commercial::query()
-            ->with('user:id,first_name,last_name,email')
-            ->when($agencyIds !== null, fn ($q) => $q->whereIn('agency_id', $agencyIds))
-            ->withCount([
-                'invoices as sales_count' => fn ($q) => $q->whereBetween('invoice_date', [$from, $to])->whereNull('cancelled_at')->validated(),
-            ])
-            ->limit(15)
-            ->get()
-            ->map(function (Commercial $c) use ($from, $to) {
-                // CA du commercial = ses factures validées, quelle que soit l'agence de la facture.
-                $revenue = app(FinancialMetricsService::class)->summary($from, $to, null, true, $c->id)['revenue'];
-
-                return [
-                    'c' => $c,
-                    'revenue' => $revenue,
-                ];
-            })
-            ->sortByDesc('revenue')
-            ->values()
-            ->take(5)
-            ->map(fn ($row) => [
-                'id' => $row['c']->id,
-                'first_name' => $row['c']->first_name,
-                'last_name' => $row['c']->last_name,
-                'email' => $row['c']->email,
-                'points_balance' => $row['c']->points_balance,
-                'sales_count' => (int) $row['c']->sales_count,
-                'revenue' => (float) ($row['revenue'] ?? 0),
+        // P17 : classement trié sur tout le périmètre, filtrable par agence / pays.
+        $topCommercials = $this->rankCommercials($from, $to, $this->requestedAgencyIds($request, $agencyIds), 5, true)
+            ->map(fn (array $row) => [
+                'id' => $row['commercial']->id,
+                'first_name' => $row['commercial']->first_name,
+                'last_name' => $row['commercial']->last_name,
+                'email' => $row['commercial']->email,
+                'agency' => $row['commercial']->agency?->name,
+                'points_balance' => $row['commercial']->points_balance,
+                'sales_count' => $row['invoices'],
+                'revenue' => $row['revenue'],
             ]);
 
         return response()->json([
@@ -152,28 +189,15 @@ class StatsController extends Controller
 
         $kpi = app(FinancialMetricsService::class)->summary($from, $to, [$agency->id], false, null, $department);
 
-        $top = (clone $invoices)
-            ->selectRaw('commercial_id, count(*) as sales')
-            ->whereNotNull('commercial_id')
-            ->groupBy('commercial_id')
-            ->limit(15)
-            ->get()
-            ->map(function ($row) use ($from, $to, $agency) {
-                $commercial = Commercial::find($row->commercial_id);
-                // Ventes du commercial dans CETTE agence (agence de la facture).
-                $turnover = app(FinancialMetricsService::class)->summary($from, $to, [$agency->id], false, $row->commercial_id)['revenue'];
-
-                return [
-                    'id' => $row->commercial_id,
-                    'full_name' => $commercial?->full_name ?? 'Supprimé',
-                    'points_balance' => $commercial?->points_balance ?? 0,
-                    'turnover' => (float) $turnover,
-                    'sales_count' => (int) $row->sales,
-                ];
-            })
-            ->sortByDesc('turnover')
-            ->values()
-            ->take(5);
+        // P17 : les 5 premiers de l'agence (ventes comptées dans CETTE agence), triés puis limités.
+        $top = $this->rankCommercials($from, $to, [$agency->id], 5)
+            ->map(fn (array $row) => [
+                'id' => $row['commercial']->id,
+                'full_name' => $row['commercial']->full_name,
+                'points_balance' => $row['commercial']->points_balance,
+                'turnover' => $row['revenue'],
+                'sales_count' => $row['invoices'],
+            ]);
 
         return response()->json([
             'agency' => [
@@ -284,30 +308,21 @@ class StatsController extends Controller
         $from = Period::from($request, Period::businessToday()->startOfYear());
         $to = Period::to($request);
 
-        $agencyIds = app(ScopeService::class)->agencyIds($request->user());
+        $agencyIds = $this->requestedAgencyIds($request, app(ScopeService::class)->agencyIds($request->user()));
 
         // Même définition que le tableau de bord du commercial et le rapport
         // commercial (CommercialRevenue) : CA = factures validées de la période,
-        // hors budget pub client ; ventes = quantités vendues.
-        $revenue = \App\Support\CommercialRevenue::byCommercial($from, $to, null, $agencyIds, true);
-        $paidByCommercial = $revenue->map(fn ($row) => $row->revenue);
-        $salesCountByCommercial = $revenue->map(fn ($row) => $row->sales_count);
-
-        $commercials = Commercial::with('agency:id,name,code')
-            ->whereIn('id', $paidByCommercial->keys()->all() ?: ['00000000-0000-0000-0000-000000000000'])
-            ->limit($limit * 3)
-            ->get()
-            ->map(fn (Commercial $c) => [
-                'id' => $c->id,
-                'full_name' => $c->full_name,
-                'agency' => $c->agency?->name,
-                'points_balance' => $c->points_balance,
-                'turnover' => (float) ($paidByCommercial[$c->id] ?? 0),
-                'sales_count' => (int) ($salesCountByCommercial[$c->id] ?? 0),
-            ])
-            ->sortByDesc('turnover')
-            ->values()
-            ->take($limit);
+        // hors budget pub client, dans l'agence de la facture ; ventes = quantités.
+        // P17 : filtrable par agence (agency_id) ou pays (country_id), trié puis limité.
+        $commercials = $this->rankCommercials($from, $to, $agencyIds, $limit, true)
+            ->map(fn (array $row) => [
+                'id' => $row['commercial']->id,
+                'full_name' => $row['commercial']->full_name,
+                'agency' => $row['commercial']->agency?->name,
+                'points_balance' => $row['commercial']->points_balance,
+                'turnover' => $row['revenue'],
+                'sales_count' => $row['sales_count'],
+            ]);
 
         return response()->json($commercials);
     }
@@ -588,30 +603,17 @@ class StatsController extends Controller
             })
             ->count();
 
-        $topCommercials = Commercial::query()
-            ->whereIn('agency_id', $countryAgencyIds)
-            ->with('user:id,first_name,last_name,email')
-            ->withCount([
-                'invoices as sales_count' => fn ($q) => $q->whereBetween('invoice_date', [$from, $to])->whereNull('cancelled_at')->validated(),
-            ])
-            ->limit(15)
-            ->get()
-            ->map(fn (Commercial $c) => [
-                'c' => $c,
-                // Ventes du commercial dans les agences du pays (agence de la facture).
-                'revenue' => app(FinancialMetricsService::class)->summary($from, $to, array_values($countryAgencyIds), false, $c->id)['revenue'],
-            ])
-            ->sortByDesc('revenue')
-            ->values()
-            ->take(5)
-            ->map(fn ($row) => [
-                'id' => $row['c']->id,
-                'first_name' => $row['c']->first_name,
-                'last_name' => $row['c']->last_name,
-                'email' => $row['c']->email,
-                'points_balance' => $row['c']->points_balance,
-                'sales_count' => (int) $row['c']->sales_count,
-                'revenue' => (float) ($row['revenue'] ?? 0),
+        // P17 : ventes réalisées dans les agences du pays (agence de la facture), triées puis limitées.
+        $topCommercials = $this->rankCommercials($from, $to, array_values($countryAgencyIds), 5)
+            ->map(fn (array $row) => [
+                'id' => $row['commercial']->id,
+                'first_name' => $row['commercial']->first_name,
+                'last_name' => $row['commercial']->last_name,
+                'email' => $row['commercial']->email,
+                'agency' => $row['commercial']->agency?->name,
+                'points_balance' => $row['commercial']->points_balance,
+                'sales_count' => $row['invoices'],
+                'revenue' => $row['revenue'],
             ]);
 
         // Cahier §2 — Vue Pays : deux corps, les agences (qui vendent) et

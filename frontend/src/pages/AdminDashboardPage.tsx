@@ -15,7 +15,7 @@ import { MonthlyRevenueChart } from '@/components/charts/MonthlyRevenueChart';
 import { PeriodPicker, defaultPeriod, type Period } from '@/components/ui/PeriodPicker';
 import { currentLocale } from '@/i18n';
 import type { Agency } from '@/types/agency';
-import type { DashboardStats, MonthlyRevenuePoint, CategorySales, PaymentMethodStat, AgencyStats } from '@/types/stats';
+import type { DashboardStats, MonthlyRevenuePoint, CategorySales, PaymentMethodStat, AgencyStats, TopCommercial } from '@/types/stats';
 import type { Invoice } from '@/types/invoice';
 import type { Commercial, CommercialStats, RankingEntry } from '@/types/commercial';
 
@@ -79,6 +79,28 @@ function AdminDashboard() {
   const [loading, setLoading] = useState(true);
   const [loadErrors, setLoadErrors] = useState<string[]>([]);
   const [period, setPeriod] = useState<Period>(defaultPeriod());
+  // P17 : classement des commerciaux filtrable par agence (agence de la vente).
+  const [topAgencyId, setTopAgencyId] = useState('');
+  const [topByAgency, setTopByAgency] = useState<TopCommercial[] | null>(null);
+
+  useEffect(() => {
+    if (!topAgencyId) {
+      setTopByAgency(null);
+      return;
+    }
+    let active = true;
+    statsApi
+      .topCommercials({ limit: 5, from: period.from, to: period.to, agency_id: topAgencyId })
+      .then((rows) => active && setTopByAgency(rows))
+      .catch(() => active && setTopByAgency([]));
+    return () => {
+      active = false;
+    };
+  }, [topAgencyId, period.from, period.to]);
+
+  const topRows = topAgencyId
+    ? (topByAgency ?? []).map((c) => ({ id: c.id, name: c.full_name, points: c.points_balance, revenue: c.turnover }))
+    : (stats?.top_commercials ?? []).map((c) => ({ id: c.id, name: [c.first_name, c.last_name].filter(Boolean).join(' '), points: c.points_balance, revenue: c.revenue }));
 
   useEffect(() => {
     let active = true;
@@ -289,15 +311,28 @@ function AdminDashboard() {
             <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide">
               {t('dashboard.topCommercials')}
             </h2>
-            <Link
-              to="/commercials"
-              className="inline-flex items-center gap-1 text-sm font-medium text-brand-600 hover:underline dark:text-brand-400"
-            >
-              {t('dashboard.viewAllAgencies')}
-              <ArrowRight className="h-4 w-4" />
-            </Link>
+            <div className="flex items-center gap-3">
+              <select
+                value={topAgencyId}
+                onChange={(e) => setTopAgencyId(e.target.value)}
+                aria-label={t('dashboard.topCommercialsAgency')}
+                className="rounded-lg border border-gray-300 px-2 py-1 text-xs text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+              >
+                <option value="">{t('dashboard.allAgencies')}</option>
+                {agencies.map((a) => (
+                  <option key={a.id} value={a.id}>{a.name}</option>
+                ))}
+              </select>
+              <Link
+                to="/commercials"
+                className="inline-flex items-center gap-1 text-sm font-medium text-brand-600 hover:underline dark:text-brand-400"
+              >
+                {t('dashboard.viewAllAgencies')}
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
           </div>
-          {stats?.top_commercials?.length ? (
+          {topRows.length ? (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-gray-100 text-xs uppercase text-gray-400 dark:border-gray-800">
@@ -313,12 +348,12 @@ function AdminDashboard() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                  {stats.top_commercials.map((c) => (
+                  {topRows.map((c) => (
                     <tr key={c.id}>
                       <td className="py-2.5 pr-4 font-medium text-gray-800 dark:text-gray-100">
-                        {[c.first_name, c.last_name].filter(Boolean).join(' ')}
+                        {c.name || '—'}
                       </td>
-                      <td className="py-2.5 pr-4 text-gray-600 dark:text-gray-300">{c.points_balance}</td>
+                      <td className="py-2.5 pr-4 text-gray-600 dark:text-gray-300">{c.points}</td>
                       <td className="py-2.5 text-right text-gray-600 dark:text-gray-300">
                         {formatCurrency(c.revenue)}
                       </td>

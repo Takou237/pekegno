@@ -192,7 +192,7 @@ Ordre conseillé : **P13 → P20 → P2/P21 → P3/P5 → P15/P16 → P1** (ce q
     (`commission_type='none'`, sans agence). Il doit apparaître dans le select de P15.
   - Usage : ventes sans vendeur identifié (le point 8 validé interdit une vente sans vendeur).
 
-- [ ] **P17 · Classement des meilleurs commerciaux par agence** — P1 · S
+- [x] **P17 · Classement des meilleurs commerciaux par agence** — P1 · S — *fait 02/12 (Claude pour Mike) : `StatsController::rankCommercials` (CA groupé en SQL dans l'agence de la facture, trié puis limité) pour le tableau de bord, la page agence, la page pays et `/stats/top-commercials` ; filtres `agency_id` / `country_id` croisés avec le périmètre ; sélecteur d'agence sur le panneau du tableau de bord ; `TopCommercialsRankingTest`*
   - `StatsController::topCommercials` (l.280-318) ignore `agency_id` / `country_id` ; `stats.api.ts:49`
     ne les envoie pas. `overview` (l.69), `agency()` (l.155-174) et `country()` (l.591) font
     `limit(15)` **avant** le tri par CA → le top peut être faux.
