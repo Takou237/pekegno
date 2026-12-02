@@ -676,6 +676,7 @@ class InvoiceController extends Controller
     {
         $country = $invoice->agency?->geoCountry;
         $settings = $country?->invoice_settings ?? [];
+        $identity = app(\App\Services\DocumentIdentityResolver::class)->forInvoice($invoice);
 
         // Inscription Academy : modules du cours en description, dates de la session.
         $enrollment = FormationEnrollment::with(['course.modules', 'sessionParticipants.session'])
@@ -699,7 +700,10 @@ class InvoiceController extends Controller
                     $invoice->agency?->email ? 'E-mail : '.$invoice->agency->email : null,
                 ])),
                 'footer_lines' => $settings['footer_lines'] ?? null,
-                'stamp_url' => $settings['stamp_url'] ?? null,
+                // P10 : cachet et signature du département, sinon de l'agence, du pays, du groupe.
+                'stamp_url' => $identity['stamp_url'],
+                'signature_url' => $identity['signature_url'],
+                'signatory' => $identity['signatory'],
                 'payment_accounts' => $settings['payment_accounts'] ?? [],
             ],
             'recipient' => [

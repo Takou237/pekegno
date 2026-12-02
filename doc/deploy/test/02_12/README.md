@@ -11,20 +11,23 @@ Par-dessus `01_12` (certificats) **déjà appliqué**. Branche `corrections`.
 | 3 | **P12** : une dépense ne se paie plus sans justificatif ; le demandeur ne peut pas approuver sa propre dépense | Backend + admin |
 | 4 | **P9** : le mode de paiement est obligatoire dès qu'un montant est encaissé (plus de « espèces » par défaut) | Backend + admin |
 | 5 | Site client : logo et favicon Pekegno, lien « Vérifier un certificat » dans l'en-tête | Site client |
+| 6 | **P10 — cachet et signature sur les factures et reçus** : chaque département et chaque agence a son cachet et sa signature (Paramètres de l'agence / du département → « Cachet et signature sur les factures ») ; le pays a sa signature en plus de son cachet (Pays → Modèle de facture). Une facture prend ceux du **département de la vente**, sinon de l'**agence**, sinon de la **direction du pays**, sinon de **PEKEGNO Group** (Réglages → Signature & cachet). L'entité signataire est écrite au-dessus | Backend + admin |
 
 | Partie | Action |
 |---|---|
 | Code backend | `git pull origin corrections` |
 | `vendor/` | inchangé depuis le 01/12 |
-| Base | `migration-2026-12-02-catalogue-public.sql` via **phpPgAdmin → Importer** (`artisan migrate` échoue : les tables appartiennent au rôle de phpPgAdmin) |
+| Base | **2 fichiers** via **phpPgAdmin → Importer** (`artisan migrate` échoue : les tables appartiennent au rôle de phpPgAdmin) : `migration-2026-12-02-catalogue-public.sql` puis `migration-2026-12-02-cachets-signatures.sql` |
 | Frontend admin | `frontend-dist.zip` (ce dossier) → `/test.pekegnogroup.com` |
 | Site client | `frontend_client/deploy/frontend-client-dist.zip` → `/public.pekegnogroup.com` (voir `frontend_client/deploy/README.md`) |
 
 ## Étapes
 
 1. SSH : `cd ~/repositories/pekegno_test && git pull origin corrections`
-2. phpPgAdmin → base `sc1fopa5058_pekegno_test` → **Importer** → `migration-2026-12-02-catalogue-public.sql`
-   (validé 2 fois de suite sur PostgreSQL 9.6, rejouable).
+2. phpPgAdmin → base `sc1fopa5058_pekegno_test` → **Importer** → `migration-2026-12-02-catalogue-public.sql`,
+   puis **Importer** → `migration-2026-12-02-cachets-signatures.sql`
+   (chacun validé 2 fois de suite sur PostgreSQL 9.6, rejouables).
+   Contrôle : `SELECT migration FROM migrations WHERE migration LIKE '2026_12_02%';` → 2 lignes.
 3. SSH, dans `backend/` : `php artisan cache:clear && php artisan config:clear && php artisan route:clear`
    (**obligatoire** : le catalogue public est en cache jusqu'à 10 minutes), puis vider l'OPcache
    (`reset-opcache.php`, README général §3.4).
@@ -44,3 +47,8 @@ curl -s https://api.test.pekegnogroup.com/api/public/services | head -c 200
 - Admin → une dépense sans justificatif : la fenêtre « Payer » affiche « Justificatif manquant » et le bouton est grisé.
 - Admin → Nouvelle vente : le mode de paiement est obligatoire.
 - Admin → Sessions → 🏅 : « Cocher ceux à 70 % et plus », décocher un apprenant, « Enregistrer les admis ».
+- Admin → Réglages → Signature & cachet (groupe), puis une facture → Imprimer : cachet + signature du groupe,
+  « PEKEGNO Group » au-dessus. Ajouter un cachet à l'agence (Paramètres de l'agence) : la même facture
+  affiche désormais celui de l'agence.
+
+> Le site **client** ne dépend que des étapes 1, 2 (catalogue), 3 et 5. L'admin (étape 4) peut attendre.

@@ -23,6 +23,9 @@ export interface Department {
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
+  /** P10 : cachet et signature (PNG sans fond) imprimés sur les factures. */
+  stamp_url?: string | null;
+  signature_url?: string | null;
 }
 
 export interface DepartmentListParams {
@@ -39,4 +42,7 @@ export interface DepartmentPayload {
   name: string;
   type: DepartmentType;
   description?: string;
+  /** P10 : cachet et signature (PNG sans fond) imprimés sur les factures. */
+  stamp_url?: string | null;
+  signature_url?: string | null;
 }

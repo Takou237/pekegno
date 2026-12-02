@@ -12,6 +12,7 @@ import { AgencyChiefAssignModal } from '@/components/agencies/AgencyChiefAssignM
 import { canAssignAgencyChief, canDeleteAgency, canEditAgency } from '@/utils/agencyPermissions';
 import type { Agency } from '@/types/agency';
 import { useOrgContext } from '@/context/OrgContext';
+import { EntityDocumentIdentity } from '@/components/settings/EntityDocumentIdentity';
 
 interface AgencyLayoutContext {
   agency: Agency | null;
@@ -133,6 +134,16 @@ export default function AgencySettingsPage() {
           ))
         )}
       </div>
+
+      <EntityDocumentIdentity
+        entityLabel={t('documentIdentity.theAgency')}
+        stampUrl={agency.stamp_url}
+        signatureUrl={agency.signature_url}
+        onSave={async (values) => {
+          await agenciesApi.update(agency.id, values);
+          refreshAgency?.();
+        }}
+      />
 
       <AgencyFormModal
         isOpen={editOpen}

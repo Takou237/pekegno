@@ -12,6 +12,7 @@ import { DepartmentChiefAssignModal } from '@/components/departments/DepartmentC
 import { AgencySettingsSection } from '@/components/agencyDept/AgencySettingsSection';
 import { canDeleteDepartment, canEditDepartment } from '@/utils/departmentPermissions';
 import type { Department } from '@/types/department';
+import { EntityDocumentIdentity } from '@/components/settings/EntityDocumentIdentity';
 
 interface DepartmentLayoutContext {
   department: Department | null;
@@ -128,6 +129,16 @@ export default function DepartmentSettingsPage() {
           ))
         )}
       </div>
+
+      <EntityDocumentIdentity
+        entityLabel={t('documentIdentity.theDepartment')}
+        stampUrl={department.stamp_url}
+        signatureUrl={department.signature_url}
+        onSave={async (values) => {
+          await departmentsApi.update(department.id, values);
+          refreshDepartment?.();
+        }}
+      />
 
       {department.type === 'agency' && <AgencySettingsSection departmentId={department.id} />}
 

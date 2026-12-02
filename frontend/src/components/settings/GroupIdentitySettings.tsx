@@ -29,7 +29,7 @@ const EMPTY: IdentityForm = {
 const CHECKER =
   'repeating-conic-gradient(#e5e7eb 0% 25%, #ffffff 0% 50%) 50% / 16px 16px';
 
-function ImageField({
+export function ImageField({
   label,
   hint,
   url,

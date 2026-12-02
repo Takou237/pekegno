@@ -28,13 +28,13 @@ export function CountryInvoiceSettings({ value, onChange }: { value: Settings; o
     set('payment_accounts', accounts.map((a, i) => (i === index ? { ...a, [key]: v } : a)));
   }
 
-  async function uploadStamp(file: File | undefined) {
+  async function uploadImage(key: 'stamp_url' | 'signature_url', file: File | undefined) {
     if (!file) return;
     setUploading(true);
     setUploadError(null);
     try {
       const res = await uploadsApi.upload(file);
-      set('stamp_url', res.url);
+      set(key, res.url);
     } catch (error) {
       setUploadError(extractErrorMessage(error, t('countries.invoiceStampFailed')));
     } finally {
@@ -80,15 +80,22 @@ export function CountryInvoiceSettings({ value, onChange }: { value: Settings; o
         </button>
       </div>
 
-      <div className="flex flex-col gap-2">
-        <span className="text-sm font-medium text-gray-700 dark:text-gray-300">{t('countries.invoiceStamp')}</span>
-        <div className="flex items-center gap-3">
-          {value.stamp_url && <img src={value.stamp_url} alt="" className="h-16 w-auto rounded border border-gray-200" />}
-          <input type="file" accept="image/png,image/jpeg,image/webp" disabled={uploading} onChange={(e) => uploadStamp(e.target.files?.[0])} className="text-sm" />
-          {value.stamp_url && (
-            <button type="button" onClick={() => set('stamp_url', null)} className="text-sm text-error-600 hover:underline">{t('common.delete')}</button>
-          )}
+      {(['stamp_url', 'signature_url'] as const).map((key) => (
+        <div key={key} className="flex flex-col gap-2">
+          <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
+            {key === 'stamp_url' ? t('countries.invoiceStamp') : t('countries.invoiceSignature')}
+          </span>
+          <div className="flex items-center gap-3">
+            {value[key] && <img src={value[key] ?? ''} alt="" className="h-16 w-auto rounded border border-gray-200" />}
+            <input type="file" accept="image/png,image/webp" disabled={uploading} onChange={(e) => uploadImage(key, e.target.files?.[0])} className="text-sm" />
+            {value[key] && (
+              <button type="button" onClick={() => set(key, null)} className="text-sm text-error-600 hover:underline">{t('common.delete')}</button>
+            )}
+          </div>
         </div>
+      ))}
+      <div className="flex flex-col gap-2">
+        <p className="text-xs text-gray-500">{t('countries.invoiceStampHint')}</p>
         {uploadError && <p className="text-sm text-error-500">{uploadError}</p>}
       </div>
     </fieldset>

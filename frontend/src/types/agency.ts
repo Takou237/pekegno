@@ -46,6 +46,9 @@ export interface Agency {
   deleted_at: string | null;
   departments: Department[];
   assigned_users: AssignedUser[];
+  /** P10 : cachet et signature (PNG sans fond) imprimés sur les factures. */
+  stamp_url?: string | null;
+  signature_url?: string | null;
 }
 
 export interface AgencyPayload {
@@ -57,6 +60,9 @@ export interface AgencyPayload {
   phone?: string;
   email?: string;
   activities?: { type: 'agency' | 'academy'; is_active: boolean }[];
+  /** P10 : cachet et signature (PNG sans fond) imprimés sur les factures. */
+  stamp_url?: string | null;
+  signature_url?: string | null;
 }
 
 export interface PaginationMeta {

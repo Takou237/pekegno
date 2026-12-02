@@ -1268,7 +1268,9 @@ export default {
     invoiceFooterLines: 'Pied de page (adresse légale, NUI, RCCM...)',
     invoicePaymentAccounts: 'Moyens de paiement (compte, coordonnées, intitulé)',
     invoiceAddAccount: 'Ajouter un moyen de paiement',
-    invoiceStamp: 'Cachet / signature de la direction (image)',
+    invoiceSignature: 'Signature de la direction',
+    invoiceStampHint: "Images PNG sans fond. Utilisées sur les factures des agences et départements de ce pays qui n'ont pas leur propre cachet ou signature.",
+    invoiceStamp: 'Cachet de la direction',
     invoiceStampFailed: 'Impossible de téléverser l\'image.',
     edit: 'Modifier',
     exchangeRate: 'Équivalence : 1 {{country}} = ? {{group}}',
@@ -3378,6 +3380,14 @@ export default {
   },
 
 
+  documentIdentity: {
+    title: 'Cachet et signature sur les factures',
+    hint: "Imprimés sur les factures et reçus de {{entity}}. Sans image ici, la facture reprend le cachet et la signature du niveau supérieur (agence, puis direction du pays, puis PEKEGNO Group).",
+    stamp: 'Cachet',
+    signature: 'Signature',
+    theAgency: "l'agence",
+    theDepartment: 'ce département',
+  },
   groupIdentity: {
     tab: 'Signature & cachet',
     title: 'Identité de PEKEGNO Group sur les documents',

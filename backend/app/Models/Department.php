@@ -32,6 +32,8 @@ class Department extends Model
         'name',
         'type',
         'description',
+        'stamp_url',
+        'signature_url',
     ];
 
     public function agency(): BelongsTo

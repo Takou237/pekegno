@@ -1257,7 +1257,9 @@ export default {
     invoiceFooterLines: 'Footer (legal address, tax ID...)',
     invoicePaymentAccounts: 'Payment methods (account, details, holder)',
     invoiceAddAccount: 'Add a payment method',
-    invoiceStamp: 'Management stamp / signature (image)',
+    invoiceSignature: 'Management signature',
+    invoiceStampHint: 'PNG images without background. Used on invoices of agencies and departments of this country that have no stamp or signature of their own.',
+    invoiceStamp: 'Management stamp',
     invoiceStampFailed: 'Unable to upload the image.',
     edit: 'Edit',
     exchangeRate: 'Equivalence: 1 {{country}} = ? {{group}}',
@@ -1490,6 +1492,7 @@ export default {
   },
 
   invoices: {
+    declaredAdvanceHint: 'Advance declared by the seller at creation, collected when the invoice is validated.',
     choosePaymentType: 'Choose the payment method',
     viewAgency: 'Agency invoices',
     viewMine: 'My sales',
@@ -3365,6 +3368,14 @@ export default {
   },
 
 
+  documentIdentity: {
+    title: 'Stamp and signature on invoices',
+    hint: 'Printed on invoices and receipts of {{entity}}. Without an image here, the invoice uses the stamp and signature of the level above (agency, then country management, then PEKEGNO Group).',
+    stamp: 'Stamp',
+    signature: 'Signature',
+    theAgency: 'the agency',
+    theDepartment: 'this department',
+  },
   groupIdentity: {
     tab: 'Signature & stamp',
     title: 'PEKEGNO Group identity on documents',

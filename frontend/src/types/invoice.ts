@@ -62,6 +62,9 @@ export interface InvoicePrintData {
     header_lines: string | null;
     footer_lines: string | null;
     stamp_url: string | null;
+    /** P10 : résolus département → agence → pays → groupe. */
+    signature_url?: string | null;
+    signatory?: string;
     payment_accounts: InvoicePaymentAccount[];
   };
   recipient: { name: string | null; country: string | null; phone: string | null; email: string | null };

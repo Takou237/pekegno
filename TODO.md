@@ -259,7 +259,7 @@ Ordre conseillé : **P13 → P20 → P2/P21 → P3/P5 → P15/P16 → P1** (ce q
     et signale les copies utilisées ; contrôle du périmètre agence ; journal.
   - Front : `CourseFormModal.tsx:150-160`, `AgencyAcademyFormations.tsx` → afficher le refus.
 
-- [ ] **P10 · Signature et cachet sur chaque facture (département, agence, direction, groupe)** — P1 · M
+- [x] **P10 · Signature et cachet sur chaque facture (département, agence, direction, groupe)** — P1 · M — *fait 02/12 (Claude pour Mike) : colonnes `stamp_url`/`signature_url` sur agences et départements + `signature_url` du pays ; `DocumentIdentityResolver` (département → agence → pays → groupe) ; bloc dans Paramètres agence/département ; `DocumentSignature` sur facture et reçu ; `InvoiceDocumentIdentityTest` ; SQL `doc/deploy/test/02_12/migration-2026-12-02-cachets-signatures.sql`*
   - Déjà fait (01/12) : **Réglages → Signature & cachet** du groupe (`group_signature_url`,
     `group_stamp_url`, RCCM, signataire), utilisés sur les certificats.
   - Factures : `InvoiceController::printData` (l.647-694, `stamp_url` l.674) ne lit que le cachet du pays.
@@ -297,7 +297,7 @@ cachet du groupe) unitaire ou multiple, espace public de vérification sur le **
 (`/verifier-certificat` et `/verifier-certificat/<numéro>`), réglages « Signature & cachet ».
 
 Reste côté certificats :
-- [ ] Mettre en ligne le **site client** (sous-domaine + SSL + `CLIENT_FRONTEND_URL`), sans quoi le QR ne mène nulle part.
+- [x] Mettre en ligne le **site client** (sous-domaine + SSL + `CLIENT_FRONTEND_URL`), sans quoi le QR ne mène nulle part. — *fait 02/12 : `https://public.pekegnogroup.com` (API de test), catalogue et vérification contrôlés ; kit `frontend_client/deploy/`*
 - [ ] Téléverser la vraie signature du PDG et le cachet (PNG sans fond) dans Réglages.
 - [ ] Optionnel : l'apprenant télécharge son certificat depuis son espace client.
 

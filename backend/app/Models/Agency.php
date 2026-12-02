@@ -26,6 +26,8 @@ class Agency extends Model
         'address',
         'phone',
         'email',
+        'stamp_url',
+        'signature_url',
     ];
 
     public const TYPE_AGENCY = 'agency';

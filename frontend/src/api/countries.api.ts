@@ -12,6 +12,7 @@ export interface CountryInvoiceSettings {
   header_lines?: string | null;
   footer_lines?: string | null;
   stamp_url?: string | null;
+  signature_url?: string | null;
   payment_accounts?: { label: string; details: string; holder?: string | null }[];
 }
 

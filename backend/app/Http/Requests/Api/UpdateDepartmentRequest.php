@@ -48,6 +48,9 @@ class UpdateDepartmentRequest extends FormRequest
             ],
             'type' => ['sometimes', 'string', Rule::in(Department::TYPES)],
             'description' => ['sometimes', 'nullable', 'string'],
+            // P10 : cachet et signature (PNG sans fond) imprimés sur les factures.
+            'stamp_url' => ['sometimes', 'nullable', 'string', 'max:500'],
+            'signature_url' => ['sometimes', 'nullable', 'string', 'max:500'],
         ];
     }
 

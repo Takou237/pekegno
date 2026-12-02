@@ -4,6 +4,7 @@ import type { Invoice, InvoicePayment } from '@/types/invoice';
 import logoUrl from '@/assets/pekegno-logo.png';
 import { BLUE, currencyWords } from '@/components/invoices/InvoicePrint';
 import { paymentMethodName } from '@/components/ui/PaymentMethodOptions';
+import { DocumentSignature } from '@/components/invoices/DocumentSignature';
 
 const METHOD_LABELS: Record<string, string> = {
   cash: 'Espèces',
@@ -116,11 +117,7 @@ export function PaymentReceiptPrint({ invoice, payment }: { invoice: Invoice; pa
       </p>
 
       <div className="mt-6 flex justify-end">
-        {issuer?.stamp_url ? (
-          <img src={issuer.stamp_url} alt="La Direction" className="h-40 w-auto" />
-        ) : (
-          <p className="mr-16 font-semibold underline">La Direction</p>
-        )}
+        <DocumentSignature issuer={issuer} />
       </div>
 
       {issuer?.footer_lines && (
