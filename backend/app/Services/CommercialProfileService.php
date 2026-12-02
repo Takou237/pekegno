@@ -110,10 +110,10 @@ class CommercialProfileService
                 'phone' => $user->phone,
                 'commission_type' => $kind === 'commercial'
                     ? Setting::get('default_commission_type', 'percent')
-                    : 'none',
+                    : 'percent',
                 'commission_value' => $kind === 'commercial'
                     ? Setting::get('default_commission_value', 20)
-                    : 0,
+                    : Setting::get('default_employee_commission_value', 10),
                 'points_balance' => 0,
                 'is_active' => $user->is_active,
             ]);

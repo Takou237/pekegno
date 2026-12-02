@@ -178,7 +178,7 @@ Ordre conseillé : **P13 → P20 → P2/P21 → P3/P5 → P15/P16 → P1** (ce q
     ou refuser. Script de fusion des doublons existants (repointer `invoices.commercial_id`, prospects,
     `commission_entries`) en simulation puis `--apply`.
 
-- [ ] **P14 · Personnel non commercial relié à sa fiche vendeur (10 %)** — P1 · M (après P16)
+- [x] **P14 · Personnel non commercial relié à sa fiche vendeur (10 %)** — P1 · M (après P16) — *fait 02/12 : `StoreCommercialRequest` et `UpdateCommercialRequest` acceptent tout rôle hors `client` ; `CommercialProfileService::ensureForAny` et `CommercialController::store` utilisent `default_employee_commission_value` (10 % par défaut, exposé dans `SettingController` et `SettingSeeder`) pour `kind='employe'` ; migration `2026_12_02_000004_default_employee_commission_10_percent.php` + SQL `doc/deploy/test/02_12/migration-2026-12-02-p14-p4.sql` ; `EmployeeCommissionAndGeneralSellerTest`*
   - `StoreCommercialRequest.php:42-46` / `UpdateCommercialRequest.php:56-60` n'acceptent que commercial
     (ou caissier en `kind=employe`). `CommercialProfileService::ensureForAny` crée les autres en
     `commission_type 'none'`.
@@ -186,7 +186,7 @@ Ordre conseillé : **P13 → P20 → P2/P21 → P3/P5 → P15/P16 → P1** (ce q
     (`default_employee_commission_value = 10`) ; rattrapage des fiches `kind='employe'` existantes.
   - Vérifier avec les règles de primes déjà validées (point 7 validé : ne pas changer les montants de novembre).
 
-- [ ] **P4 · Insérer un vendeur général « PEKEGNO »** — P1 · S
+- [x] **P4 · Insérer un vendeur général « PEKEGNO »** — P1 · S — *fait 02/12 : migration idempotente `2026_12_02_000005_create_general_seller_pekegno.php` + SQL `doc/deploy/test/02_12/migration-2026-12-02-p14-p4.sql` (utilisateur `Vendeur PEKEGNO` / `vendeur@pekegno.local`, mot de passe aléatoire inutilisable, actif pour apparaître dans `GET /users/sellers`, fiche `commercials` `commission_type='none'` sans agence) ; `EmployeeCommissionAndGeneralSellerTest`*
   - Migration idempotente (recherche par e-mail) : utilisateur « Vendeur PEKEGNO » sans connexion
     possible (`is_active=false` ou mot de passe aléatoire), rôle commercial, + fiche `commercials`
     (`commission_type='none'`, sans agence). Il doit apparaître dans le select de P15.
@@ -231,7 +231,7 @@ Ordre conseillé : **P13 → P20 → P2/P21 → P3/P5 → P15/P16 → P1** (ce q
   - Le point 4 validé (dépense refusée si la caisse n'a pas assez) doit rester vrai.
     Tests : `ExpenseJustificationTest`, `ExpenseEditCancelTest`, `AdministrationExpensesTest`.
 
-- [ ] **P18 · Toutes les catégories rangées dans Store** — P1 · S
+- [x] **P18 · Toutes les catégories rangées dans Store** — P1 · S — *fait 02/12 : `SaleBranch::branchSql()` lit `coalesce(sb_services.branch, 'store')` et `coalesce(sb_products.branch, 'store')` ; `InvoiceController::store` enregistre `course_id` sur `invoice_items` ; `ProductBranchTest`, `SalesByCategoryTest` et `CorrectionsP1Test` passés*
   - `app/Support/SaleBranch.php::branchSql()` classe toute ligne avec `service_id` / `product_id` en
     Store sans lire `services.branch` / `products.branch` (colonnes ajoutées le 10/11).
   - À faire : `coalesce(sb_services.branch,'store')` / `coalesce(sb_products.branch,'store')` dans

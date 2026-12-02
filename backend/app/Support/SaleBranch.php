@@ -82,7 +82,8 @@ final class SaleBranch
     {
         return "case
             when invoice_items.package_id is not null or invoice_items.prestation_id is not null then '".Department::TYPE_AGENCY."'
-            when invoice_items.service_id is not null or invoice_items.product_id is not null then '".self::CATALOG_BRANCH."'
+            when invoice_items.service_id is not null then coalesce(sb_services.branch, '".self::CATALOG_BRANCH."')
+            when invoice_items.product_id is not null then coalesce(sb_products.branch, '".self::CATALOG_BRANCH."')
             when ".self::enrollmentExistsSql()." then '".Department::TYPE_ACADEMY."'
             else '".self::OTHER."' end";
     }

@@ -367,10 +367,15 @@ class CommercialController extends Controller
             }
         }
 
-        // Commission par défaut du réseau (20 %) si non précisée.
-        $data['commission_type'] ??= Setting::get('default_commission_type', 'percent');
+        // Commission par défaut (20 % commercial, 10 % employé) si non précisée.
+        $kind = $data['kind'] ?? 'commercial';
+        $data['commission_type'] ??= $kind === 'employe'
+            ? 'percent'
+            : Setting::get('default_commission_type', 'percent');
         if (! array_key_exists('commission_value', $data) || $data['commission_value'] === null) {
-            $data['commission_value'] = Setting::get('default_commission_value', 20);
+            $data['commission_value'] = $kind === 'employe'
+                ? Setting::get('default_employee_commission_value', 10)
+                : Setting::get('default_commission_value', 20);
         }
 
         $commercial = DB::transaction(function () use ($data, $request) {

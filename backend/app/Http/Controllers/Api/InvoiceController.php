@@ -503,6 +503,7 @@ class InvoiceController extends Controller
                     'service_id' => $line['service_id'],
                     'product_id' => $line['product_id'] ?? null,
                     'package_id' => $line['package_id'] ?? null,
+                    'course_id' => $line['course_id'] ?? null,
                     'category_id' => $line['category_id'] ?? null,
                     'label' => $line['label'],
                     'unit_price' => $line['unit_price'],

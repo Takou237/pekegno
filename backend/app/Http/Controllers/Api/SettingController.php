@@ -20,6 +20,7 @@ class SettingController extends Controller
         'inactivity_penalty_points',
         'default_commission_type',
         'default_commission_value',
+        'default_employee_commission_value',
         'invoice_prefix',
         'group_currency',
         // Durée d'inactivité avant déconnexion, en minutes (lue par InactivityLogout).
@@ -104,6 +105,7 @@ class SettingController extends Controller
             'inactivity_penalty_points' => ['sometimes', 'integer', 'min:0', 'max:1000'],
             'default_commission_type' => ['sometimes', Rule::in(['none', 'percent', 'fixed'])],
             'default_commission_value' => ['sometimes', 'numeric', 'min:0'],
+            'default_employee_commission_value' => ['sometimes', 'numeric', 'min:0'],
             'invoice_prefix' => ['sometimes', 'string', 'min:1', 'max:5'],
             'group_currency' => ['sometimes', 'string', 'min:3', 'max:10'],
             // 30 min à 7 jours.
