@@ -454,6 +454,10 @@ export default {
     dangerZone: 'Danger zone',
     passwordChanged: 'Password changed successfully. Your other sessions were signed out.',
     passwordChangeFailed: 'Unable to change the password.',
+    passwordChangeRequiredNotice:
+      'You must change your initial password before accessing the platform.',
+    twoFactorSetupRequiredNotice:
+      'Two-factor authentication is mandatory for your role: enable it below to continue.',
     update: 'Update',
     twoFactorStatus: 'Two-factor authentication (2FA)',
     twoFactorEnabled: 'enabled',

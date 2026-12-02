@@ -35,6 +35,7 @@
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="AGENCY_SUBSCRIPTIONS_READ_ONLY" value="false"/>
+        <env name="SECURITY_ENFORCE_2FA" value="false"/>
         <!-- Les tests du cycle de vie des abonnements legacy supposent que les
              écritures /subscriptions sont permises, quel que soit le .env local
              (reprise vers les contrats Agency finie). -->

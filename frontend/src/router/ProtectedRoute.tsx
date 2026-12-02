@@ -33,6 +33,12 @@ export function ProtectedRoute() {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
+  // P3 (02/12) : changement du mot de passe initial / réinitialisé obligatoire
+  // avant d'accéder aux routes métier.
+  if (user?.is_password_change_required && !location.pathname.startsWith('/profile/settings')) {
+    return <Navigate to="/profile/settings" replace />;
+  }
+
   // Lot 9 : 2FA obligatoire pour les rôles sensibles, uniquement lorsque
   // l'API l'impose (SECURITY_ENFORCE_2FA). L'utilisateur est alors redirigé
   // vers ses paramètres tant qu'il n'a pas activé la double authentification.

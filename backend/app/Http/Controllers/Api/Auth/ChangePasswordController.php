@@ -48,6 +48,7 @@ class ChangePasswordController extends Controller
 
         $user->update([
             'password' => Hash::make($request->validated('password')),
+            'is_password_change_required' => false,
         ]);
 
         $currentToken = $user->currentAccessToken();

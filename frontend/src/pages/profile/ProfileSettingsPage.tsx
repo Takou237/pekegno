@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
+import { Alert } from '@/components/ui/Alert';
 import { AccountSettingsSections } from '@/components/profile/AccountSettingsSections';
 
 export default function ProfileSettingsPage() {
@@ -29,6 +30,13 @@ export default function ProfileSettingsPage() {
           {fullName} — {user.email}
         </p>
       </div>
+
+      {user.is_password_change_required && (
+        <Alert variant="info">{t('profile.passwordChangeRequiredNotice')}</Alert>
+      )}
+      {user.two_factor_setup_required && (
+        <Alert variant="info">{t('profile.twoFactorSetupRequiredNotice')}</Alert>
+      )}
 
       <AccountSettingsSections />
     </div>

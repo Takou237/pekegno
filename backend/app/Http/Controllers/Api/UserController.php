@@ -341,6 +341,7 @@ class UserController extends Controller
         // l'administrateur ne le saisit pas dans le formulaire de création.
         $plainPassword = (string) ($data['password'] ?? self::DEFAULT_PASSWORD);
         $data['password'] = Hash::make($plainPassword);
+        $data['is_password_change_required'] = true;
 
         $creator = $request->user();
 

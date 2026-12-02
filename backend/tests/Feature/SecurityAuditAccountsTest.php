@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\Agency;
+use App\Models\Invoice;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
@@ -59,5 +61,66 @@ class SecurityAuditAccountsTest extends TestCase
         ]);
 
         $this->artisan('security:audit-accounts')->assertExitCode(0);
+    }
+
+    public function test_delete_option_soft_deletes_without_invoices_and_deactivates_with_invoices(): void
+    {
+        $agency = Agency::factory()->create();
+
+        $mailinator = $this->user('commercial', [
+            'first_name' => 'Test',
+            'last_name' => 'Mail',
+            'email' => 'foo@mailinator.com',
+        ]);
+        $emptyName = $this->user('commercial', [
+            'first_name' => '',
+            'last_name' => 'Inconnu',
+            'email' => 'inconnu@example.test',
+        ]);
+        $pekegnoWithInvoice = $this->user('commercial', [
+            'first_name' => 'Compte',
+            'last_name' => 'Pekegno',
+            'email' => 'pekegno.test@example.test',
+        ]);
+        $reservedSeller = $this->user('commercial', [
+            'first_name' => 'Vendeur',
+            'last_name' => 'PEKEGNO',
+            'email' => 'vendeur@pekegno.local',
+        ]);
+        $superAdmin = $this->user('super-admin', [
+            'first_name' => 'Admin',
+            'last_name' => 'Root',
+            'email' => 'admin.root@example.test',
+        ]);
+
+        Invoice::create([
+            'number' => 'FAC-AUD-1',
+            'agency_id' => $agency->id,
+            'client_name' => 'Client',
+            'seller_user_id' => $pekegnoWithInvoice->id,
+            'created_by' => $pekegnoWithInvoice->id,
+            'invoice_date' => now()->toDateString(),
+            'payment_type' => 'cash',
+            'total_amount' => 5000,
+            'amount_paid' => 0,
+            'discount' => 0,
+            'vat_rate' => 0,
+            'status' => 'unpaid',
+            'validation_status' => Invoice::VALIDATION_PENDING,
+        ]);
+
+        $this->artisan('security:audit-accounts', ['--delete' => true])->assertExitCode(1);
+
+        $this->assertSoftDeleted('users', ['id' => $mailinator->id]);
+        $this->assertSoftDeleted('users', ['id' => $emptyName->id]);
+
+        $this->assertNull($pekegnoWithInvoice->fresh()->deleted_at);
+        $this->assertFalse($pekegnoWithInvoice->fresh()->is_active);
+
+        $this->assertNull($reservedSeller->fresh()->deleted_at);
+        $this->assertTrue($reservedSeller->fresh()->is_active);
+
+        $this->assertNull($superAdmin->fresh()->deleted_at);
+        $this->assertTrue($superAdmin->fresh()->is_active);
     }
 }

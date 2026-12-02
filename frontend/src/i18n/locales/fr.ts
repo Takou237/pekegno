@@ -455,6 +455,10 @@ export default {
     passwordChanged:
       'Mot de passe changé avec succès. Vos autres sessions ont été déconnectées.',
     passwordChangeFailed: 'Impossible de changer le mot de passe.',
+    passwordChangeRequiredNotice:
+      'Vous devez changer votre mot de passe initial avant d\'accéder à la plateforme.',
+    twoFactorSetupRequiredNotice:
+      'La double authentification est obligatoire pour votre rôle : activez-la ci-dessous pour continuer.',
     update: 'Mettre à jour',
     twoFactorStatus: 'Double authentification (2FA)',
     twoFactorEnabled: 'activée',

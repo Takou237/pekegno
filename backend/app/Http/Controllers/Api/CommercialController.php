@@ -348,6 +348,25 @@ class CommercialController extends Controller
     {
         $data = $request->validated();
 
+        // P16 : si aucun user_id n'est fourni mais qu'un utilisateur existe déjà
+        // avec cet e-mail, lier sa fiche ou refuser s'il en a déjà une.
+        if (empty($data['user_id']) && ! empty($data['email'])) {
+            $normalizedEmail = mb_strtolower(trim((string) $data['email']));
+            $matchingUser = \App\Models\User::query()
+                ->whereRaw('LOWER(TRIM(email)) = ?', [$normalizedEmail])
+                ->first();
+
+            if ($matchingUser) {
+                if (Commercial::withTrashed()->where('user_id', $matchingUser->id)->exists()) {
+                    return response()->json([
+                        'message' => 'Un compte utilisateur avec cet e-mail possède déjà une fiche vendeur.',
+                        'errors' => ['email' => ['Un compte utilisateur avec cet e-mail possède déjà une fiche vendeur.']],
+                    ], 422);
+                }
+                $data['user_id'] = $matchingUser->id;
+            }
+        }
+
         // Commission par défaut du réseau (20 %) si non précisée.
         $data['commission_type'] ??= Setting::get('default_commission_type', 'percent');
         if (! array_key_exists('commission_value', $data) || $data['commission_value'] === null) {

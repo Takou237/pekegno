@@ -4,6 +4,7 @@ use App\Http\Middleware\CacheApiResponse;
 use App\Http\Middleware\CompressResponse;
 use App\Http\Middleware\EnsurePermission;
 use App\Http\Middleware\EnsureInvoiceValidator;
+use App\Http\Middleware\EnsurePasswordChanged;
 use App\Http\Middleware\EnsurePortal;
 use App\Http\Middleware\EnsureSingleSession;
 use App\Http\Middleware\EnsureSubscriptionsWritable;
@@ -39,6 +40,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'subscriptions.writable' => EnsureSubscriptionsWritable::class,
             'cache.response' => CacheApiResponse::class,
             'trainer' => EnsureTrainer::class,
+            'password.changed' => EnsurePasswordChanged::class,
             'two_factor.enrolled' => EnsureTwoFactorEnrollment::class,
             // P1 (01/12) : toute écriture du personnel laisse une trace au journal.
             'audit.writes' => \App\Http\Middleware\AuditWriteRequests::class,

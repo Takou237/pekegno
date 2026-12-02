@@ -78,6 +78,27 @@ class CommercialProfileService
                 return Commercial::withTrashed()->findOrFail($locked->id);
             }
 
+            // P16 : reprendre une fiche orpheline (sans user_id) ayant le même
+            // e-mail ou le même prénom + nom au lieu d'en créer une 2ᵉ.
+            $orphan = $this->findOrphanFor($user);
+            if ($orphan) {
+                if ($orphan->trashed()) {
+                    $orphan->restore();
+                }
+
+                $orphan->forceFill([
+                    'user_id' => $user->id,
+                    'agency_id' => $orphan->agency_id
+                        ?? $agencyId
+                        ?? $user->assignments()->pluck('agencies.id')->first(),
+                    'email' => $orphan->email ?: $user->email,
+                    'phone' => $orphan->phone ?: $user->phone,
+                    'kind' => $kind === 'commercial' ? 'commercial' : $orphan->kind,
+                ])->save();
+
+                return $orphan->fresh();
+            }
+
             return Commercial::create([
                 'user_id' => $user->id,
                 'agency_id' => $agencyId
@@ -97,6 +118,33 @@ class CommercialProfileService
                 'is_active' => $user->is_active,
             ]);
         });
+    }
+
+    private function findOrphanFor(User $user): ?Commercial
+    {
+        $email = mb_strtolower(trim((string) $user->email));
+        if ($email !== '' && ! str_contains($email, '@sans-email.pekegno.local')) {
+            $byEmail = Commercial::withTrashed()
+                ->whereNull('user_id')
+                ->whereRaw('LOWER(TRIM(email)) = ?', [$email])
+                ->orderByRaw('CASE WHEN deleted_at IS NULL THEN 0 ELSE 1 END')
+                ->first();
+            if ($byEmail) {
+                return $byEmail;
+            }
+        }
+
+        $first = mb_strtolower(trim((string) $user->first_name));
+        $last = mb_strtolower(trim((string) $user->last_name));
+        if ($first !== '' && $last !== '' && $last !== '—') {
+            return Commercial::withTrashed()
+                ->whereNull('user_id')
+                ->whereRaw('LOWER(TRIM(first_name)) = ? AND LOWER(TRIM(last_name)) = ?', [$first, $last])
+                ->orderByRaw('CASE WHEN deleted_at IS NULL THEN 0 ELSE 1 END')
+                ->first();
+        }
+
+        return null;
     }
 
     /**

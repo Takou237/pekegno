@@ -118,7 +118,7 @@ Ordre conseillé : **P13 → P20 → P2/P21 → P3/P5 → P15/P16 → P1** (ce q
     `department_chiefs`) pour que le menu « Mon équipe » apparaisse.
   - Tests : `RoleRestructureTest`, `UserAssignmentUpdateTest` + DG qui tente super-admin → 422.
 
-- [ ] **P3 · Changement du mot de passe de départ non imposé** — P0 · M
+- [x] **P3 · Changement du mot de passe de départ non imposé** — P0 · M — *fait 02/12 : `ChangePasswordController` remet `is_password_change_required=false` ; `UserController::store` le pose à `true` ; middleware `password.changed` (`EnsurePasswordChanged`, 403 `PASSWORD_CHANGE_REQUIRED` sauf `auth/change-password`, `auth/logout`, `user`) ; redirection `ProtectedRoute.tsx` vers `/profile/settings` + `refreshUser()` dans `ChangePasswordForm` + bannière d'avis ; `PasswordChangeEnforcementTest`*
   - `users.is_password_change_required` existe (défaut `true`) mais n'est **jamais vérifié** ni remis à
     `false` (`Auth/ChangePasswordController` l.39-58).
   - À faire :
@@ -130,12 +130,12 @@ Ordre conseillé : **P13 → P20 → P2/P21 → P3/P5 → P15/P16 → P1** (ce q
     4. Front `ProtectedRoute.tsx` : redirection vers `/profile/settings` si le drapeau est vrai (même
        logique que `two_factor_setup_required`, l.39).
 
-- [ ] **P5 · Obliger tous les utilisateurs à changer leur mot de passe** — P0 · S (après P3)
+- [x] **P5 · Obliger tous les utilisateurs à changer leur mot de passe** — P0 · S (après P3) — *fait 02/12 : commande `users:force-password-change` (`--role=`, `--except-role=client`, `--dry-run`, journalisée) + SQL `doc/deploy/test/02_12/force-password-change.sql` ; `PasswordChangeEnforcementTest`*
   - Commande `php artisan users:force-password-change {--role=} {--except-role=client}` + SQL de secours :
     `UPDATE users SET is_password_change_required = true WHERE deleted_at IS NULL AND role_id <> (SELECT id FROM roles WHERE name='client');`
   - Prévenir le client : tout le monde change son mot de passe à la prochaine connexion.
 
-- [ ] **P6 · Double authentification obligatoire (même pour le PDG)** — P0 · S
+- [x] **P6 · Double authentification obligatoire (même pour le PDG)** — P0 · S — *fait 02/12 : `config/security.php` (`SECURITY_ENFORCE_2FA` défaut `true`, `false` dans `phpunit.xml`) ; middleware `two_factor.enrolled` et route `/security/center` réactivés (`routes/api.php`) ; menu et route `/security` réactivés (`navItems.ts`, `router/index.tsx`) ; `markTestSkipped` retirés de `TwoFactorEnforcementTest` et `SecurityCenterTest` (⚠️ confirmer la liste des rôles `User::requiresTwoFactor()` et vérifier le SMTP en prod avant mise en ligne)*
   - Déjà codée mais **désactivée le 11/11 (décision Pekegno)** : `config/security.php:23`
     (`SECURITY_ENFORCE_2FA`, défaut false), middleware `two_factor.enrolled` commenté
     `routes/api.php:188-189`. Rôles concernés : `User::requiresTwoFactor()` (super-admin, DG, directeur,
@@ -146,7 +146,7 @@ Ordre conseillé : **P13 → P20 → P2/P21 → P3/P5 → P15/P16 → P1** (ce q
     `SecurityCenterTest`, `.env` `SECURITY_ENFORCE_2FA=true`, `config:clear`.
   - ⚠️ 2FA par e-mail : le SMTP doit fonctionner sur le serveur (README §3.8), sinon plus personne ne se connecte.
 
-- [ ] **P7 · Supprimer les comptes sans nom de personne (Pekegno, demo, mailinator)** — P1 · S
+- [x] **P7 · Supprimer les comptes sans nom de personne (Pekegno, demo, mailinator)** — P1 · S — *fait 02/12 : `security:audit-accounts` étendu (prénom vide, `mailinator`, `demo`, `pekegno`, en préservant « Vendeur PEKEGNO ») + option `--delete` (soft-delete via `softDeleteAccount()` sans factures, désactivation si factures liées, super-admin préservé, journalisé) ; `SecurityAuditAccountsTest`*
   - Ne **jamais** faire de `DELETE` SQL (clés étrangères factures / `created_by`). Utiliser
     `User::softDeleteAccount()` (User.php:246) comme `UserController::destroy`.
   - Étendre `php artisan security:audit-accounts` : motifs `mailinator`, `pekegno`, prénom vide ; option
@@ -169,7 +169,7 @@ Ordre conseillé : **P13 → P20 → P2/P21 → P3/P5 → P15/P16 → P1** (ce q
     actifs hors super-admin et clients, sans filtre d'agence, champs minimaux) et l'utiliser partout.
   - Point à faire préciser : un commercial peut-il choisir un autre vendeur que lui ?
 
-- [ ] **P16 · Créer un compte commercial crée une 2ᵉ fiche vendeur** — P1 · M
+- [x] **P16 · Créer un compte commercial crée une 2ᵉ fiche vendeur** — P1 · M — *fait 02/12 : `CommercialProfileService::ensureForAny` reprend une fiche orpheline (`user_id IS NULL`) de même e-mail ou prénom+nom ; `CommercialController::store` lie automatiquement l'utilisateur de même e-mail ou renvoie 422 s'il a déjà une fiche ; commande `commercials:merge-duplicates {--apply}` (repointe factures, prospects, commissions, etc., et soft-delete le doublon) ; `CommercialDeduplicationTest`*
   - `UserController::store:382` → `CommercialProfileService::ensureFor` crée une fiche ; à côté,
     `CommercialController::store` (l.348-370, écran `CommercialListPage.tsx:163-186`) crée une fiche sans
     `user_id` pour la même personne.
