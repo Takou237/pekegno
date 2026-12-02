@@ -106,7 +106,7 @@ class TransactionReferenceTest extends TestCase
         $invoice = Invoice::create([
             'number' => 'FAC-P11-1', 'agency_id' => $this->agency->id, 'client_id' => $this->client->id,
             'invoice_date' => now()->toDateString(), 'payment_type' => 'om', 'total_amount' => 20000, 'amount_paid' => 0,
-            'discount' => 0, 'vat_rate' => 0, 'status' => 'pending', 'validation_status' => Invoice::VALIDATION_PENDING,
+            'discount' => 0, 'vat_rate' => 0, 'status' => 'unpaid', 'validation_status' => Invoice::VALIDATION_PENDING,
         ]);
 
         $this->post("/api/invoices/{$invoice->id}/payment-proof", [

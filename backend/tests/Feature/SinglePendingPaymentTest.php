@@ -55,7 +55,7 @@ class SinglePendingPaymentTest extends TestCase
             'amount_paid' => $paid,
             'discount' => 0,
             'vat_rate' => 0,
-            'status' => $paid > 0 ? 'partial' : 'pending',
+            'status' => $paid > 0 ? 'partial' : 'unpaid',
             'validation_status' => $validation,
             'validated_at' => $validation === Invoice::VALIDATION_VALIDATED ? now() : null,
         ]);

@@ -95,15 +95,31 @@ class CashClosingController extends Controller
             'Cette caisse est hors de votre périmètre.'
         );
 
-        return response()->json(
-            $service->close(
-                $request->user(),
-                $account,
-                (float) $data['actual_balance'],
-                $data['justification'] ?? null,
-            ),
-            201
+        $closing = $service->close(
+            $request->user(),
+            $account,
+            (float) $data['actual_balance'],
+            $data['justification'] ?? null,
         );
+
+        // P1 : clôture tracée avec l'attendu, le compté et l'écart.
+        $fmt = fn ($v) => number_format((float) $v, 0, ',', ' ');
+        app(\App\Services\ActivityLogger::class)->log(
+            action: 'cash_closed',
+            entityType: 'treasury_account',
+            entityId: $account->id,
+            description: "Clôture de la caisse {$account->code} {$account->name} : attendu {$fmt($closing->theoretical_balance)}, compté {$fmt($closing->actual_balance)}, écart {$fmt($closing->difference)}"
+                .(! empty($data['justification']) ? " — {$data['justification']}" : ''),
+            newValues: [
+                'theoretical_balance' => (float) $closing->theoretical_balance,
+                'actual_balance' => (float) $closing->actual_balance,
+                'difference' => (float) $closing->difference,
+            ],
+            request: $request,
+            agencyId: $account->agency_id,
+        );
+
+        return response()->json($closing, 201);
     }
 
     /** Réouverture de la caisse : une nouvelle journée commence. */

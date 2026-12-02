@@ -208,7 +208,7 @@ Ordre conseillé : **P13 → P20 → P2/P21 → P3/P5 → P15/P16 → P1** (ce q
 
 ### Lot D — Journal, dépenses, catalogue, prospects
 
-- [ ] **P1 · Journal d'activité vide** — P0 · M
+- [x] **P1 · Journal d'activité vide** — P0 · M — *fait 02/12 (Claude pour Mike) : middleware `audit.writes` sur l'espace du personnel (toute écriture réussie sans ligne propre en reçoit une : qui / quoi / objet / agence / IP, sans le contenu envoyé ; point de sauvegarde pour ne jamais bloquer l'action) ; agence résolue pour 13 types d'objets ; lignes détaillées pour les clôtures de caisse (attendu / compté / écart) et les changements de rôle ; libellés des observateurs en français ; `ActivityJournalTest`. Décision du 14/11 conservée : le DG ne voit pas les actions du super-admin (à reconfirmer avec le client si son journal paraît encore vide)*
   - **D'abord diagnostiquer** sur le test : `SELECT count(*), max(created_at) FROM activity_logs;` →
     « rien d'écrit » ou « caché » ?
   - Masquage : `ActivityLog::scopeHideSuperAdminFrom` (ActivityLog.php:57-75) cache **toutes** les

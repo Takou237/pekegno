@@ -60,6 +60,7 @@ class UserRoleController extends Controller
     {
         $roleId = $request->validated('role_id');
         $role = Role::find($roleId);
+        $oldRole = $user->role?->name;
 
         if ($role && $role->name === 'client') {
             return response()->json([
@@ -78,6 +79,8 @@ class UserRoleController extends Controller
             $user->update(['role_id' => $roleId]);
             $this->chiefAssignments->promoteToAgencyChief($user, $agencyId);
 
+            $this->logRoleChange($user, $oldRole, $role?->name);
+
             return response()->json($user->fresh()->load('role'));
         }
 
@@ -92,11 +95,29 @@ class UserRoleController extends Controller
             $user->update(['role_id' => $roleId]);
             $this->chiefAssignments->promoteToDepartmentChief($user, $departmentId);
 
+            $this->logRoleChange($user, $oldRole, $role?->name);
+
             return response()->json($user->fresh()->load('role'));
         }
 
         $user->update(['role_id' => $roleId]);
+        $this->logRoleChange($user, $oldRole, $role?->name);
 
         return response()->json($user->fresh()->load('role'));
+    }
+
+    /** P1 : un changement de rôle apparaît au journal (ancien → nouveau). */
+    private function logRoleChange(User $user, ?string $oldRole, ?string $newRole): void
+    {
+        $name = trim(($user->first_name ?? '').' '.($user->last_name ?? '')) ?: $user->email;
+
+        app(\App\Services\ActivityLogger::class)->log(
+            action: 'role_changed',
+            entityType: 'user',
+            entityId: $user->id,
+            description: "Rôle de {$name} : ".($oldRole ?? '—').' → '.($newRole ?? '—'),
+            oldValues: ['role' => $oldRole],
+            newValues: ['role' => $newRole],
+        );
     }
 }

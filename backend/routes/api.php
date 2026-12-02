@@ -186,7 +186,7 @@ Route::middleware(['auth:sanctum', 'portal:client'])->group(function () {
 });
 
 // Lot 9 désactivé le 11/11/2026 (décision Pekegno) — à réactiver plus tard : remettre 'two_factor.enrolled' à la fin de la liste pour imposer la 2FA.
-Route::middleware(['auth:sanctum', 'single.session', 'inactivity.logout', 'update.activity', 'portal:staff' /* , 'two_factor.enrolled' */])->group(function () {
+Route::middleware(['auth:sanctum', 'single.session', 'inactivity.logout', 'update.activity', 'portal:staff', 'audit.writes' /* , 'two_factor.enrolled' */])->group(function () {
     Route::post('/auth/logout', LogoutController::class);
     Route::delete('/auth/account', DeleteAccountController::class);
     Route::get('/user', ProfileController::class);

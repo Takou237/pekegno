@@ -40,6 +40,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'cache.response' => CacheApiResponse::class,
             'trainer' => EnsureTrainer::class,
             'two_factor.enrolled' => EnsureTwoFactorEnrollment::class,
+            // P1 (01/12) : toute écriture du personnel laisse une trace au journal.
+            'audit.writes' => \App\Http\Middleware\AuditWriteRequests::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

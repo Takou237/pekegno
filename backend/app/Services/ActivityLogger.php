@@ -11,6 +11,12 @@ use Illuminate\Http\Request;
 
 class ActivityLogger
 {
+    /**
+     * P1 : une ligne a-t-elle déjà été écrite pendant la requête en cours ?
+     * Le filet `audit.writes` n'ajoute sa ligne générique que si ce n'est pas le cas.
+     */
+    public static bool $loggedThisRequest = false;
+
     public function log(
         string $action,
         string $entityType,
@@ -24,6 +30,7 @@ class ActivityLogger
     ): ActivityLog {
         $request ??= request();
         $user = $request->user();
+        self::$loggedThisRequest = true;
 
         return ActivityLog::create([
             'user_id' => $user?->id,
@@ -64,12 +71,40 @@ class ActivityLogger
 
     private function entityAgencyId(string $entityType, string $entityId): ?string
     {
-        return match ($entityType) {
-            'invoice' => Invoice::whereKey($entityId)->value('agency_id'),
-            'order' => Order::whereKey($entityId)->value('agency_id'),
-            'agency' => $entityId,
+        // P1 : l'agence de l'objet concerné, pour que chaque ligne apparaisse
+        // dans le journal du chef d'agence / du directeur de pays.
+        $table = match ($entityType) {
+            'invoice' => 'invoices',
+            'order' => 'orders',
+            'agency' => null,
+            'expense', 'expenses' => 'expenses',
+            'treasury_account', 'treasury-accounts' => 'treasury_accounts',
+            'course', 'courses' => 'courses',
+            'training_session', 'training-sessions', 'session_admissions' => 'training_sessions',
+            'prospect', 'prospects' => 'prospects',
+            'department', 'departments' => 'departments',
+            'trainer', 'trainers' => 'trainers',
+            'service', 'services' => 'services',
+            'commercial', 'commercials' => 'commercials',
+            'seller_profile', 'seller-profiles' => 'seller_profiles',
+            'contract', 'contracts' => 'contracts',
+            'prestation', 'prestations' => 'prestations',
             default => null,
         };
+
+        if ($entityType === 'agency') {
+            // Agence supprimée définitivement : plus de ligne à laquelle se rattacher.
+            return \Illuminate\Support\Facades\DB::table('agencies')->where('id', $entityId)->exists() ? $entityId : null;
+        }
+        if ($table === null || ! \Illuminate\Support\Str::isUuid($entityId)) {
+            return null;
+        }
+
+        try {
+            return \Illuminate\Support\Facades\DB::table($table)->where('id', $entityId)->value('agency_id');
+        } catch (\Throwable) {
+            return null; // table sans colonne agency_id : on retombe sur l'agence de l'utilisateur
+        }
     }
 
     /**
