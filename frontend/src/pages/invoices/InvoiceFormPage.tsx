@@ -648,11 +648,14 @@ export default function InvoiceFormPage({
                 />
               )}
               <Select
-                label={t('invoices.headerPaymentType')}
+                label={`${t('invoices.headerPaymentType')} *`}
+                required
                 value={paymentType}
                 onChange={(e) => setPaymentType(e.target.value as '' | PaymentMethod)}
+                error={errors.payment_type}
               >
-                <option value="">—</option>
+                {/* P9 : le mode de paiement se choisit, jamais de valeur par défaut. */}
+                <option value="" disabled>{t('invoices.choosePaymentType')}</option>
                 <PaymentMethodOptions agencyId={agencyId} />
               </Select>
               {requiresPayerPhone && (

@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/Input';
 import { CountryAutocomplete } from '@/components/ui/CountryAutocomplete';
 import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
+import logoUrl from '@/assets/pekegno-logo.png';
 
 export default function RegisterPage() {
   const { t } = useTranslation();
@@ -57,7 +58,7 @@ export default function RegisterPage() {
     <div className="min-h-[80vh] flex items-center justify-center px-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
-          <Link to="/" className="text-2xl font-bold text-brand-600">PEKEGNO</Link>
+          <Link to="/" className="inline-flex items-center" aria-label="Pekegno"><img src={logoUrl} alt="Pekegno" className="h-12 w-auto object-contain" /></Link>
           <h1 className="text-2xl font-bold text-gray-900 mt-4">{t('auth.registerTitle')}</h1>
         </div>
 

@@ -1501,6 +1501,7 @@ export default {
   },
 
   invoices: {
+    choosePaymentType: 'Choisir le mode de paiement',
     viewAgency: "Factures de l'agence",
     viewMine: 'Mes ventes',
     title: 'Factures',

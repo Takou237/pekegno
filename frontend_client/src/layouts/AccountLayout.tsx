@@ -5,6 +5,7 @@ import { LayoutDashboard, ShoppingCart, FileText, GraduationCap, BookOpen, UserC
 import { useEffect, useState } from 'react';
 import { agencyApi } from '@/api/agency.api';
 import { applyLanguage, detectInitialLanguage } from '@/i18n';
+import logoUrl from '@/assets/pekegno-logo.png';
 
 const navItems = [
   { to: '/mon-compte', icon: LayoutDashboard, labelKey: 'account.dashboard', exact: true },
@@ -34,7 +35,7 @@ export default function AccountLayout() {
     <div className="min-h-screen flex bg-gray-50">
       <aside className="hidden lg:flex lg:w-64 bg-white border-r border-gray-200 flex-col">
         <div className="px-6 py-5 border-b border-gray-200">
-          <Link to="/" className="text-lg font-bold text-brand-600">PEKEGNO</Link>
+          <Link to="/" className="inline-flex items-center" aria-label="Pekegno"><img src={logoUrl} alt="Pekegno" className="h-8 w-auto object-contain" /></Link>
         </div>
         <nav className="flex-1 px-3 py-4 space-y-1">
           {navItems.map(({ to, icon: Icon, labelKey, exact }) => {
@@ -63,7 +64,7 @@ export default function AccountLayout() {
 
       <aside className={`fixed lg:hidden inset-y-0 left-0 z-50 w-64 bg-white border-r border-gray-200 flex flex-col transform transition-transform duration-200 ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}`}>
         <div className="px-6 py-5 border-b border-gray-200 flex items-center justify-between">
-          <Link to="/" className="text-lg font-bold text-brand-600" onClick={() => setMobileOpen(false)}>PEKEGNO</Link>
+          <Link to="/" className="inline-flex items-center" onClick={() => setMobileOpen(false)} aria-label="Pekegno"><img src={logoUrl} alt="Pekegno" className="h-8 w-auto object-contain" /></Link>
           <button onClick={() => setMobileOpen(false)}><X size={20} /></button>
         </div>
         <nav className="flex-1 px-3 py-4 space-y-1">

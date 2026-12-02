@@ -64,6 +64,7 @@ curl -sI -H "Origin: https://public.pekegnogroup.com" \
 
 | Symptôme | Cause | Correction |
 |---|---|---|
+| Formations / produits / services **vides** sur le site (pays et packages OK) | éléments non marqués « visible sur le site public » | importer `doc/deploy/test/02_12/migration-2026-12-02-catalogue-public.sql`, puis `cache:clear` (cache de 10 min) |
 | `route ... could not be found` | code pas à jour, ou cache de routes / OPcache | `git pull`, `route:clear`, OPcache |
 | `allow-origin: https://test.pekegnogroup.com` | `CLIENT_FRONTEND_URL` absent, mal nommé, ou config en cache | corriger le `.env`, `config:clear`, OPcache |
 | Erreur 500 sur les certificats | migration non passée ou `vendor/` sans la librairie QR | `migrate --force`, `composer install` |

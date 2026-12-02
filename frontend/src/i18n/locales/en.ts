@@ -1490,6 +1490,7 @@ export default {
   },
 
   invoices: {
+    choosePaymentType: 'Choose the payment method',
     viewAgency: 'Agency invoices',
     viewMine: 'My sales',
     title: 'Invoices',

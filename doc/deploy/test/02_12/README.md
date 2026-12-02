@@ -1,0 +1,46 @@
+# Déploiement du site de TEST — 02/12/2026
+
+Par-dessus `01_12` (certificats) **déjà appliqué**. Branche `corrections`.
+
+## Ce qui change
+
+| # | Changement | Partie |
+|---|---|---|
+| 1 | **Catalogue visible sur le site client** : les formations, services et produits existants deviennent visibles sur `public.pekegnogroup.com` (ils étaient tous « non publics » par défaut, d'où les listes vides) ; les nouveaux le sont par défaut. On peut décocher « Visible sur le site public » dans le formulaire d'un service ou d'une formation | Base |
+| 2 | **Admission mixte** : « Cocher ceux à 70 % et plus » coche les cases sans enregistrer ; le formateur ajoute ou retire des apprenants, puis « Enregistrer les admis » | Backend + admin |
+| 3 | **P12** : une dépense ne se paie plus sans justificatif ; le demandeur ne peut pas approuver sa propre dépense | Backend + admin |
+| 4 | **P9** : le mode de paiement est obligatoire dès qu'un montant est encaissé (plus de « espèces » par défaut) | Backend + admin |
+| 5 | Site client : logo et favicon Pekegno, lien « Vérifier un certificat » dans l'en-tête | Site client |
+
+| Partie | Action |
+|---|---|
+| Code backend | `git pull origin corrections` |
+| `vendor/` | inchangé depuis le 01/12 |
+| Base | `migration-2026-12-02-catalogue-public.sql` via **phpPgAdmin → Importer** (`artisan migrate` échoue : les tables appartiennent au rôle de phpPgAdmin) |
+| Frontend admin | `frontend-dist.zip` (ce dossier) → `/test.pekegnogroup.com` |
+| Site client | `frontend_client/deploy/frontend-client-dist.zip` → `/public.pekegnogroup.com` (voir `frontend_client/deploy/README.md`) |
+
+## Étapes
+
+1. SSH : `cd ~/repositories/pekegno_test && git pull origin corrections`
+2. phpPgAdmin → base `sc1fopa5058_pekegno_test` → **Importer** → `migration-2026-12-02-catalogue-public.sql`
+   (validé 2 fois de suite sur PostgreSQL 9.6, rejouable).
+3. SSH, dans `backend/` : `php artisan cache:clear && php artisan config:clear && php artisan route:clear`
+   (**obligatoire** : le catalogue public est en cache jusqu'à 10 minutes), puis vider l'OPcache
+   (`reset-opcache.php`, README général §3.4).
+4. Admin : extraire `frontend-dist.zip` dans `/test.pekegnogroup.com` en écrasant.
+5. Site client : vider `/public.pekegnogroup.com`, afficher les fichiers cachés, extraire
+   `frontend_client/deploy/frontend-client-dist.zip`, vérifier `.htaccess` et `favicon.png`.
+
+## Contrôles
+
+```bash
+# des formations / services : des listes NON vides
+curl -s https://api.test.pekegnogroup.com/api/public/courses  | head -c 200
+curl -s https://api.test.pekegnogroup.com/api/public/services | head -c 200
+```
+
+- `https://public.pekegnogroup.com` : catalogue rempli (onglets Formations, Produits, Packages), logo dans l'onglet du navigateur.
+- Admin → une dépense sans justificatif : la fenêtre « Payer » affiche « Justificatif manquant » et le bouton est grisé.
+- Admin → Nouvelle vente : le mode de paiement est obligatoire.
+- Admin → Sessions → 🏅 : « Cocher ceux à 70 % et plus », décocher un apprenant, « Enregistrer les admis ».

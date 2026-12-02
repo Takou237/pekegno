@@ -81,7 +81,7 @@ Ordre conseillé : **P13 → P20 → P2/P21 → P3/P5 → P15/P16 → P1** (ce q
   - Tests : commercial envoie une date passée → ignorée (date du jour) ; DG sans motif → 422 ; DG avec
     motif, journée ouverte → OK + ligne de journal ; journée clôturée → 422.
 
-- [ ] **P9 · Vente sans mode de paiement** — P1 · S
+- [x] **P9 · Vente sans mode de paiement** — P1 · S — *fait 02/12 (Claude pour Mike) : mode obligatoire dès qu’un montant est encaissé (vente, inscription, souscription, package, prestation) ; select sans option vide ; `SaleRequiresPaymentMethodTest` (les tests existants reçoivent « espèces » via `tests/TestCase.php`)*
   - `StoreInvoiceRequest:23` : `payment_type` nullable, puis défaut silencieux `'cash'`
     (`InvoiceController` l.535, 547). Même chose dans `FormationEnrollmentController` (l.81, 193, 525)
     et `SubscriptionController` (l.251/292, 330/368).

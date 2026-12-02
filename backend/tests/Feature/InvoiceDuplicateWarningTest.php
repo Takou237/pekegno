@@ -74,7 +74,7 @@ class InvoiceDuplicateWarningTest extends TestCase
 
     public function test_no_warning_for_another_amount_or_after_the_window(): void
     {
-        $this->createInvoice(50000, ['invoice_date' => '2026-11-01']);
+        $this->createInvoice(50000, ['invoice_date' => '2026-11-01', 'date_override_reason' => 'Rattrapage des ventes de novembre']); // P2 : date passée = dérogation motivée
 
         $otherAmount = $this->createInvoice(80000);
         $this->assertArrayNotHasKey('duplicate_warning', $otherAmount);
