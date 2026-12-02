@@ -8,7 +8,23 @@ import type {
 } from '@/types/user';
 import type { PaginatedResponse } from '@/types/agency';
 
+/** P15 : vendeur possible (tout le staff sauf super-admin et clients, toutes agences). */
+export interface SellerOption {
+  id: string;
+  first_name: string | null;
+  last_name: string | null;
+  username: string | null;
+  email: string | null;
+  role: { name: string } | null;
+  agency: string | null;
+}
+
 export const usersApi = {
+  async sellers(search?: string, perPage = 30): Promise<SellerOption[]> {
+    const { data } = await client.get<{ data: SellerOption[] }>('/users/sellers', { params: { search: search || undefined, per_page: perPage } });
+    return data.data;
+  },
+
   async list(params: UserListParams = {}): Promise<PaginatedResponse<UserListItem>> {
     const { data } = await client.get<PaginatedResponse<UserListItem>>('/users', { params });
     return data;

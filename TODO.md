@@ -157,7 +157,7 @@ Ordre conseillé : **P13 → P20 → P2/P21 → P3/P5 → P15/P16 → P1** (ce q
 
 ### Lot C — Vendeurs, commissions, classement
 
-- [ ] **P15 · Tout le monde doit pouvoir vendre** — P0 · M
+- [x] **P15 · Tout le monde doit pouvoir vendre** — P0 · M — *fait 02/12 (Claude pour Mike) : `GET /users/sellers` (staff actif sauf super-admin et clients, toutes agences, recherche) ; utilisé par Nouvelle vente, Vente rapide, modification de facture, `CommercialPicker` (packages, prestations), inscriptions (fiche formation, page Inscriptions) ; champ « Vendeur » déverrouillé pour tous les rôles, la personne connectée présélectionnée ; `SellersListTest`. Point à confirmer : un commercial peut désormais attribuer une vente à un collègue*
   - Règle : le select « Vendeur » (nouvelle facture, vente rapide, inscription, souscription…) liste
     **tous les utilisateurs de la plateforme sauf le super-admin**.
   - Déjà bon : `components/agencyDept/Pickers.tsx` `CommercialPicker` (`exclude_role:'super-admin'`).

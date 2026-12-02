@@ -23,8 +23,6 @@ import {
 } from '@/api/academy.api';
 import { attendancesApi } from '@/api/attendances.api';
 import type { AttendanceRosterItem } from '@/types/attendance';
-import { commercialsApi } from '@/api/commercials.api';
-import { employeesApi } from '@/api/employees.api';
 import { clientsApi } from '@/api/clients.api';
 import {
   EnrollmentLearnerField,
@@ -58,6 +56,7 @@ import { canDeleteSessions } from '@/utils/academyPermissions';
 import type { Department } from '@/types/department';
 import SessionInfoCard from '@/components/academy/SessionInfoCard';
 import SessionModuleTrainersModal from '@/components/academy/SessionModuleTrainersModal';
+import { fetchStaffSellers } from '@/components/invoices/sellerOptions';
 
 interface DepartmentLayoutContext {
   department?: Department | null;
@@ -302,32 +301,13 @@ export default function CourseDetailPage() {
         email: string;
         kind: 'commercial' | 'employe' | 'trainer';
       };
-      const [commercials, employees, trainers] = await Promise.all([
-        commercialsApi.list({ agency_id: agencyId, per_page: 100 }),
-        employeesApi.list({ agency_id: agencyId, per_page: 100 }),
+      // P15 : tout le staff (sauf super-admin), toutes agences ; + formateurs sans compte de l'agence.
+      const [staff, trainers] = await Promise.all([
+        fetchStaffSellers(query),
         academyApi.trainers({ agency_id: agencyId, per_page: 100 }),
       ]);
       const entries: SellerEntry[] = [
-        ...commercials.data.map((c) => ({
-          user_id: c.user_id,
-          name: `${c.first_name} ${c.last_name}`.trim(),
-          email: c.email ?? '',
-          kind: 'commercial' as const,
-        })),
-        ...employees.data.map((e) => ({
-          user_id: e.user_id,
-          name: `${e.first_name} ${e.last_name}`.trim(),
-          email: e.email ?? '',
-          kind: 'employe' as const,
-        })),
-        ...trainers.data
-          .filter((tr) => tr.user_id)
-          .map((tr) => ({
-            user_id: tr.user_id as string,
-            name: [tr.first_name, tr.last_name].filter(Boolean).join(' ').trim(),
-            email: tr.email ?? '',
-            kind: 'trainer' as const,
-          })),
+        ...staff,
         ...trainers.data
           .filter((tr) => !tr.user_id && tr.id)
           .map((tr) => ({

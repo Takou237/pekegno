@@ -3,8 +3,6 @@ import { useOutletContext } from 'react-router-dom';
 import { Plus, Pencil, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { academyApi, type Course, type TrainingSession } from '@/api/academy.api';
-import { commercialsApi } from '@/api/commercials.api';
-import { employeesApi } from '@/api/employees.api';
 import { clientsApi } from '@/api/clients.api';
 import { EnrollmentLearnerField, emptyNewLearnerForm, type LearnerMode, type NewLearnerFormState } from '@/components/academy/EnrollmentLearnerField';
 import { extractErrorMessage, extractFieldErrors } from '@/api/errors';
@@ -32,6 +30,7 @@ import { useAgencyCurrency } from '@/hooks/useAgencyCurrency';
 import SessionInfoCard from '@/components/academy/SessionInfoCard';
 import { actsAsCommercial } from '@/utils/commercialRoles';
 import { PaymentMethodOptions } from '@/components/ui/PaymentMethodOptions';
+import { fetchStaffSellers } from '@/components/invoices/sellerOptions';
 
 interface DepartmentLayoutContext {
   department?: Department | null;
@@ -256,25 +255,14 @@ export default function FormationEnrollmentPage() {
       const q = query.trim();
       // Recherche côté serveur (nom/email) : la liste des 100 premiers ne
       // contient pas forcément le vendeur cherché (« Ca » → Carlos…).
-      const [commercials, employees, trainers] = await Promise.all([
-        (q ? commercialsApi.search(q) : commercialsApi.list({ agency_id: agencyId, per_page: 100 }).then((r) => r.data)).catch(() => []),
-        (q ? employeesApi.search(q) : employeesApi.list({ agency_id: agencyId, per_page: 100 }).then((r) => r.data)).catch(() => []),
+      // P15 : tout le staff (sauf super-admin), toutes agences ; + formateurs sans compte.
+      const [staff, trainers] = await Promise.all([
+        fetchStaffSellers(q),
         academyApi.trainers({ agency_id: agencyId, search: q || undefined, per_page: 100 }).then((r) => r.data).catch(() => []),
       ]);
-      const commercialRows = Array.isArray(commercials) ? commercials : [];
-      const employeeRows = Array.isArray(employees) ? employees : [];
       const trainerRows = Array.isArray(trainers) ? trainers : [];
       const entries: SellerEntry[] = [
-        ...commercialRows.map((c) => ({ user_id: c.user_id, name: `${c.first_name} ${c.last_name}`.trim(), email: c.email ?? '', kind: 'commercial' as const })),
-        ...employeeRows.map((e) => ({ user_id: e.user_id, name: `${e.first_name} ${e.last_name}`.trim(), email: e.email ?? '', kind: 'employe' as const })),
-        ...trainerRows
-          .filter((tr) => tr.user_id)
-          .map((tr) => ({
-            user_id: tr.user_id as string,
-            name: [tr.first_name, tr.last_name].filter(Boolean).join(' ').trim(),
-            email: tr.email ?? '',
-            kind: 'trainer' as const,
-          })),
+        ...staff,
         ...trainerRows
           .filter((tr) => !tr.user_id && tr.id)
           .map((tr) => ({

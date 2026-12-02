@@ -18,6 +18,7 @@ Par-dessus `01_12` (certificats) **déjà appliqué**. Branche `corrections`.
 | 10 | **P17** : classement des meilleurs commerciaux juste (trié sur tous les commerciaux, ventes comptées dans l'agence de la facture) et filtrable par agence sur le tableau de bord | Backend + admin |
 | 11 | **P19** : bouton « Recalculer les commissions » retiré de la fiche formateur ; tâche planifiée `commissions:recalculate` chaque nuit à 2 h | Backend + admin + **cron** |
 | 12 | **P11** : un paiement Orange Money / MTN / Wave / Moov exige le **N° de transaction** (SMS de l'opérateur) — vente, inscription, souscription, package, prestation, encaissement, preuve, reste à payer, preuve du client ; un numéro déjà utilisé pour le même opérateur est refusé ; le numéro est repris sur le versement et imprimé sur le reçu | Backend + admin + **SQL** |
+| 13 | **P15 — tout le monde peut vendre** : le champ « Vendeur » (nouvelle vente, vente rapide, modification d'une facture, inscription, souscription de package, prestation) liste **tous les comptes de la plateforme, toutes agences, sauf le super-admin** (et les clients) ; il est modifiable par tous les rôles, la personne connectée étant présélectionnée | Backend + admin |
 
 | Partie | Action |
 |---|---|

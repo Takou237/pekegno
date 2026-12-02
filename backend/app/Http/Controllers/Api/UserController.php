@@ -208,6 +208,49 @@ class UserController extends Controller
         return response()->json(['username' => $candidate]);
     }
 
+    /**
+     * P15 (retour client du 01/12) : « tout le monde doit pouvoir vendre ». Liste
+     * des vendeurs possibles pour les sélecteurs « Vendeur » (vente, vente rapide,
+     * inscription, souscription, package…) : tous les comptes actifs du staff,
+     * toutes agences confondues, sauf le super-admin et les clients. Champs
+     * minimaux (pas de périmètre : un chef d'agence voit aussi un vendeur venu
+     * d'une autre agence, la vente inter-agences étant autorisée).
+     */
+    public function sellers(Request $request): JsonResponse
+    {
+        $search = mb_strtolower(trim((string) $request->input('search', '')));
+        $limit = min(max((int) $request->input('per_page', 30), 1), 100);
+
+        $users = User::query()
+            ->with(['role:id,name', 'primaryAgency:id,name'])
+            ->where('is_active', true)
+            ->whereHas('role', fn ($q) => $q->whereNotIn('name', ['super-admin', 'client']))
+            ->when($search !== '', function ($q) use ($search) {
+                $like = '%'.$search.'%';
+                $q->where(fn ($w) => $w
+                    ->whereRaw("LOWER(COALESCE(first_name, '') || ' ' || COALESCE(last_name, '')) LIKE ?", [$like])
+                    ->orWhereRaw("LOWER(COALESCE(last_name, '') || ' ' || COALESCE(first_name, '')) LIKE ?", [$like])
+                    ->orWhereRaw('LOWER(email) LIKE ?', [$like])
+                    ->orWhereRaw('LOWER(username) LIKE ?', [$like]));
+            })
+            ->orderBy('first_name')
+            ->orderBy('last_name')
+            ->limit($limit)
+            ->get();
+
+        return response()->json([
+            'data' => $users->map(fn (User $u) => [
+                'id' => $u->id,
+                'first_name' => $u->first_name,
+                'last_name' => $u->last_name,
+                'username' => $u->username,
+                'email' => $u->email,
+                'role' => $u->role ? ['name' => $u->role->name] : null,
+                'agency' => $u->primaryAgency->first()?->name,
+            ])->values(),
+        ]);
+    }
+
     #[OA\Get(
         path: '/api/users',
         summary: 'Lister les utilisateurs (admin)',

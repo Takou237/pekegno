@@ -6,7 +6,6 @@ import { invoicesApi } from '@/api/invoices.api';
 import { clientsApi } from '@/api/clients.api';
 import { commercialsApi } from '@/api/commercials.api';
 import { employeesApi } from '@/api/employees.api';
-import { usersApi } from '@/api/users.api';
 import { agenciesApi } from '@/api/agencies.api';
 import { scopeApi, type AgencyOption } from '@/api/scope.api';
 import { servicesApi } from '@/api/services.api';
@@ -31,6 +30,7 @@ import { useAgencyCurrency } from '@/hooks/useAgencyCurrency';
 import { actsAsCommercial } from '@/utils/commercialRoles';
 import { PaymentMethodOptions, requiresPayerPhone as methodNeedsPhone } from '@/components/ui/PaymentMethodOptions';
 import { TransactionReferenceField, transactionReferenceFor } from '@/components/invoices/TransactionReferenceField';
+import { fetchSellerOptions } from '@/components/invoices/sellerOptions';
 
 /** Type de ligne : il filtre la recherche du catalogue (champ à côté). */
 type LineKind = 'product' | 'course' | 'package' | 'service';
@@ -483,6 +483,22 @@ export default function InvoiceFormPage({
     }
   }
 
+  // P15 : vendeur par défaut = la personne connectée, modifiable par tout le monde.
+  const selfSellerOption =
+    sellerId && (sellerId === currentUser?.id || sellerId === myCommercial?.id)
+      ? {
+          id: sellerId,
+          label:
+            (myCommercial
+              ? myCommercial.full_name || [myCommercial.first_name, myCommercial.last_name].filter(Boolean).join(' ')
+              : '') ||
+            currentUser?.name?.trim() ||
+            [currentUser?.first_name, currentUser?.last_name].filter(Boolean).join(' ') ||
+            currentUser?.email ||
+            '',
+        }
+      : null;
+
   return (
     <div className="flex flex-col gap-6">
       <div>
@@ -518,73 +534,29 @@ export default function InvoiceFormPage({
               }}
               error={errors.client_id}
             />
-            {isCommercial || isResponsableAgence || isSelfSellerRole ? (
-              <Input
-                label={t('invoices.seller')}
-                value={
-                  myCommercial
-                    ? myCommercial.full_name || [myCommercial.first_name, myCommercial.last_name].filter(Boolean).join(' ')
-                    : currentUser?.name?.trim() ||
-                      [currentUser?.first_name, currentUser?.last_name].filter(Boolean).join(' ') ||
-                      currentUser?.email ||
-                      ''
+            {/* P15 : tout le monde peut choisir le vendeur (soi-même par défaut). */}
+            <Autocomplete
+              label={t('invoices.seller')}
+              placeholder={t('invoices.headerCommercialPlaceholder')}
+              value={sellerId}
+              onChange={(id) => {
+                if (!id) {
+                  setSellerId('');
+                  setSellerIsTrainer(false);
                 }
-                disabled
-              />
-            ) : (
-              <Autocomplete
-                label={t('invoices.seller')}
-                placeholder={t('invoices.headerCommercialPlaceholder')}
-                value={sellerId}
-                onChange={(id) => {
-                  if (!id) {
-                    setSellerId('');
-                    setSellerIsTrainer(false);
-                  }
-                }}
-                onPick={(option) => {
-                  if (option.isTrainer) {
-                    setSellerIsTrainer(true);
-                    setSellerId(option.userId ?? option.id);
-                  } else {
-                    setSellerIsTrainer(false);
-                    setSellerId(option.id);
-                  }
-                }}
-                fetchOptions={async (query) => {
-                  // Liste de tous les comptes du staff (clients exclus) : un
-                  // vendeur est attribuable même s'il n'a pas encore de fiche.
-                  const [usersRes, comsRes] = await Promise.all([
-                    usersApi.list({ search: query.trim() || undefined, per_page: 100 }).catch(() => ({ data: [] })),
-                    commercialsApi.list({ include_trainers: true, per_page: 100 }).catch(() => ({ data: [] })),
-                  ]);
-                  // Fiches formateurs : la vente est attributable via le compte
-                  // utilisateur (seller_user_id), comme avant.
-                  const trainerProfileByUserId = new Map<string, string>();
-                  for (const c of comsRes.data) {
-                    if (c.is_trainer && c.user_id) trainerProfileByUserId.set(c.user_id, c.id);
-                  }
-                  return usersRes.data
-                    .filter((u) => u.role?.name !== 'client')
-                    .map((u) => {
-                      const trainerProfileId = trainerProfileByUserId.get(u.id);
-                      return trainerProfileId
-                        ? {
-                            id: trainerProfileId,
-                            userId: u.id,
-                            isTrainer: true,
-                            label: u.name || [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || u.email,
-                            subtitle: u.email,
-                          }
-                        : {
-                            id: u.id,
-                            label: u.name || [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || u.email,
-                            subtitle: u.role?.name ?? u.email,
-                          };
-                    });
-                }}
-              />
-            )}
+              }}
+              onPick={(option) => {
+                if (option.isTrainer) {
+                  setSellerIsTrainer(true);
+                  setSellerId(option.userId ?? option.id);
+                } else {
+                  setSellerIsTrainer(false);
+                  setSellerId(option.id);
+                }
+              }}
+              selectedOption={selfSellerOption}
+              fetchOptions={(query) => fetchSellerOptions(query, t)}
+            />
             {agencyLocked ? (
               <Input
                 label={t('invoices.headerAgency')}

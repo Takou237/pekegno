@@ -467,6 +467,8 @@ Route::middleware(['auth:sanctum', 'single.session', 'inactivity.logout', 'updat
     Route::post('/departments/{department}/users', [UserAssignmentController::class, 'assignUserToDepartment']);
     Route::delete('/departments/{department}/users/{user}', [UserAssignmentController::class, 'removeUserFromDepartment']);
     Route::get('/users/username-suggestion', [UserController::class, 'suggestUsername']);
+    // P15 : liste des vendeurs (tout le staff sauf super-admin), sans filtre d'agence.
+    Route::get('/users/sellers', [UserController::class, 'sellers']);
     Route::apiResource('users', UserController::class)->only(['index', 'store', 'show', 'update', 'destroy']);
 
     Route::get('/users/{user}/role', [UserRoleController::class, 'show']);

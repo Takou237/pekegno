@@ -22,27 +22,24 @@ interface CommercialPickerProps {
 export function CommercialPicker({ value, onChange, label, error, placeholder, disabled, selectedOption }: CommercialPickerProps) {
   const { t } = useTranslation();
 
+  // P15 : tout le staff sauf super-admin et clients, toutes agences (/users/sellers).
   const fetchOptions = useCallback(async (query: string): Promise<AutocompleteOption[]> => {
-    const response = await usersApi.list({
-      search: query.trim() || undefined,
-      exclude_role: 'super-admin',
-      per_page: 20,
-    });
+    const sellers = await usersApi.sellers(query.trim() || undefined, 30);
 
-    return (response.data ?? []).map((user) => {
+    return sellers.map((user) => {
       const fullName = [user.first_name, user.last_name].filter(Boolean).join(' ').trim();
-      const labelName = fullName || user.username || user.email;
+      const labelName = fullName || user.username || user.email || '—';
 
       const roleLabel = user.role?.name
         ? t(`roles.${user.role.name}`, { defaultValue: user.role.name })
         : '';
 
-      const subtitleParts = [roleLabel, user.email].filter(Boolean);
+      const subtitleParts = [roleLabel, user.agency].filter(Boolean);
 
       return {
         id: user.id,
         label: labelName,
-        subtitle: subtitleParts.length > 0 ? subtitleParts.join(' • ') : undefined,
+        subtitle: subtitleParts.length > 0 ? subtitleParts.join(' • ') : user.email ?? undefined,
       };
     });
   }, [t]);

@@ -4,8 +4,6 @@ import { ArrowLeft, Printer, XCircle, Wallet, Pencil, ImageIcon, ThumbsUp, Thumb
 import { useTranslation } from 'react-i18next';
 import { invoicesApi } from '@/api/invoices.api';
 import { clientsApi } from '@/api/clients.api';
-import { commercialsApi } from '@/api/commercials.api';
-import { usersApi } from '@/api/users.api';
 import { servicesApi } from '@/api/services.api';
 import { productsApi, type ProductSearchItem } from '@/api/products.api';
 import { extractErrorMessage, extractFieldErrors } from '@/api/errors';
@@ -39,6 +37,7 @@ import type { ServiceSearchItem } from '@/types/service';
 import { actsAsCommercial } from '@/utils/commercialRoles';
 import { PaymentMethodOptions, requiresPayerPhone, paymentMethodName } from '@/components/ui/PaymentMethodOptions';
 import { TransactionReferenceField, transactionReferenceFor } from '@/components/invoices/TransactionReferenceField';
+import { fetchSellerOptions } from '@/components/invoices/sellerOptions';
 
 interface EditInvoiceLine {
   key: string;
@@ -1386,29 +1385,7 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
                   id: editCommercialId,
                   label: editSellerLabel,
                 } : null}
-                fetchOptions={async (query) => {
-                  // Liste de tous les comptes du staff (clients exclus) : un
-                  // vendeur est attribuable même s'il n'a pas encore de fiche.
-                  const [usersRes, comsRes] = await Promise.all([
-                    usersApi.list({ search: query.trim() || undefined, per_page: 100 }).catch(() => ({ data: [] })),
-                    commercialsApi.list({ include_trainers: true, per_page: 100 }).catch(() => ({ data: [] })),
-                  ]);
-                  // Fiches formateurs : la vente est rattachée via le compte
-                  // utilisateur (seller_user_id), comme avant.
-                  const trainerProfileByUserId = new Map<string, string>();
-                  for (const c of comsRes.data) {
-                    if (c.is_trainer && c.user_id) trainerProfileByUserId.set(c.user_id, c.id);
-                  }
-                  return usersRes.data
-                    .filter((u) => u.role?.name !== 'client')
-                    .map((u) => {
-                      const trainerProfileId = trainerProfileByUserId.get(u.id);
-                      const label = u.name || [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || u.email;
-                      return trainerProfileId
-                        ? { id: trainerProfileId, userId: u.id, isTrainer: true, label, subtitle: u.email }
-                        : { id: u.id, label, subtitle: u.role?.name ?? u.email };
-                    });
-                }}
+                fetchOptions={(query) => fetchSellerOptions(query, t)}
               />
               <Input label={t('invoices.headerAgency')} value={invoice?.agency?.name ?? ''} disabled />
               <Input

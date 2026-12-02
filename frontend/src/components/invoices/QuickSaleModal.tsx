@@ -7,7 +7,6 @@ import { servicesApi } from '@/api/services.api';
 import { productsApi } from '@/api/products.api';
 import { commercialsApi } from '@/api/commercials.api';
 import { employeesApi } from '@/api/employees.api';
-import { usersApi } from '@/api/users.api';
 import { extractErrorMessage, extractFieldErrors } from '@/api/errors';
 import { useToast } from '@/hooks/useToast';
 import { useAuth } from '@/hooks/useAuth';
@@ -27,6 +26,7 @@ import { useAgencyCurrency } from '@/hooks/useAgencyCurrency';
 import { actsAsCommercial } from '@/utils/commercialRoles';
 import { PaymentMethodOptions, requiresPayerPhone as methodNeedsPhone } from '@/components/ui/PaymentMethodOptions';
 import { TransactionReferenceField, transactionReferenceFor } from '@/components/invoices/TransactionReferenceField';
+import { fetchSellerOptions } from '@/components/invoices/sellerOptions';
 
 interface InvoiceLineDraft {
   key: string;
@@ -410,6 +410,22 @@ export default function QuickSaleModal({ isOpen, onClose, agencyId: agencyProp }
     }
   }
 
+  // P15 : vendeur par défaut = la personne connectée, modifiable par tout le monde.
+  const selfSellerOption =
+    sellerId && (sellerId === currentUser?.id || sellerId === myCommercial?.id)
+      ? {
+          id: sellerId,
+          label:
+            (myCommercial
+              ? myCommercial.full_name || [myCommercial.first_name, myCommercial.last_name].filter(Boolean).join(' ')
+              : '') ||
+            currentUser?.name?.trim() ||
+            [currentUser?.first_name, currentUser?.last_name].filter(Boolean).join(' ') ||
+            currentUser?.email ||
+            '',
+        }
+      : null;
+
   return (
     <Modal isOpen={isOpen} onClose={handleClose} title={t('invoices.newSale')} maxWidth="max-w-2xl">
       <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
@@ -433,75 +449,29 @@ export default function QuickSaleModal({ isOpen, onClose, agencyId: agencyProp }
           error={errors.client_id}
         />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          {/* Un commercial vend toujours pour lui-même : la facture lui est
-              rattachée côté serveur, le champ « Vendeur » n'a rien à lui apprendre. */}
-          {isCommercial ? null : isSelfSellerRole ? (
-            <Input
-              label={t('invoices.seller')}
-              value={
-                myCommercial
-                  ? myCommercial.full_name || [myCommercial.first_name, myCommercial.last_name].filter(Boolean).join(' ')
-                  : currentUser?.name?.trim() ||
-                    [currentUser?.first_name, currentUser?.last_name].filter(Boolean).join(' ') ||
-                    currentUser?.email ||
-                    ''
+          {/* P15 : tout le monde peut choisir le vendeur (soi-même par défaut). */}
+          <Autocomplete
+            label={t('invoices.seller')}
+            placeholder={t('invoices.headerCommercialPlaceholder')}
+            value={sellerId}
+            onChange={(id) => {
+              if (!id) {
+                setSellerId('');
+                setSellerIsTrainer(false);
               }
-              disabled
-            />
-          ) : (
-            <Autocomplete
-              label={t('invoices.seller')}
-              placeholder={t('invoices.headerCommercialPlaceholder')}
-              value={sellerId}
-              onChange={(id) => {
-                if (!id) {
-                  setSellerId('');
-                  setSellerIsTrainer(false);
-                }
-              }}
-              onPick={(option) => {
-                if (option.isTrainer) {
-                  setSellerIsTrainer(true);
-                  setSellerId(option.userId ?? option.id);
-                } else {
-                  setSellerIsTrainer(false);
-                  setSellerId(option.id);
-                }
-              }}
-              fetchOptions={async (query) => {
-                // Liste de tous les comptes du staff (clients exclus) : un
-                // vendeur est attribuable même s'il n'a pas encore de fiche.
-                const [usersRes, comsRes] = await Promise.all([
-                  usersApi.list({ search: query.trim() || undefined, per_page: 100 }).catch(() => ({ data: [] })),
-                  commercialsApi.list({ include_trainers: true, per_page: 100 }).catch(() => ({ data: [] })),
-                ]);
-                // Fiches formateurs : la vente est attributable via le compte
-                // utilisateur (seller_user_id), comme avant.
-                const trainerProfileByUserId = new Map<string, string>();
-                for (const c of comsRes.data) {
-                  if (c.is_trainer && c.user_id) trainerProfileByUserId.set(c.user_id, c.id);
-                }
-                return usersRes.data
-                  .filter((u) => u.role?.name !== 'client')
-                  .map((u) => {
-                    const trainerProfileId = trainerProfileByUserId.get(u.id);
-                    return trainerProfileId
-                      ? {
-                          id: trainerProfileId,
-                          userId: u.id,
-                          isTrainer: true,
-                          label: u.name || [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || u.email,
-                          subtitle: u.email,
-                        }
-                      : {
-                          id: u.id,
-                          label: u.name || [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || u.email,
-                          subtitle: u.role?.name ?? u.email,
-                        };
-                  });
-              }}
-            />
-          )}
+            }}
+            onPick={(option) => {
+              if (option.isTrainer) {
+                setSellerIsTrainer(true);
+                setSellerId(option.userId ?? option.id);
+              } else {
+                setSellerIsTrainer(false);
+                setSellerId(option.id);
+              }
+            }}
+            selectedOption={selfSellerOption}
+            fetchOptions={(query) => fetchSellerOptions(query, t)}
+          />
         </div>
 
         <div>
