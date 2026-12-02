@@ -2835,6 +2835,7 @@ export default {
   },
 
   academy: {
+    recalcAutomatic: 'Commissions manquantes recalculées automatiquement chaque nuit (2 h).',
     planningStart: 'début',
     planningEnd: 'Fin',
     planningSeance: 'Appel',

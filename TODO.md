@@ -199,7 +199,7 @@ Ordre conseillé : **P13 → P20 → P2/P21 → P3/P5 → P15/P16 → P1** (ce q
   - À faire : filtres agence / pays (croisés avec le périmètre), calcul du CA en SQL groupé par
     commercial, tri puis limite. Le CA d'un commercial reste « dans l'agence de la facture » (B16, déjà validé).
 
-- [ ] **P19 · Bouton de recalcul des commissions en erreur → tâche cron** — P1 · S
+- [x] **P19 · Bouton de recalcul des commissions en erreur → tâche cron** — P1 · S — *fait 02/12 (Claude pour Mike) : bouton retiré (mention « recalculé chaque nuit ») ; commande `commissions:recalculate {--seller=}` (profils actifs, une erreur n'arrête pas les autres, journalisée) planifiée `dailyAt('02:00')->withoutOverlapping()` ; cron documenté dans `doc/deploy/test/02_12/README.md` ; test dans `Phase6AcademyTest`. Cause probable de l'erreur : recalcul de toutes les factures dans une requête web (délai o2switch) + droit `commissions.valider` absent pour les chefs*
   - Bouton : `AcademyTrainerDetailPage.tsx` `handleRecalculate` (l.446-460, bouton l.816-826) →
     `POST /commissions/seller-profiles/{id}/recalculate` → `CommissionService::recalculateForSellerProfile`.
   - À faire : retirer le bouton ; commande `commissions:recalculate {--seller=}` planifiée

@@ -13,6 +13,10 @@ Par-dessus `01_12` (certificats) **déjà appliqué**. Branche `corrections`.
 | 5 | Site client : logo et favicon Pekegno, lien « Vérifier un certificat » dans l'en-tête | Site client |
 | 6 | **P10 — cachet et signature sur les factures et reçus** : chaque département et chaque agence a son cachet et sa signature (Paramètres de l'agence / du département → « Cachet et signature sur les factures ») ; le pays a sa signature en plus de son cachet (Pays → Modèle de facture). Une facture prend ceux du **département de la vente**, sinon de l'**agence**, sinon de la **direction du pays**, sinon de **PEKEGNO Group** (Réglages → Signature & cachet). L'entité signataire est écrite au-dessus | Backend + admin |
 | 7 | **P8 — formations protégées** : une formation qui a des inscrits ne peut plus être supprimée (message « rendez-la inactive ») ni supprimée définitivement depuis la corbeille si elle a un historique ; décocher un pays dans une formation ne supprime plus la copie d'une agence qui a des inscrits (elle est conservée et un avertissement l'indique). Suppressions tracées au journal | Backend + admin |
+| 8 | **P23** : tant qu'un paiement attend la caissière, aucun autre paiement n'est accepté sur la vente (encaissement direct, 2ᵉ preuve, reste à payer, preuve du client) | Backend |
+| 9 | **P22** : prospect refusé s'il existe déjà (même téléphone — indicatif et espaces ignorés —, même e-mail, ou même nom complet), ou s'il est déjà client ; le message indique qui le suit | Backend |
+| 10 | **P17** : classement des meilleurs commerciaux juste (trié sur tous les commerciaux, ventes comptées dans l'agence de la facture) et filtrable par agence sur le tableau de bord | Backend + admin |
+| 11 | **P19** : bouton « Recalculer les commissions » retiré de la fiche formateur ; tâche planifiée `commissions:recalculate` chaque nuit à 2 h | Backend + admin + **cron** |
 
 | Partie | Action |
 |---|---|
@@ -35,6 +39,19 @@ Par-dessus `01_12` (certificats) **déjà appliqué**. Branche `corrections`.
 4. Admin : extraire `frontend-dist.zip` dans `/test.pekegnogroup.com` en écrasant.
 5. Site client : vider `/public.pekegnogroup.com`, afficher les fichiers cachés, extraire
    `frontend_client/deploy/frontend-client-dist.zip`, vérifier `.htaccess` et `favicon.png`.
+
+## Tâche planifiée (P19)
+
+Le recalcul des commissions ne tourne que si le **cron** du serveur est actif. Sur le site de
+test, cPanel → **Tâches cron** → toutes les minutes :
+
+```
+cd /home/sc1fopa5058/repositories/pekegno_test/backend && php artisan schedule:run >> /dev/null 2>&1
+```
+
+Vérifier d'abord que le `.env` de test a `MAIL_MAILER=log` et `CLIENT_EMAILS_ENABLED=false` (le cron
+envoie aussi des rappels aux clients). Lancer à la main pour essayer :
+`php artisan commissions:recalculate` → « N profil(s) traité(s), N commission(s) créée(s), 0 échec(s) ».
 
 ## Contrôles
 

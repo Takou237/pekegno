@@ -2823,6 +2823,7 @@ export default {
   },
 
   academy: {
+    recalcAutomatic: 'Missing commissions are recalculated automatically every night (2 am).',
     planningStart: 'start',
     planningEnd: 'End',
     planningSeance: 'Roll call',
