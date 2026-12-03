@@ -54,7 +54,7 @@ ensure_pg() {
 }
 
 artisan() {
-  docker run --rm --network=host -v "$BACKEND":/app -w /app "${DB_ENV[@]}" "${APP_ENV_VARS[@]}" \
+  docker run --rm --network=host -v "$BACKEND":/app -w /app/public "${DB_ENV[@]}" "${APP_ENV_VARS[@]}" \
     -e MAIL_MAILER=log "$IMAGE" php artisan "$@"
 }
 
@@ -78,8 +78,9 @@ cmd_start() {
   docker rm -f "$API" >/dev/null 2>&1 || true
   say "API (http://localhost:$API_PORT) — e-mails : $MAIL_MODE"
   # Les variables passées ici l'emportent sur backend/.env (MAIL_HOST, identifiants Gmail… restent ceux du .env).
-  docker run -d --name "$API" --network=host -v "$BACKEND":/app -w /app "${DB_ENV[@]}" "${APP_ENV_VARS[@]}" \
-    -e MAIL_MAILER="$MAIL_MODE" "$IMAGE" php -S 127.0.0.1:$API_PORT -t public public/index.php >/dev/null
+  # Routeur de « artisan serve » (lancé depuis public/) : sert les fichiers existants, dont /storage (signature, cachet…).
+  docker run -d --name "$API" --network=host -v "$BACKEND":/app -w /app/public "${DB_ENV[@]}" "${APP_ENV_VARS[@]}" \
+    -e MAIL_MAILER="$MAIL_MODE" "$IMAGE" php -S 127.0.0.1:$API_PORT -t /app/public /app/vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php >/dev/null
 
   if port_busy $ADMIN_PORT; then say "Plateforme déjà lancée sur $ADMIN_PORT"; else
     say "Plateforme (http://localhost:$ADMIN_PORT)"

@@ -469,6 +469,8 @@ Route::middleware(['auth:sanctum', 'single.session', 'inactivity.logout', 'updat
     Route::get('/users/username-suggestion', [UserController::class, 'suggestUsername']);
     // P15 : liste des vendeurs (tout le staff sauf super-admin), sans filtre d'agence.
     Route::get('/users/sellers', [UserController::class, 'sellers']);
+    // Fiche d'un utilisateur : ventes, factures, commissions (retour du 03/12).
+    Route::get('/users/{user}/overview', [UserController::class, 'overview'])->middleware('permission:users.consulter');
     Route::apiResource('users', UserController::class)->only(['index', 'store', 'show', 'update', 'destroy']);
 
     Route::get('/users/{user}/role', [UserRoleController::class, 'show']);

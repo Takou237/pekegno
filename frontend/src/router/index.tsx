@@ -51,6 +51,7 @@ const AgencyPromotionsPage = lazyWithRetry(() => import('@/pages/agencies/Agency
 const AgencyServiceTrashPage = lazyWithRetry(() => import('@/pages/agencies/AgencyServiceTrashPage'));
 const AgencyDepartmentTrashPage = lazyWithRetry(() => import('@/pages/agencies/AgencyDepartmentTrashPage'));
 const UserListPage = lazyWithRetry(() => import('@/pages/users/UserListPage'));
+const UserRecordPage = lazyWithRetry(() => import('@/pages/users/UserRecordPage'));
 const DepartmentListPage = lazyWithRetry(() => import('@/pages/departments/DepartmentListPage'));
 const DepartmentTrashPage = lazyWithRetry(() => import('@/pages/departments/DepartmentTrashPage'));
 const DepartmentOverviewPage = lazyWithRetry(() => import('@/pages/departments/DepartmentOverviewPage'));
@@ -279,6 +280,7 @@ export const router = createBrowserRouter([
           { path: '/agencies', element: page(<AgencyListPage />, cards) },
           { path: '/agencies/trash', element: page(<AgencyTrashPage />, table) },
           { path: '/users', element: page(<UserListPage />, table) },
+          { path: '/users/:id', element: page(<UserRecordPage />, detail) },
           { path: '/departments', element: page(<DepartmentListPage />, cards) },
           { path: '/departments/trash', element: page(<DepartmentTrashPage />, table) },
           { path: '/privileges', element: page(<RolesPrivilegesPage />, table) },

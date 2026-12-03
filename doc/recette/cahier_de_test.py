@@ -104,6 +104,15 @@ section("A. Connexion et sécurité", "Mots de passe, double authentification, r
     "Activer la double authentification par e-mail (code reçu dans la boîte michaelkengne7) → le menu normal de l'agence réapparaît aussitôt, sans recharger la page."])],
   "Même comportement pour tous les rôles : menu réduit tant que la 2FA n'est pas activée ou le mot de passe pas changé (vérifié par Claude pour les 10 rôles du personnel).",
   "Un compte sans rôle (ex. ancien chef remplacé) voit « Aucun rôle attribué : contactez l'administration » et la seule page Profil."),
+ ("A8", "Fiche d'un utilisateur : ventes, factures, commissions", "demande du 03/12",
+  [("SA","admin",[
+    "<b>Paramètres → Utilisateurs</b> : cliquer sur le nom <b>Paul Mbida</b> (fait après les tests B, qui lui créent des ventes).",
+    "La fiche s'ouvre : rôle, agence, dernière connexion, puis les compteurs de la période (ventes validées, chiffre d'affaires, encaissé, ventes à valider, commissions).",
+    "Tableau <b>Ventes</b> : ses factures de B1/B3 (clic sur un numéro → la facture). Changer la période (« Mois dernier ») → les chiffres suivent.",
+    "Ouvrir la fiche de <b>Mikey Ken</b> (caissière) : les ventes qu'elle a saisies pour un autre vendeur sont dans « Factures saisies pour un autre vendeur », pas dans ses ventes."]),
+   ("CHA","admin",[
+    "<b>Agence → Utilisateurs</b> : la fiche d'un membre de son agence s'ouvre ; celle d'un compte d'une autre agence est refusée."])],
+  "Le chef d'agence ne voit que les fiches de son agence ; personne d'autre que le super-admin ne voit la fiche d'un super-admin.", ""),
 ])
 
 # ---------------------------------------------------------------- B
@@ -346,13 +355,12 @@ section("J. À faire en dernier", "Ce test oblige tout le personnel à changer d
 ])
 
 # Résultats de la recette (Mike, 03/12/2026)
-OK_MIKE = ["A1","A2","A3","A4","A5","A6","B1","B3","B4","B5","B6","B7","B8","B9",
+OK_MIKE = ["A1","A2","A3","A4","A5","A6","A7","A8","B10","B11","F0","B1","B3","B4","B5","B6","B7","B8","B9",
            "D1","D2","D3","D4","D5","E1","E2","F1","F2","F3","F4","F5","H1","I1","J1"]
 STATUS = {t: ("ok", "OK — testé par Mike le 03/12") for t in OK_MIKE}
 STATUS["B2"] = ("ok", "OK — revérifié le 03/12 sur l'API locale (même n° + même opérateur refusé, autre opérateur accepté)")
-STATUS["F0"] = ("todo", "Corrigé le 03/12 — à retester")
 STATUS["F6"] = ("ko", "Non livré")
-for t in ["A7", "B10", "B11", "D6"]:
+for t in ["D6"]:
     STATUS[t] = ("todo", "Nouveau (03/12) — à tester")
 
 # ================================================================= HTML

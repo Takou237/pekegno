@@ -127,7 +127,7 @@ département et le formateur). La démonstration contient déjà des clients, un
 <div class=exp><b class=l>Attendu :</b> La liste ne contient que des comptes génériques ; la suppression les retire de la liste des utilisateurs.</div>
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <div class=test><div class=head><h3><span class=id>A7</span>Menu d'un compte à sécuriser (tous les rôles)</h3><span class=pts>correction du 03/12</span></div>
-<div class='st todo'>● Nouveau (03/12) — à tester</div>
+<div class='st ok'>✔ OK — testé par Mike le 03/12</div>
 <div class="who"><span class="tag">Se connecter</span> Chef d&#x27;agence — Alain Fotso<br><b>michaelkengne7+ca@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé à <b>michaelkengne7@gmail.com</b></div>
 <ol><li>Se connecter (code 2FA) : le menu de gauche est celui de l'agence (Vue d'ensemble, Départements, Commerciaux…), sur le tableau de bord comme sur <b>Profil → Paramètres</b>.</li></ol>
 <div class=who><span class=ssh>Terminal</span> dans le dossier du projet <code>~/Documents/PEKEGNO/pekegno</code> (pas de compte)</div>
@@ -137,6 +137,14 @@ département et le formateur). La démonstration contient déjà des clients, un
 <ol><li>Se reconnecter : on arrive sur <b>Profil → Paramètres</b> ; le menu ne contient que <b>« Sécurisez votre compte » → Profil · Sécurité</b> (plus aucun lien qui mènerait à une erreur).</li><li>Activer la double authentification par e-mail (code reçu dans la boîte michaelkengne7) → le menu normal de l'agence réapparaît aussitôt, sans recharger la page.</li></ol>
 <div class=exp><b class=l>Attendu :</b> Même comportement pour tous les rôles : menu réduit tant que la 2FA n'est pas activée ou le mot de passe pas changé (vérifié par Claude pour les 10 rôles du personnel).</div>
 <div class=note>Un compte sans rôle (ex. ancien chef remplacé) voit « Aucun rôle attribué : contactez l'administration » et la seule page Profil.</div>
+<div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
+<div class=test><div class=head><h3><span class=id>A8</span>Fiche d'un utilisateur : ventes, factures, commissions</h3><span class=pts>demande du 03/12</span></div>
+<div class='st ok'>✔ OK — testé par Mike le 03/12</div>
+<div class="who"><span class="tag">Se connecter</span> Super-admin — Michael Kengne<br><b>michaelkengne7@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé à <b>michaelkengne7@gmail.com</b></div>
+<ol><li><b>Paramètres → Utilisateurs</b> : cliquer sur le nom <b>Paul Mbida</b> (fait après les tests B, qui lui créent des ventes).</li><li>La fiche s'ouvre : rôle, agence, dernière connexion, puis les compteurs de la période (ventes validées, chiffre d'affaires, encaissé, ventes à valider, commissions).</li><li>Tableau <b>Ventes</b> : ses factures de B1/B3 (clic sur un numéro → la facture). Changer la période (« Mois dernier ») → les chiffres suivent.</li><li>Ouvrir la fiche de <b>Mikey Ken</b> (caissière) : les ventes qu'elle a saisies pour un autre vendeur sont dans « Factures saisies pour un autre vendeur », pas dans ses ventes.</li></ol>
+<div class="who"><span class="tag">Se connecter</span> Chef d&#x27;agence — Alain Fotso<br><b>michaelkengne7+ca@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé à <b>michaelkengne7@gmail.com</b></div>
+<ol><li><b>Agence → Utilisateurs</b> : la fiche d'un membre de son agence s'ouvre ; celle d'un compte d'une autre agence est refusée.</li></ol>
+<div class=exp><b class=l>Attendu :</b> Le chef d'agence ne voit que les fiches de son agence ; personne d'autre que le super-admin ne voit la fiche d'un super-admin.</div>
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <h2>B. Ventes et paiements</h2>
 <div class=sub style='margin-bottom:6px'>Les tests B se font dans l'ordre (les ventes de B1 servent à B3 et B8). Prévoir une photo quelconque (capture d'écran) comme preuve de paiement.</div>
@@ -207,13 +215,13 @@ département et le formateur). La démonstration contient déjà des clients, un
 <div class=exp><b class=l>Attendu :</b> Annuler une vente annule son encaissement ; la vente reste visible.</div>
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <div class=test><div class=head><h3><span class=id>B10</span>Un commercial vend à n'importe quel client</h3><span class=pts>correction du 03/12</span></div>
-<div class='st todo'>● Nouveau (03/12) — à tester</div>
+<div class='st ok'>✔ OK — testé par Mike le 03/12</div>
 <div class="who"><span class="tag">Se connecter</span> Commercial — Paul Mbida<br><b>kengnem070+v1@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a></div>
 <ol><li>Menu <b>Clients</b> : seuls les clients de Paul Mbida apparaissent.</li><li>Vente rapide → champ <b>Client</b> : taper le nom d'un client suivi par un autre commercial (ex. « Jeanne » ou un client de la démonstration) → il est proposé ; les clients de Paul Mbida sont en tête de liste.</li></ol>
 <div class=exp><b class=l>Attendu :</b> Pour vendre, tous les clients sont accessibles ; la page Clients reste limitée au portefeuille.</div>
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <div class=test><div class=head><h3><span class=id>B11</span>Numéro de téléphone copié-collé</h3><span class=pts>correction du 03/12</span></div>
-<div class='st todo'>● Nouveau (03/12) — à tester</div>
+<div class='st ok'>✔ OK — testé par Mike le 03/12</div>
 <div class="who"><span class="tag">Se connecter</span> Commercial — Paul Mbida<br><b>kengnem070+v1@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a></div>
 <ol><li>Copier un numéro depuis WhatsApp ou un contact (il contient des espaces spéciaux), créer un client avec ce numéro → accepté (avant : « ne doit contenir que des chiffres… »).</li><li>Saisir <b>656950045</b> à la main → accepté.</li></ol>
 <div class=exp><b class=l>Attendu :</b> Les espaces insécables et caractères invisibles sont nettoyés automatiquement.</div>
@@ -304,7 +312,7 @@ département et le formateur). La démonstration contient déjà des clients, un
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <h2>F. Formations, présences et certificats</h2>
 <div class=test><div class=head><h3><span class=id>F0</span>Signature et cachet du groupe (pour les certificats)</h3><span class=pts>point 10</span></div>
-<div class='st todo'>● Corrigé le 03/12 — à retester</div>
+<div class='st ok'>✔ OK — testé par Mike le 03/12</div>
 <div class="who"><span class="tag">Se connecter</span> Super-admin — Michael Kengne<br><b>michaelkengne7@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé à <b>michaelkengne7@gmail.com</b></div>
 <ol><li><b>Paramètres → Signature &amp; cachet</b> : RCCM, titre « Directeur de certification », nom du signataire, puis téléverser une <b>signature</b> et un <b>cachet</b> en PNG sans fond → <b>Enregistrer</b>.</li></ol>
 <div class=exp><b class=l>Attendu :</b> Les images s'affichent sur fond en damier (transparence conservée).</div>

@@ -472,6 +472,97 @@ class UserController extends Controller
         return new UserResource($user->load($with));
     }
 
+    /**
+     * Fiche d'un utilisateur (retour du 03/12) : identité, ventes de la période
+     * (factures dont il est le vendeur), factures qu'il a saisies pour d'autres,
+     * et ses commissions. Même périmètre que la modification d'un compte.
+     */
+    public function overview(Request $request, User $user): JsonResponse
+    {
+        abort_if($user->role?->name === 'super-admin' && ! $request->user()?->isSuperAdmin(), 404);
+        $this->assertInScope($request->user(), $user);
+
+        $from = \App\Support\Period::from($request, \App\Support\Period::businessToday()->startOfMonth());
+        $to = \App\Support\Period::to($request);
+
+        $user->load(['role', 'assignments']);
+        $commercialIds = \App\Models\Commercial::withTrashed()->where('user_id', $user->id)->pluck('id')->all();
+        $sellerProfileIds = \App\Models\SellerProfile::where('user_id', $user->id)->pluck('id')->all();
+
+        // Ventes : il est le vendeur (fiche commerciale ou compte désigné).
+        $sales = fn () => \App\Models\Invoice::query()->where(function ($q) use ($user, $commercialIds) {
+            $q->where('seller_user_id', $user->id)
+                ->when($commercialIds !== [], fn ($w) => $w->orWhereIn('commercial_id', $commercialIds));
+        });
+        $periodSales = $sales()->whereBetween('invoice_date', [$from, $to]);
+
+        $validated = (clone $periodSales)->whereNull('cancelled_at')->where('validation_status', \App\Models\Invoice::VALIDATION_VALIDATED);
+        $invoiceRow = fn (\App\Models\Invoice $i) => [
+            'id' => $i->id,
+            'number' => $i->number,
+            'invoice_date' => $i->invoice_date?->toDateString(),
+            'client' => $i->client_label,
+            'agency' => $i->agency?->name,
+            'total_amount' => (float) $i->total_amount,
+            'amount_paid' => (float) $i->amount_paid,
+            'status' => $i->status,
+            'validation_status' => $i->validation_status,
+            'cancelled' => $i->cancelled_at !== null,
+            'currency_code' => $i->currency_code,
+        ];
+
+        $commissions = \App\Models\CommissionEntry::query()->where(function ($q) use ($user, $commercialIds, $sellerProfileIds) {
+            $q->where('beneficiary_user_id', $user->id)
+                ->when($commercialIds !== [], fn ($w) => $w->orWhereIn('beneficiary_commercial_id', $commercialIds))
+                ->when($sellerProfileIds !== [], fn ($w) => $w->orWhereIn('seller_profile_id', $sellerProfileIds));
+        })->whereBetween('created_at', [$from, $to]);
+
+        return response()->json([
+            'user' => [
+                'id' => $user->id,
+                'first_name' => $user->first_name,
+                'last_name' => $user->last_name,
+                'email' => $user->email,
+                'phone' => $user->phone,
+                'role' => $user->role?->name,
+                'agencies' => $user->assignments->pluck('name')->unique()->values(),
+                'is_active' => (bool) $user->is_active,
+                'two_factor_enabled' => (bool) $user->two_factor_enabled,
+                'last_login_at' => $user->last_login_at?->toISOString(),
+                'created_at' => $user->created_at?->toISOString(),
+            ],
+            'period' => ['from' => $from->toDateString(), 'to' => $to->toDateString()],
+            'sales' => [
+                'count' => (clone $validated)->count(),
+                'revenue' => (float) (clone $validated)->sum('total_amount'),
+                'collected' => (float) (clone $validated)->sum('amount_paid'),
+                'pending_validation' => (clone $periodSales)->whereNull('cancelled_at')->where('validation_status', \App\Models\Invoice::VALIDATION_PENDING)->count(),
+                'cancelled' => (clone $periodSales)->whereNotNull('cancelled_at')->count(),
+            ],
+            'sales_invoices' => (clone $periodSales)->with('agency:id,name')->orderByDesc('invoice_date')->orderByDesc('created_at')->limit(100)->get()->map($invoiceRow)->values(),
+            // Factures qu'il a saisies pour un autre vendeur (caissière, chef…).
+            'created_invoices' => \App\Models\Invoice::query()->with('agency:id,name')
+                ->where('created_by', $user->id)
+                ->whereBetween('invoice_date', [$from, $to])
+                ->whereNotIn('id', (clone $periodSales)->select('id'))
+                ->orderByDesc('invoice_date')->limit(100)->get()->map($invoiceRow)->values(),
+            'commissions' => [
+                'total' => (float) (clone $commissions)->where('status', '!=', 'cancelled')->sum('amount'),
+                'by_status' => (clone $commissions)->selectRaw('status, count(*) as count, sum(amount) as amount')->groupBy('status')->get()
+                    ->mapWithKeys(fn ($r) => [$r->status => ['count' => (int) $r->count, 'amount' => (float) $r->amount]]),
+                'entries' => (clone $commissions)->with('invoice:id,number')->orderByDesc('created_at')->limit(100)->get()->map(fn ($c) => [
+                    'id' => $c->id,
+                    'date' => $c->created_at?->toDateString(),
+                    'invoice' => $c->invoice?->number,
+                    'category' => $c->category,
+                    'base_amount' => (float) $c->base_amount,
+                    'amount' => (float) $c->amount,
+                    'status' => $c->status,
+                ])->values(),
+            ],
+        ]);
+    }
+
     #[OA\Put(
         path: '/api/users/{user}',
         summary: 'Modifier un utilisateur',

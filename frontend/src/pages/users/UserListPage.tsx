@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Search, Pencil, Eye, Trash2, UserPlus, Download, KeyRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { usersApi } from '@/api/users.api';
 import { agenciesApi } from '@/api/agencies.api';
 import { departmentsApi } from '@/api/departments.api';
@@ -718,7 +718,13 @@ export default function UserListPage() {
                 {users.map((u) => (
                   <tr key={u.id} className="hover:bg-gray-50 dark:hover:bg-gray-800/50">
                     <td className="px-5 py-3 font-medium text-gray-800 dark:text-gray-100">
-                      {u.name}
+                      {canManageUsers ? (
+                        <Link to={`/users/${u.id}`} className="hover:text-brand-600 hover:underline" title={t('userRecord.open')}>
+                          {u.name}
+                        </Link>
+                      ) : (
+                        u.name
+                      )}
                     </td>
                     <td className="px-5 py-3 text-gray-600 dark:text-gray-300">{u.email}</td>
                     <td className="px-5 py-3 text-gray-600 dark:text-gray-300">
