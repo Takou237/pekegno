@@ -87,11 +87,15 @@ class User extends Authenticatable
      */
     public function requiresTwoFactor(): bool
     {
+        // P6 (03/12, décision de Mike) : les chefs d'agence et de département aussi,
+        // comme les rôles que le Centre de sécurité considère comme privilégiés.
         return in_array($this->role?->name, [
             'super-admin',
             'direction-generale', 'directeur',
             'comptable',
             'caissier',
+            'responsable-agence',
+            'responsable-departement',
         ], true);
     }
 

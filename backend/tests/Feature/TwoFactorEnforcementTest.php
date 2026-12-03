@@ -60,6 +60,19 @@ class TwoFactorEnforcementTest extends TestCase
         ])->assertOk()->assertJsonPath('two_factor_required', true);
     }
 
+    /** P6 (03/12) : les chefs d'agence et de département doivent aussi activer la 2FA. */
+    public function test_agency_and_department_chiefs_must_enable_2fa(): void
+    {
+        foreach (['responsable-agence', 'responsable-departement'] as $role) {
+            $chief = $this->user($role);
+
+            $this->postJson('/api/auth/login', [
+                'email' => $chief->email,
+                'password' => 'password',
+            ])->assertOk()->assertJsonPath('two_factor_setup_required', true);
+        }
+    }
+
     public function test_other_roles_are_not_blocked(): void
     {
         $commercial = $this->user('commercial');

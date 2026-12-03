@@ -7,8 +7,8 @@ Le PDF est produit à la racine du dépôt (voir la commande en bas du fichier).
 import html, os
 
 PWD = "Pekegno@2026"
-ADMIN = "https://test.pekegnogroup.com"
-PUBLIC = "https://public.pekegnogroup.com"
+ADMIN = "http://localhost:5175"
+PUBLIC = "http://localhost:5176"
 
 # Comptes créés par `php artisan recette:comptes --apply` (même mot de passe pour tous)
 ACC = {
@@ -17,8 +17,8 @@ ACC = {
     "CAI": ("mikeyken848@gmail.com",      "Caissière",                "Mikey Ken",       "oui"),
     "DIR": ("kengnem070+dir@gmail.com",   "Directeur (pays)",         "Daniel Essomba",  "oui"),
     "CPT": ("mikeyken848+cpt@gmail.com",  "Comptable",                "Carole Ngo Bassa","oui"),
-    "CHA": ("michaelkengne7+ca@gmail.com","Chef d'agence",            "Alain Fotso",     "non"),
-    "CHD": ("michaelkengne7+cd@gmail.com","Chef de département Academy","Brigitte Ondoa","non"),
+    "CHA": ("michaelkengne7+ca@gmail.com","Chef d'agence",            "Alain Fotso",     "oui"),
+    "CHD": ("michaelkengne7+cd@gmail.com","Chef de département Academy","Brigitte Ondoa","oui"),
     "V1":  ("kengnem070+v1@gmail.com",    "Commercial",               "Paul Mbida",      "non"),
     "V2":  ("kengnem070+v2@gmail.com",    "Commercial",               "Sarah Nkeng",     "non"),
     "FOR": ("mikeyken848+f1@gmail.com",   "Formateur",                "Eric Tchinda",    "non"),
@@ -37,7 +37,7 @@ def who(key, site="admin"):
     url = PUBLIC if site == "client" else ADMIN
     extra = f" — code 2FA envoyé à <b>{inbox(key)}</b>" if tfa == "oui" else ""
     return (f'<div class="who"><span class="tag">Se connecter</span> {html.escape(role)} — {html.escape(name)}<br>'
-            f'<b>{email}</b> / <b>{PWD}</b> sur <a href="{url}">{url.replace("https://","")}</a>{extra}</div>')
+            f'<b>{email}</b> / <b>{PWD}</b> sur <a href="{url}">{url.replace("http://","")}</a>{extra}</div>')
 
 def esc(s):
     return s
@@ -57,9 +57,9 @@ section("A. Connexion et sécurité", "Mots de passe, double authentification, r
     "Saisir le code → le tableau de bord s'affiche.",
     "Se déconnecter (menu de l'avatar en haut à droite)."]),
    ("V1","admin",[
-    "Se connecter avec le commercial : aucun code n'est demandé (la 2FA concerne super-admin, directeur général, directeur, comptable et caissier)."])],
+    "Se connecter avec le commercial : aucun code n'est demandé (la 2FA concerne super-admin, directeur général, directeur, comptable, caissier, chefs d'agence et de département)."])],
   "Le super-admin ne peut pas entrer sans le code reçu par e-mail ; le commercial entre directement.",
-  "Les anciens comptes super-admin du site de test (admin@pekegno.com…) doivent maintenant activer la 2FA à leur prochaine connexion."),
+  "La 2FA concerne aussi les chefs d'agence et de département (décision du 03/12) : leurs comptes de recette reçoivent un code."),
  ("A2", "Changement du mot de passe de départ imposé", "P3",
   [("NV","admin",[
     "Se connecter avec le compte de Hervé Kamga (compte neuf).",
@@ -75,15 +75,15 @@ section("A. Connexion et sécurité", "Mots de passe, double authentification, r
     "Saisir <b>kengnem070+v2@gmail.com</b> → <b>Envoyer le lien de réinitialisation</b>.",
     "Ouvrir la boîte <b>kengnem070@gmail.com</b> : e-mail « Réinitialisation » reçu → cliquer le lien.",
     "Choisir <b>Pekegno@2026</b> comme nouveau mot de passe (on garde le même pour la suite) → se connecter avec."])],
-  "L'e-mail arrive, le lien ouvre test.pekegnogroup.com, la connexion fonctionne.", ""),
+  "L'e-mail arrive, le lien ouvre localhost:5175, la connexion fonctionne.", ""),
  ("A4", "Le directeur général attribue n'importe quel rôle (sauf super-admin)", "P20",
   [("DG","admin",[
     "Menu <b>Paramètres → Utilisateurs</b> (ou <b>Utilisateurs</b>) → <b>Créer un utilisateur</b>.",
-    "Prénom <b>Nadia</b>, nom <b>Mballa</b>, e-mail <b>kengnem070+chef2@gmail.com</b>, rôle <b>Chef d'agence</b>, agence : <b>une autre agence que celle des comptes de recette</b> (une agence n'a qu'un seul chef) → Enregistrer.",
+    "Prénom <b>Nadia</b>, nom <b>Mballa</b>, e-mail <b>kengnem070+chef2@gmail.com</b>, rôle <b>Chef d'agence</b>, agence : <b>une autre agence que « Agence Principale Douala »</b> (une agence n'a qu'un seul chef) → Enregistrer.",
     "Ouvrir la liste des rôles d'un utilisateur : l'option <b>Super Admin</b> n'est pas proposée au directeur général.",
     "Ouvrir la boîte <b>kengnem070@gmail.com</b> : e-mail de bienvenue avec les identifiants de Nadia Mballa."]),
    (None,"admin",[
-    "Se connecter avec <b>kengnem070+chef2@gmail.com</b> et le mot de passe reçu : changement de mot de passe imposé (comme A2), puis le menu <b>Mon équipe</b> de son agence apparaît."])],
+    "Se connecter avec <b>kengnem070+chef2@gmail.com</b> et le mot de passe reçu par e-mail : code 2FA (chef d'agence), puis changement de mot de passe imposé (comme A2), puis le menu <b>Mon équipe</b> de son agence apparaît."])],
   "Le rôle chef d'agence s'attribue ; le directeur général ne peut pas créer de super-admin.", ""),
  ("A5", "Chef d'agence : ni création de compte, ni export de la liste des clients", "à montrer en direct",
   [("CHA","admin",[
@@ -93,8 +93,8 @@ section("A. Connexion et sécurité", "Mots de passe, double authentification, r
   "<b>État actuel : NON CONFORME</b> — le chef d'agence a encore les droits « créer un utilisateur » et « exporter les clients ». À retirer si le client confirme (droits du rôle responsable-agence)."),
  ("A6", "Comptes sans nom de personne (Pekegno, demo, mailinator…)", "P7",
   [(None,"ssh",[
-    "SSH, dans <code>~/repositories/pekegno_test/backend</code> : <code>php artisan security:audit-accounts</code> → liste des comptes suspects (aucun compte de recette ni « Vendeur PEKEGNO » ne doit y figurer).",
-    "Après accord du client : <code>php artisan security:audit-accounts --delete</code> (les comptes ayant des factures sont désactivés au lieu d'être supprimés)."])],
+    "Terminal : <code>doc/recette/local.sh artisan security:audit-accounts</code> → liste des comptes suspects (les comptes de démo « admin… », « caissier… » y figurent ; aucun compte de recette ni « Vendeur PEKEGNO »).",
+    "<code>doc/recette/local.sh artisan security:audit-accounts --delete</code> → ces comptes disparaissent de <b>Utilisateurs</b> (ceux qui ont des factures sont désactivés au lieu d'être supprimés)."])],
   "La liste ne contient que des comptes génériques ; la suppression les retire de la liste des utilisateurs.", ""),
 ])
 
@@ -195,7 +195,7 @@ section("D. Vendeurs, commissions, classement", "", [
     "<b>Utilisateurs</b> → créer « Yves Ndi », e-mail <b>kengnem070+v3@gmail.com</b>, rôle <b>Commercial</b>, agence des comptes de recette.",
     "Menu <b>Commerciaux</b> (de l'agence) : <b>une seule</b> fiche « Yves Ndi ».",
     "<b>Commerciaux → Ajouter</b> avec le même e-mail → la fiche existante est reprise (ou refus si elle existe déjà) : jamais deux fiches."])],
-  "Une personne = une fiche vendeur.", "Doublons anciens : <code>php artisan commercials:merge-duplicates</code> (simulation) puis <code>--apply</code>."),
+  "Une personne = une fiche vendeur.", "Doublons anciens : <code>doc/recette/local.sh artisan commercials:merge-duplicates</code> (simulation) puis <code>… --apply</code>."),
  ("D2", "Personnel non commercial : fiche vendeur à 10 %", "P14",
   [("SA","admin",[
     "<b>Paramètres → Général</b> : « Commission par défaut des employés » = <b>10</b>.",
@@ -212,8 +212,8 @@ section("D. Vendeurs, commissions, classement", "", [
  ("D4", "Recalcul des commissions : tâche de nuit", "P19",
   [("CHD","admin",[
     "Academy → <b>Formateurs</b> → <b>Eric Tchinda</b> : plus de bouton « Recalculer les commissions » ; mention « recalculées automatiquement chaque nuit (2 h) »."]),
-   (None,"ssh",["SSH : <code>php artisan commissions:recalculate</code> → « N profil(s) traité(s), N commission(s) créée(s), 0 échec(s) »."])],
-  "Plus d'erreur ; le cron fait le travail chaque nuit.", "Le cron doit être actif (voir la préparation)."),
+   (None,"ssh",["Terminal : <code>doc/recette/local.sh artisan commissions:recalculate</code> → « N profil(s) traité(s), N commission(s) créée(s), 0 échec(s) »."])],
+  "Plus d'erreur ; sur le serveur, le cron le fait chaque nuit à 2 h.", ""),
  ("D5", "Rapport des primes par commercial", "à montrer en direct",
   [("DG","admin",["Menu <b>Rapport commercial</b> → période du mois en cours : ventes, encaissé et primes de chaque commercial (Paul Mbida, Sarah Nkeng, Carole Ngo Bassa…)."])],
   "Les primes correspondent aux ventes de la recette.", ""),
@@ -267,13 +267,13 @@ section("F. Formations, présences et certificats", "", [
   "Certificat conforme au modèle, validité 3 ans.", ""),
  ("F4", "Vérification publique (QR code et recherche)", "certificats",
   [(None,"client",[
-    "Scanner le QR code du certificat avec un téléphone → la fiche s'ouvre sur public.pekegnogroup.com : <b>Statut : Valide</b>, nom, formation, dates.",
-    "Sur <a href=\"https://public.pekegnogroup.com/verifier-certificat\">public.pekegnogroup.com/verifier-certificat</a>, rechercher « mvondo » puis le numéro du certificat → la même fiche ; bouton <b>Imprimer / Sauvegarder</b>.",
+    "Scanner le QR code du certificat avec un téléphone : il affiche l'adresse <code>http://localhost:5176/verifier-certificat/PEK-2026-…</code> (en local le téléphone ne peut pas l'ouvrir ; sur le serveur, ce sera public.pekegnogroup.com). Ouvrir cette adresse sur le PC → fiche <b>Statut : Valide</b>, nom, formation, dates.",
+    "Sur <a href=\"http://localhost:5176/verifier-certificat\">localhost:5176/verifier-certificat</a>, rechercher « mvondo » puis le numéro du certificat → la même fiche ; bouton <b>Imprimer / Sauvegarder</b>.",
     "Rechercher « PEK-2026-99999 » → « Aucun certificat trouvé »."])],
   "Vérification sans connexion, par QR ou par nom.", ""),
  ("F5", "Révocation", "certificats",
   [("CHD","admin",["Menu <b>Certificats</b> → révoquer le certificat de Jeanne, motif « Test de révocation »."]),
-   (None,"client",["Rescanner le QR : <b>Statut : Révoqué</b> et le motif. Le PDF téléchargé porte la mention « RÉVOQUÉ »."])],
+   (None,"client",["Rouvrir l'adresse du QR code : <b>Statut : Révoqué</b> et le motif. Le PDF téléchargé porte la mention « RÉVOQUÉ »."])],
   "Un certificat révoqué est signalé partout.", ""),
  ("F6", "Nettoyage des sessions vides de l'Académie", "à montrer en direct",
   [], "", "<b>Non livré</b> : aucune commande de nettoyage n'existe encore (reste à faire)."),
@@ -306,19 +306,19 @@ section("H. Journal d'activité", "", [
 section("I. Site client", "", [
  ("I1", "Site public et espace client", "site client",
   [(None,"client",[
-    "Ouvrir <a href=\"https://public.pekegnogroup.com\">public.pekegnogroup.com</a> : logo et icône d'onglet Pekegno, catalogue rempli (Formations, Produits, Packages), lien « Vérifier un certificat » en haut."]),
+    "Ouvrir <a href=\"http://localhost:5176\">localhost:5176</a> : logo et icône d'onglet Pekegno, catalogue rempli (Formations, Produits, Packages), lien « Vérifier un certificat » en haut."]),
    ("CLI","client",[
     "<b>Connexion</b> → <b>Mon compte → Factures</b> : la facture de l'inscription « Excel Recette » est visible.",
     "Sur une facture avec un reste à payer, envoyer une preuve en Orange Money <b>sans référence</b> → refus (N° de transaction obligatoire)."])],
-  "Le site public lit bien le backend de test.", ""),
+  "Le site public lit bien le backend.", ""),
 ])
 
 # ---------------------------------------------------------------- J
 section("J. À faire en dernier", "Ce test oblige tout le personnel à changer de mot de passe : le lancer à la fin.", [
  ("J1", "Obliger tous les utilisateurs à changer leur mot de passe", "P5",
   [(None,"ssh",[
-    "SSH : <code>php artisan users:force-password-change --dry-run</code> → nombre de comptes concernés (clients exclus).",
-    "<code>php artisan users:force-password-change</code> pour l'appliquer."]),
+    "Terminal : <code>doc/recette/local.sh artisan users:force-password-change --dry-run</code> → nombre de comptes concernés (clients exclus).",
+    "<code>doc/recette/local.sh artisan users:force-password-change</code> pour l'appliquer."]),
    ("V2","admin",["Se connecter : changement de mot de passe imposé, comme en A2."])],
   "Tout le personnel doit choisir un nouveau mot de passe à sa prochaine connexion.", ""),
 ])
@@ -353,46 +353,42 @@ pre { background:#111827; color:#e5e7eb; padding:8px 10px; border-radius:6px; fo
 """
     out = [f"<!doctype html><html lang=fr><head><meta charset=utf-8><title>Cahier de test PEKEGNO — 03/12/2026</title><style>{css}</style></head><body>"]
     out.append("""<h1>PEKEGNO — Cahier de test</h1>
-<div class=sub>Site de test (branche <code>corrections</code>) · 03/12/2026 · toutes les corrections du retour client du 01/12 + certificats</div>
-<div class=info><b>Comment utiliser ce cahier.</b> Faire d'abord la <b>préparation</b> (une seule fois). Ensuite chaque test indique
+<div class=sub>Test <b>en local</b> sur le poste de Mike (branche <code>corrections</code>) · 03/12/2026 · toutes les corrections du retour client du 01/12 + certificats</div>
+<div class=info><b>Comment utiliser ce cahier.</b> Faire d'abord la <b>préparation</b> (2 commandes). Ensuite chaque test indique
 <b>avec quel compte se connecter</b> (e-mail et mot de passe), quoi faire pas à pas et le résultat attendu. Cocher OK / KO et noter
 la remarque. Les tests d'une même section se font dans l'ordre.</div>
-<table><tr><th>Site</th><th>Adresse</th></tr>
-<tr><td>Plateforme (personnel)</td><td><a href="https://test.pekegnogroup.com">https://test.pekegnogroup.com</a></td></tr>
-<tr><td>Site client (public, certificats)</td><td><a href="https://public.pekegnogroup.com">https://public.pekegnogroup.com</a></td></tr></table>
+<table><tr><th>Application</th><th>Adresse (sur le poste local)</th></tr>
+<tr><td>Plateforme (personnel)</td><td><a href="http://localhost:5175">http://localhost:5175</a></td></tr>
+<tr><td>Site client (public, vérification des certificats)</td><td><a href="http://localhost:5176">http://localhost:5176</a></td></tr></table>
 <div class=box><b>Mot de passe de tous les comptes de recette : <code>Pekegno@2026</code></b><br>
 Les adresses « <code>…+xx@gmail.com</code> » sont des <b>alias Gmail</b> : leurs e-mails arrivent dans la boîte principale
 (<code>kengnem070+v1@gmail.com</code> → boîte <code>kengnem070@gmail.com</code>). Les comptes marqués « 2FA » reçoivent un code
-à 6 chiffres par e-mail à chaque connexion (penser aux spams).</div>""")
+à 6 chiffres par e-mail à chaque connexion (penser aux spams). Toujours écrire <b>localhost</b> dans le navigateur, pas 127.0.0.1.</div>""")
     out.append("<h3 style='margin-top:12px'>Comptes de recette</h3><table><tr><th>Rôle</th><th>Nom</th><th>E-mail (connexion)</th><th>Boîte de réception</th><th>2FA</th></tr>")
     for k,(email,role,name,tfa) in ACC.items():
         out.append(f"<tr><td>{role}</td><td>{name}</td><td><b>{email}</b></td><td>{inbox(k)}</td><td>{tfa}</td></tr>")
     out.append("</table><div class=note>Tous ces comptes sont rattachés à la même agence (affichée par la commande de création), et le chef de département / le formateur à son département Academy. La cliente se connecte sur le site client.</div>")
 
-    out.append("""<h2 class=pb>0. Préparation (une seule fois, par Mike)</h2>
-<div class=warn><b>E-mails.</b> Les tests A1, A3, A4 et la 2FA ont besoin d'un envoi réel. Dans le <code>.env</code> du site de test,
-remplacer <code>MAIL_MAILER=log</code> par la configuration SMTP de la boîte <code>noreply</code> (README général §3.8) et
-<b>laisser <code>CLIENT_EMAILS_ENABLED=false</code></b> (aucun e-mail aux vrais clients de la base de test).
-Les notifications internes (vente en attente…) partent aux caissiers de l'agence : choisir pour la recette une agence
-sans vrai personnel, ou prévenir l'équipe.</div>
+    out.append("""<h2 class=pb>0. Préparation (sur le poste de Mike)</h2>
+<div class=info>Tout se passe dans un terminal, dans le dossier du projet : <code>cd ~/Documents/PEKEGNO/pekegno</code>.
+La recette utilise <b>sa propre base</b> (conteneur Docker <code>pekegno-recette-pg</code>) : la base de développement n'est jamais touchée.</div>
 <ol>
-<li><b>Code</b> (SSH) : <code>cd ~/repositories/pekegno_test &amp;&amp; git pull origin corrections</code></li>
-<li><b>Base</b> : phpPgAdmin → base <code>sc1fopa5058_pekegno_test</code> → onglet <b>Importer</b>, dans <code>doc/deploy/test/02_12/</code>, les fichiers pas encore importés :
- <code>migration-2026-12-02-catalogue-public.sql</code>, <code>migration-2026-12-02-cachets-signatures.sql</code>,
- <code>migration-2026-12-02-reference-transaction.sql</code>, <code>migration-2026-12-02-p14-p4.sql</code>
- (<b>ne pas</b> importer <code>force-password-change.sql</code> maintenant : c'est le test J1).</li>
-<li><b>Caches</b> (SSH, dans <code>backend/</code>) : <code>php artisan cache:clear &amp;&amp; php artisan config:clear &amp;&amp; php artisan route:clear</code> puis vider l'OPcache (<code>reset-opcache.php</code>).</li>
-<li><b>Frontends</b> : <code>doc/deploy/test/02_12/frontend-dist.zip</code> → <code>/test.pekegnogroup.com</code> ;
- <code>frontend_client/deploy/frontend-client-dist.zip</code> → <code>/public.pekegnogroup.com</code> (fichiers cachés affichés, <code>.htaccess</code> présent).</li>
-<li><b>Cron</b> (cPanel → Tâches cron, toutes les minutes) :<pre>cd /home/sc1fopa5058/repositories/pekegno_test/backend &amp;&amp; php artisan schedule:run &gt;&gt; /dev/null 2&gt;&amp;1</pre></li>
-<li><b>Comptes de recette</b> (SSH, dans <code>backend/</code>) :<pre>php artisan recette:comptes            # simulation : agence choisie + comptes
-php artisan recette:comptes --apply    # supprime les comptes existants avec ces e-mails, puis crée les 13 comptes</pre>
- Pour une autre agence : <code>--agency="Nom ou code de l'agence"</code>. La commande refuse de tourner si <code>APP_ENV=production</code>.
- Elle peut être relancée : elle supprime puis recrée les mêmes comptes (pratique pour recommencer la recette).</li>
-<li><b>Contrôle</b> : se connecter avec <b>mikeyken848@gmail.com</b> / <b>Pekegno@2026</b> → un code arrive dans la boîte mikeyken848 : l'e-mail fonctionne.</li>
+<li><b>Récupérer le code</b> : <code>git pull origin corrections</code></li>
+<li><b>Créer la base de recette</b> (base vierge + données de démonstration + 13 comptes de recette, quelques minutes) :
+<pre>doc/recette/local.sh reset</pre>
+ À relancer pour <b>recommencer la recette de zéro</b>. Les comptes existants avec les e-mails de recette sont supprimés puis recréés.</li>
+<li><b>Lancer l'application</b> (API, plateforme, site client) :
+<pre>doc/recette/local.sh start</pre>
+ Ouvrir <a href="http://localhost:5175">http://localhost:5175</a>. Pour tout arrêter : <code>doc/recette/local.sh stop</code>.</li>
+<li><b>Vérifier l'envoi d'e-mails</b> : se connecter avec <b>mikeyken848@gmail.com</b> / <b>Pekegno@2026</b> → un code arrive dans la boîte mikeyken848 (expéditeur : mikeyken848@gmail.com).</li>
 </ol>
-<div class=info>Avant de commencer, l'agence de recette doit avoir ses caisses (C / O / M) et un département Academy : c'est le cas des agences
-créées depuis le 08/11 ; sinon lancer <code>php artisan db:seed --class=TreasuryAccountSeeder --force</code>.</div>""")
+<div class=warn><b>E-mails.</b> En local, les e-mails partent <b>vraiment</b>, par le compte Gmail configuré dans <code>backend/.env</code>
+(mikeyken848@gmail.com). Les comptes fictifs de la démonstration ont été mis en <code>@pekegno.invalid</code> : aucun e-mail ne part vers des inconnus,
+et les e-mails aux clients restent coupés. <b>Si Gmail refuse l'envoi</b> (aucun code reçu) : arrêter puis relancer avec
+<code>MAIL=log doc/recette/local.sh start</code>, et lire chaque e-mail (code, lien, mot de passe) avec
+<code>doc/recette/local.sh mails kengnem070+v2@gmail.com</code>.</div>
+<div class=info>Les comptes de recette sont tous dans l'agence <b>« Agence Principale Douala »</b> (département <b>« Academy Douala »</b> pour la chef de
+département et le formateur). La démonstration contient déjà des clients, un catalogue, des formations et des caisses.</div>""")
 
     for title, intro, tests in SECTIONS:
         out.append(f"<h2>{title}</h2>")
@@ -403,11 +399,11 @@ créées depuis le 08/11 ; sinon lancer <code>php artisan db:seed --class=Treasu
                 if acc:
                     out.append(who(acc, site))
                 elif site == "ssh":
-                    out.append("<div class=who><span class=ssh>SSH</span> sur le serveur du site de test (pas de compte)</div>")
+                    out.append("<div class=who><span class=ssh>Terminal</span> dans le dossier du projet <code>~/Documents/PEKEGNO/pekegno</code> (pas de compte)</div>")
                 elif site == "client":
                     out.append("<div class=who><span class=tag>Sans connexion</span> navigateur ou téléphone</div>")
                 else:
-                    out.append("<div class=who><span class=tag>Sans connexion</span> page de connexion de test.pekegnogroup.com</div>")
+                    out.append("<div class=who><span class=tag>Sans connexion</span> page de connexion de localhost:5175</div>")
                 out.append("<ol>"+"".join(f"<li>{s}</li>" for s in items)+"</ol>")
             if expected:
                 out.append(f"<div class=exp><b class=l>Attendu :</b> {expected}</div>")
