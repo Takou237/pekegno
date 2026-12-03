@@ -48,8 +48,8 @@ class GlobalClientSearchTest extends TestCase
         ]);
 
         Sanctum::actingAs($commercial);
-        // Recherche insensible à la casse, limitée à ses clients.
-        $this->getJson('/api/clients/search?q=mich')->assertOk()->assertJsonCount(1)->assertJsonPath('0.last_name', 'KENGNE');
+        // Recherche insensible à la casse ; pour vendre, tous les clients (les siens en tête).
+        $this->getJson('/api/clients/search?q=mich')->assertOk()->assertJsonCount(2)->assertJsonPath('0.last_name', 'KENGNE');
         $this->getJson('/api/clients?search=kengne')->assertOk()->assertJsonPath('data.0.first_name', 'MICHEL');
         // Le client d'un autre : seulement par son email exact (pour lui vendre).
         $this->getJson('/api/clients/search?q=Michelle.Ndoumbe@example.com')->assertOk()->assertJsonCount(1)->assertJsonPath('0.id', $other->id);

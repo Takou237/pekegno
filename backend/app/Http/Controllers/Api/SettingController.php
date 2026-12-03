@@ -123,6 +123,13 @@ class SettingController extends Controller
         $userId = $request->user()->id;
 
         foreach ($data as $key => $value) {
+            // Champ vidé (RCCM, signature, cachet…) : le réglage est supprimé
+            // (la colonne `value` est non nulle) et sa valeur par défaut reprend.
+            if ($value === null || $value === '') {
+                Setting::where('key', $key)->delete();
+
+                continue;
+            }
             Setting::set($key, $value, updatedBy: $userId);
         }
 

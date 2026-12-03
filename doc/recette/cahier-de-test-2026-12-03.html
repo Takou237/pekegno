@@ -18,7 +18,9 @@ h3 { font-size: 11pt; margin:0 }
 ol { margin:3px 0 3px 18px; padding:0 } li { margin:2px 0 }
 .exp { margin-top:5px } .exp b.l { color:#047857 }
 .note { margin-top:4px; font-size:8.8pt; color:#92400e }
-.check { margin-top:6px; font-size:9pt; color:#374151 } .check span { display:inline-block; width:11px; height:11px; border:1.5px solid #6b7280; border-radius:2px; vertical-align:-1px; margin:0 3px 0 10px }
+.check { margin-top:6px; font-size:9pt; color:#374151 } .st { border-radius:4px; padding:1px 7px; font-size:8.3pt; font-weight:bold; margin:4px 0 0; display:inline-block }
+.st.ok { background:#d1fae5; color:#065f46 } .st.todo { background:#fef3c7; color:#92400e } .st.ko { background:#fee2e2; color:#991b1b }
+.check span { display:inline-block; width:11px; height:11px; border:1.5px solid #6b7280; border-radius:2px; vertical-align:-1px; margin:0 3px 0 10px }
 table { width:100%; border-collapse:collapse; font-size:8.8pt } th { background:#0f3a8a; color:#fff; text-align:left; padding:4px 5px }
 td { border-bottom:1px solid #e5e7eb; padding:4px 5px; vertical-align:top } code { background:#f3f4f6; padding:0 3px; font-size:8.6pt }
 pre { background:#111827; color:#e5e7eb; padding:8px 10px; border-radius:6px; font-size:8.4pt; white-space:pre-wrap }
@@ -69,11 +71,21 @@ La recette utilise <b>sa propre base</b> (conteneur Docker <code>pekegno-recette
 et les e-mails aux clients restent coupés. <b>Si Gmail refuse l'envoi</b> (aucun code reçu) : arrêter puis relancer avec
 <code>MAIL=log doc/recette/local.sh start</code>, et lire chaque e-mail (code, lien, mot de passe) avec
 <code>doc/recette/local.sh mails kengnem070+v2@gmail.com</code>.</div>
+<div class=box><b>Tâches planifiées (sur le serveur).</b> En local elles ne tournent pas toutes seules : les tests concernés donnent la commande à lancer.
+Sur le serveur, une seule ligne de cron (cPanel → Tâches cron, <b>toutes les minutes</b>) les déclenche toutes :
+<pre>cd /home/sc1fopa5058/repositories/pekegno_test/backend &amp;&amp; php artisan schedule:run &gt;&gt; /dev/null 2&gt;&amp;1</pre>
+<table><tr><th>Tâche</th><th>Quand</th><th>Rôle</th></tr>
+<tr><td><code>commissions:compute-period</code></td><td>le 1er du mois à 5 h</td><td>primes du mois écoulé (paliers de CA, objectif des chefs) — remplace le bouton</td></tr>
+<tr><td><code>commissions:recalculate</code></td><td>chaque nuit à 2 h</td><td>commissions manquantes des paiements — remplace le bouton de la fiche formateur</td></tr>
+<tr><td><code>treasury:auto-close</code> / <code>auto-reopen</code></td><td>chaque minute</td><td>clôture et réouverture automatiques des caisses</td></tr>
+<tr><td>rappels, échéances, statuts</td><td>chaque jour (6 h – 6 h 45)</td><td>abonnements, contrats, factures échues, sessions</td></tr></table>
+Liste complète : <code>php artisan schedule:list</code>.</div>
 <div class=info>Les comptes de recette sont tous dans l'agence <b>« Agence Principale Douala »</b> (département <b>« Academy Douala »</b> pour la chef de
 département et le formateur). La démonstration contient déjà des clients, un catalogue, des formations et des caisses.</div>
 <h2>A. Connexion et sécurité</h2>
 <div class=sub style='margin-bottom:6px'>Mots de passe, double authentification, rôles.</div>
 <div class=test><div class=head><h3><span class=id>A1</span>Double authentification obligatoire (2FA)</h3><span class=pts>P6</span></div>
+<div class='st ok'>✔ OK — testé par Mike le 03/12</div>
 <div class="who"><span class="tag">Se connecter</span> Super-admin — Michael Kengne<br><b>michaelkengne7@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé à <b>michaelkengne7@gmail.com</b></div>
 <ol><li>Ouvrir la page de connexion, saisir l'e-mail et le mot de passe, cliquer <b>Se connecter</b>.</li><li>L'écran « Vérification en deux étapes » apparaît : ouvrir la boîte <b>michaelkengne7@gmail.com</b> (regarder aussi les spams), copier le code à 6 chiffres.</li><li>Saisir le code → le tableau de bord s'affiche.</li><li>Se déconnecter (menu de l'avatar en haut à droite).</li></ol>
 <div class="who"><span class="tag">Se connecter</span> Commercial — Paul Mbida<br><b>kengnem070+v1@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a></div>
@@ -82,52 +94,72 @@ département et le formateur). La démonstration contient déjà des clients, un
 <div class=note>La 2FA concerne aussi les chefs d'agence et de département (décision du 03/12) : leurs comptes de recette reçoivent un code.</div>
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <div class=test><div class=head><h3><span class=id>A2</span>Changement du mot de passe de départ imposé</h3><span class=pts>P3</span></div>
+<div class='st ok'>✔ OK — testé par Mike le 03/12</div>
 <div class="who"><span class="tag">Se connecter</span> Commercial (1re connexion) — Hervé Kamga<br><b>kengnem070+nv@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a></div>
 <ol><li>Se connecter avec le compte de Hervé Kamga (compte neuf).</li><li>L'application ouvre <b>Profil → Paramètres</b> avec un message demandant de changer le mot de passe.</li><li>Essayer de cliquer sur un autre menu (Prospects, Tableau de bord…) : on reste bloqué sur le changement de mot de passe.</li><li>Mot de passe actuel : <b>Pekegno@2026</b> ; nouveau : <b>Pekegno@2027</b> (2 fois) → <b>Enregistrer</b>.</li><li>Les menus redeviennent accessibles. Se déconnecter et se reconnecter avec <b>Pekegno@2027</b>.</li></ol>
 <div class=exp><b class=l>Attendu :</b> Aucune page n'est accessible avant le changement ; après, tout fonctionne avec le nouveau mot de passe.</div>
 <div class=note>Pour la suite, le mot de passe de Hervé Kamga est <b>Pekegno@2027</b>.</div>
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <div class=test><div class=head><h3><span class=id>A3</span>Mot de passe oublié (e-mail)</h3><span class=pts>—</span></div>
+<div class='st ok'>✔ OK — testé par Mike le 03/12</div>
 <div class=who><span class=tag>Sans connexion</span> page de connexion de localhost:5175</div>
 <ol><li>Sur la page de connexion, cliquer <b>Mot de passe oublié ?</b>.</li><li>Saisir <b>kengnem070+v2@gmail.com</b> → <b>Envoyer le lien de réinitialisation</b>.</li><li>Ouvrir la boîte <b>kengnem070@gmail.com</b> : e-mail « Réinitialisation » reçu → cliquer le lien.</li><li>Choisir <b>Pekegno@2026</b> comme nouveau mot de passe (on garde le même pour la suite) → se connecter avec.</li></ol>
 <div class=exp><b class=l>Attendu :</b> L'e-mail arrive, le lien ouvre localhost:5175, la connexion fonctionne.</div>
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <div class=test><div class=head><h3><span class=id>A4</span>Le directeur général attribue n'importe quel rôle (sauf super-admin)</h3><span class=pts>P20</span></div>
+<div class='st ok'>✔ OK — testé par Mike le 03/12</div>
 <div class="who"><span class="tag">Se connecter</span> Directeur général — Mike Kengne<br><b>kengnem070@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé à <b>kengnem070@gmail.com</b></div>
-<ol><li>Menu <b>Paramètres → Utilisateurs</b> (ou <b>Utilisateurs</b>) → <b>Créer un utilisateur</b>.</li><li>Prénom <b>Nadia</b>, nom <b>Mballa</b>, e-mail <b>kengnem070+chef2@gmail.com</b>, rôle <b>Chef d'agence</b>, agence : <b>une autre agence que « Agence Principale Douala »</b> (une agence n'a qu'un seul chef) → Enregistrer.</li><li>Ouvrir la liste des rôles d'un utilisateur : l'option <b>Super Admin</b> n'est pas proposée au directeur général.</li><li>Ouvrir la boîte <b>kengnem070@gmail.com</b> : e-mail de bienvenue avec les identifiants de Nadia Mballa.</li></ol>
+<ol><li>Menu <b>Paramètres → Utilisateurs</b> (ou <b>Utilisateurs</b>) → <b>Créer un utilisateur</b>.</li><li>Prénom <b>Nadia</b>, nom <b>Mballa</b>, e-mail <b>kengnem070+chef2@gmail.com</b>, rôle <b>Chef d'agence</b>, agence : <b>Agence Yaoundé Centre</b> (⚠ pas « Agence Principale Douala » : une agence n'a qu'un seul chef, Alain Fotso serait remplacé et perdrait son rôle) → Enregistrer.</li><li>Ouvrir la liste des rôles d'un utilisateur : l'option <b>Super Admin</b> n'est pas proposée au directeur général.</li><li>Ouvrir la boîte <b>kengnem070@gmail.com</b> : e-mail de bienvenue avec les identifiants de Nadia Mballa.</li></ol>
 <div class=who><span class=tag>Sans connexion</span> page de connexion de localhost:5175</div>
 <ol><li>Se connecter avec <b>kengnem070+chef2@gmail.com</b> et le mot de passe reçu par e-mail : code 2FA (chef d'agence), puis changement de mot de passe imposé (comme A2), puis le menu <b>Mon équipe</b> de son agence apparaît.</li></ol>
 <div class=exp><b class=l>Attendu :</b> Le rôle chef d'agence s'attribue ; le directeur général ne peut pas créer de super-admin.</div>
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
-<div class=test><div class=head><h3><span class=id>A5</span>Chef d'agence : ni création de compte, ni export de la liste des clients</h3><span class=pts>à montrer en direct</span></div>
+<div class=test><div class=head><h3><span class=id>A5</span>Chef d'agence : création de comptes et export des clients</h3><span class=pts>à montrer en direct</span></div>
+<div class='st ok'>✔ OK — testé par Mike le 03/12</div>
 <div class="who"><span class="tag">Se connecter</span> Chef d&#x27;agence — Alain Fotso<br><b>michaelkengne7+ca@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé à <b>michaelkengne7@gmail.com</b></div>
-<ol><li>Ouvrir <b>Mon équipe</b> : regarder si le bouton de création d'utilisateur est présent.</li><li>Ouvrir <b>Clients</b> : regarder si le bouton d'export est présent.</li></ol>
-<div class=exp><b class=l>Attendu :</b> Souhait du client : ni l'un ni l'autre.</div>
-<div class=note><b>État actuel : NON CONFORME</b> — le chef d'agence a encore les droits « créer un utilisateur » et « exporter les clients ». À retirer si le client confirme (droits du rôle responsable-agence).</div>
+<ol><li>Menu de l'agence → <b>Utilisateurs</b> (page Équipes de l'agence) : le bouton de création d'utilisateur est présent.</li><li>Menu de l'agence → <b>Clients</b> : le bouton d'export est présent.</li></ol>
+<div class=exp><b class=l>Attendu :</b> Le chef d'agence peut créer des comptes et exporter la liste des clients (décision de Mike du 03/12).</div>
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <div class=test><div class=head><h3><span class=id>A6</span>Comptes sans nom de personne (Pekegno, demo, mailinator…)</h3><span class=pts>P7</span></div>
+<div class='st ok'>✔ OK — testé par Mike le 03/12</div>
 <div class=who><span class=ssh>Terminal</span> dans le dossier du projet <code>~/Documents/PEKEGNO/pekegno</code> (pas de compte)</div>
 <ol><li>Terminal : <code>doc/recette/local.sh artisan security:audit-accounts</code> → liste des comptes suspects (les comptes de démo « admin… », « caissier… » y figurent ; aucun compte de recette ni « Vendeur PEKEGNO »).</li><li><code>doc/recette/local.sh artisan security:audit-accounts --delete</code> → ces comptes disparaissent de <b>Utilisateurs</b> (ceux qui ont des factures sont désactivés au lieu d'être supprimés).</li></ol>
 <div class=exp><b class=l>Attendu :</b> La liste ne contient que des comptes génériques ; la suppression les retire de la liste des utilisateurs.</div>
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
+<div class=test><div class=head><h3><span class=id>A7</span>Menu d'un compte à sécuriser (tous les rôles)</h3><span class=pts>correction du 03/12</span></div>
+<div class='st todo'>● Nouveau (03/12) — à tester</div>
+<div class="who"><span class="tag">Se connecter</span> Chef d&#x27;agence — Alain Fotso<br><b>michaelkengne7+ca@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé à <b>michaelkengne7@gmail.com</b></div>
+<ol><li>Se connecter (code 2FA) : le menu de gauche est celui de l'agence (Vue d'ensemble, Départements, Commerciaux…), sur le tableau de bord comme sur <b>Profil → Paramètres</b>.</li></ol>
+<div class=who><span class=ssh>Terminal</span> dans le dossier du projet <code>~/Documents/PEKEGNO/pekegno</code> (pas de compte)</div>
+<ol><li>Terminal (désactive la 2FA d'Alain Fotso) :<pre>docker exec pekegno-recette-pg psql -U pekegno -d pekegno_recette -c \
+  "UPDATE users SET two_factor_enabled=false WHERE email='michaelkengne7+ca@gmail.com'"</pre></li></ol>
+<div class="who"><span class="tag">Se connecter</span> Chef d&#x27;agence — Alain Fotso<br><b>michaelkengne7+ca@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé à <b>michaelkengne7@gmail.com</b></div>
+<ol><li>Se reconnecter : on arrive sur <b>Profil → Paramètres</b> ; le menu ne contient que <b>« Sécurisez votre compte » → Profil · Sécurité</b> (plus aucun lien qui mènerait à une erreur).</li><li>Activer la double authentification par e-mail (code reçu dans la boîte michaelkengne7) → le menu normal de l'agence réapparaît aussitôt, sans recharger la page.</li></ol>
+<div class=exp><b class=l>Attendu :</b> Même comportement pour tous les rôles : menu réduit tant que la 2FA n'est pas activée ou le mot de passe pas changé (vérifié par Claude pour les 10 rôles du personnel).</div>
+<div class=note>Un compte sans rôle (ex. ancien chef remplacé) voit « Aucun rôle attribué : contactez l'administration » et la seule page Profil.</div>
+<div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <h2>B. Ventes et paiements</h2>
 <div class=sub style='margin-bottom:6px'>Les tests B se font dans l'ordre (les ventes de B1 servent à B3 et B8). Prévoir une photo quelconque (capture d'écran) comme preuve de paiement.</div>
 <div class=test><div class=head><h3><span class=id>B1</span>Mode de paiement et numéro de transaction obligatoires</h3><span class=pts>P9, P11</span></div>
+<div class='st ok'>✔ OK — testé par Mike le 03/12</div>
 <div class="who"><span class="tag">Se connecter</span> Commercial — Paul Mbida<br><b>kengnem070+v1@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a></div>
 <ol><li>Bouton bleu <b>+</b> en haut → <b>Vente rapide</b>.</li><li>Client : en créer un (« Client Recette 1 », téléphone 690 00 00 01). Ajouter un produit/service à <b>20 000</b>. Avance : <b>5 000</b>.</li><li>Laisser le mode de paiement vide → l'enregistrement est refusé (« Choisissez le mode de paiement »).</li><li>Choisir <b>Orange Money</b> : les champs <b>Téléphone du payeur</b> et <b>N° de transaction</b> apparaissent. Remplir le téléphone, laisser le N° vide → refus.</li><li>N° de transaction : <b>OM-RECETTE-0001</b>, joindre la photo de preuve → <b>Enregistrer</b>.</li></ol>
 <div class=exp><b class=l>Attendu :</b> La vente est créée <b>en attente de validation</b> par la caissière (vente d'un commercial).</div>
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <div class=test><div class=head><h3><span class=id>B2</span>Un numéro de transaction ne sert qu'une fois</h3><span class=pts>P11</span></div>
+<div class='st ok'>✔ OK — revérifié le 03/12 sur l'API locale (même n° + même opérateur refusé, autre opérateur accepté)</div>
 <div class="who"><span class="tag">Se connecter</span> Commercial — Sarah Nkeng<br><b>kengnem070+v2@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a></div>
 <ol><li>Vente rapide de 10 000, avance 2 000, <b>Orange Money</b>, N° <b>om-recette-0001</b> (en minuscules), preuve jointe → refus « Ce numéro de transaction a déjà été utilisé ».</li><li>Changer le mode en <b>MTN MoMo</b> avec le même numéro → accepté (autre opérateur = autre transaction).</li></ol>
 <div class=exp><b class=l>Attendu :</b> Même numéro + même opérateur refusé ; même numéro chez un autre opérateur accepté.</div>
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <div class=test><div class=head><h3><span class=id>B3</span>La caissière valide la preuve ; le reçu porte le N° de transaction</h3><span class=pts>P11, point validé 10</span></div>
+<div class='st ok'>✔ OK — testé par Mike le 03/12</div>
 <div class="who"><span class="tag">Se connecter</span> Caissière — Mikey Ken<br><b>mikeyken848@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé à <b>mikeyken848@gmail.com</b></div>
 <ol><li>Menu <b>Paiements à valider</b> : la preuve de la vente de B1 affiche la référence <b>OM-RECETTE-0001</b>.</li><li><b>Accepter</b> → la facture passe <b>validée</b>, l'avance de 5 000 est encaissée.</li><li>Ouvrir la facture → versement → <b>Reçu</b> : la ligne « N° de transaction : OM-RECETTE-0001 » est imprimée.</li><li>Menu <b>Comptabilité</b> : la recette de 5 000 apparaît (point validé n°10).</li></ol>
 <div class=exp><b class=l>Attendu :</b> Validation, encaissement, reçu et comptabilité cohérents.</div>
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <div class=test><div class=head><h3><span class=id>B4</span>Vente du directeur général : validée directement, sans file d'attente</h3><span class=pts>P13</span></div>
+<div class='st ok'>✔ OK — testé par Mike le 03/12</div>
 <div class="who"><span class="tag">Se connecter</span> Directeur général — Mike Kengne<br><b>kengnem070@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé à <b>kengnem070@gmail.com</b></div>
 <ol><li>Vente rapide de 15 000, avance 15 000, <b>Espèces</b>, joindre une preuve → Enregistrer : la facture est <b>validée</b> tout de suite.</li></ol>
 <div class="who"><span class="tag">Se connecter</span> Caissière — Mikey Ken<br><b>mikeyken848@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé à <b>mikeyken848@gmail.com</b></div>
@@ -135,6 +167,7 @@ département et le formateur). La démonstration contient déjà des clients, un
 <div class=exp><b class=l>Attendu :</b> Plus de preuves « en attente » sur des ventes déjà validées.</div>
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <div class=test><div class=head><h3><span class=id>B5</span>Vente du chef d'agence : en attente de la caissière</h3><span class=pts>point validé 9</span></div>
+<div class='st ok'>✔ OK — testé par Mike le 03/12</div>
 <div class="who"><span class="tag">Se connecter</span> Chef d&#x27;agence — Alain Fotso<br><b>michaelkengne7+ca@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé à <b>michaelkengne7@gmail.com</b></div>
 <ol><li>Vente rapide de 8 000, avance 8 000, Espèces, preuve jointe → la facture est <b>en attente de validation</b>.</li></ol>
 <div class="who"><span class="tag">Se connecter</span> Caissière — Mikey Ken<br><b>mikeyken848@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé à <b>mikeyken848@gmail.com</b></div>
@@ -142,6 +175,7 @@ département et le formateur). La démonstration contient déjà des clients, un
 <div class=exp><b class=l>Attendu :</b> Le circuit de validation des chefs d'agence est inchangé.</div>
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <div class=test><div class=head><h3><span class=id>B6</span>Date de vente verrouillée ; exception de la direction avec motif</h3><span class=pts>P2, P21</span></div>
+<div class='st ok'>✔ OK — testé par Mike le 03/12</div>
 <div class="who"><span class="tag">Se connecter</span> Commercial — Paul Mbida<br><b>kengnem070+v1@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a></div>
 <ol><li>Agence → <b>Factures</b> → <b>Nouvelle facture</b> : le champ <b>Date</b> est grisé à la date du jour.</li></ol>
 <div class="who"><span class="tag">Se connecter</span> Directeur général — Mike Kengne<br><b>kengnem070@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé à <b>kengnem070@gmail.com</b></div>
@@ -149,6 +183,7 @@ département et le formateur). La démonstration contient déjà des clients, un
 <div class=exp><b class=l>Attendu :</b> Seule la direction antidate, avec un motif tracé. Après la clôture de caisse (test C2), la même opération est refusée (« journée de caisse clôturée »).</div>
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <div class=test><div class=head><h3><span class=id>B7</span>Tout le monde peut vendre ; vendeur général PEKEGNO</h3><span class=pts>P15, P4</span></div>
+<div class='st ok'>✔ OK — testé par Mike le 03/12</div>
 <div class="who"><span class="tag">Se connecter</span> Commercial — Paul Mbida<br><b>kengnem070+v1@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a></div>
 <ol><li>Vente rapide : le champ <b>Vendeur</b> est prérempli avec <b>Paul Mbida</b> et modifiable.</li><li>Taper « Sarah » → <b>Sarah Nkeng</b> proposée ; « Mikey » → la caissière proposée ; « Vendeur » → <b>Vendeur PEKEGNO</b> proposé ; « Michael » → le super-admin <b>n'est pas</b> proposé.</li><li>Choisir <b>Sarah Nkeng</b>, vente de 6 000 en espèces avec preuve → Enregistrer.</li></ol>
 <div class="who"><span class="tag">Se connecter</span> Caissière — Mikey Ken<br><b>mikeyken848@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé à <b>mikeyken848@gmail.com</b></div>
@@ -156,6 +191,7 @@ département et le formateur). La démonstration contient déjà des clients, un
 <div class=exp><b class=l>Attendu :</b> Tous les comptes du personnel (toutes agences) sont proposés, sauf le super-admin et les clients.</div>
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <div class=test><div class=head><h3><span class=id>B8</span>Un seul paiement en attente à la fois</h3><span class=pts>P23</span></div>
+<div class='st ok'>✔ OK — testé par Mike le 03/12</div>
 <div class="who"><span class="tag">Se connecter</span> Commercial — Paul Mbida<br><b>kengnem070+v1@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a></div>
 <ol><li>Ouvrir la facture de B1 (reste 15 000) → <b>Payer le reste</b> : 5 000 en <b>MTN MoMo</b>, N° <b>MP-RECETTE-0001</b>, preuve → envoyé (en attente).</li><li>Refaire <b>Payer le reste</b> sur la même facture → refus « Un règlement est déjà en attente de validation ».</li></ol>
 <div class="who"><span class="tag">Se connecter</span> Caissière — Mikey Ken<br><b>mikeyken848@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé à <b>mikeyken848@gmail.com</b></div>
@@ -163,11 +199,24 @@ département et le formateur). La démonstration contient déjà des clients, un
 <div class=exp><b class=l>Attendu :</b> Impossible d'encaisser deux fois le même montant.</div>
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <div class=test><div class=head><h3><span class=id>B9</span>Vente validée non modifiable ; vente annulée visible</h3><span class=pts>points validés 3 et 8, à montrer en direct</span></div>
+<div class='st ok'>✔ OK — testé par Mike le 03/12</div>
 <div class="who"><span class="tag">Se connecter</span> Commercial — Paul Mbida<br><b>kengnem070+v1@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a></div>
 <ol><li>Ouvrir une facture validée : pas de bouton <b>Modifier</b>.</li></ol>
 <div class="who"><span class="tag">Se connecter</span> Directeur général — Mike Kengne<br><b>kengnem070@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé à <b>kengnem070@gmail.com</b></div>
 <ol><li>Ouvrir la facture du DG (B4) → <b>Annuler</b> avec un motif.</li><li><b>Caisses du jour</b> : la caisse espèces a diminué de 15 000.</li><li><b>Factures</b> → filtre <b>Annulée</b> : la facture est toujours visible, avec son motif.</li></ol>
 <div class=exp><b class=l>Attendu :</b> Annuler une vente annule son encaissement ; la vente reste visible.</div>
+<div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
+<div class=test><div class=head><h3><span class=id>B10</span>Un commercial vend à n'importe quel client</h3><span class=pts>correction du 03/12</span></div>
+<div class='st todo'>● Nouveau (03/12) — à tester</div>
+<div class="who"><span class="tag">Se connecter</span> Commercial — Paul Mbida<br><b>kengnem070+v1@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a></div>
+<ol><li>Menu <b>Clients</b> : seuls les clients de Paul Mbida apparaissent.</li><li>Vente rapide → champ <b>Client</b> : taper le nom d'un client suivi par un autre commercial (ex. « Jeanne » ou un client de la démonstration) → il est proposé ; les clients de Paul Mbida sont en tête de liste.</li></ol>
+<div class=exp><b class=l>Attendu :</b> Pour vendre, tous les clients sont accessibles ; la page Clients reste limitée au portefeuille.</div>
+<div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
+<div class=test><div class=head><h3><span class=id>B11</span>Numéro de téléphone copié-collé</h3><span class=pts>correction du 03/12</span></div>
+<div class='st todo'>● Nouveau (03/12) — à tester</div>
+<div class="who"><span class="tag">Se connecter</span> Commercial — Paul Mbida<br><b>kengnem070+v1@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a></div>
+<ol><li>Copier un numéro depuis WhatsApp ou un contact (il contient des espaces spéciaux), créer un client avec ce numéro → accepté (avant : « ne doit contenir que des chiffres… »).</li><li>Saisir <b>656950045</b> à la main → accepté.</li></ol>
+<div class=exp><b class=l>Attendu :</b> Les espaces insécables et caractères invisibles sont nettoyés automatiquement.</div>
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <h2>C. Dépenses et caisses</h2>
 <div class=test><div class=head><h3><span class=id>C1</span>Justificatif obligatoire ; une seule personne ne fait pas tout</h3><span class=pts>P12, point validé 4</span></div>
@@ -192,12 +241,14 @@ département et le formateur). La démonstration contient déjà des clients, un
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <h2>D. Vendeurs, commissions, classement</h2>
 <div class=test><div class=head><h3><span class=id>D1</span>Créer un compte commercial ne crée plus de doublon</h3><span class=pts>P16</span></div>
+<div class='st ok'>✔ OK — testé par Mike le 03/12</div>
 <div class="who"><span class="tag">Se connecter</span> Super-admin — Michael Kengne<br><b>michaelkengne7@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé à <b>michaelkengne7@gmail.com</b></div>
 <ol><li><b>Utilisateurs</b> → créer « Yves Ndi », e-mail <b>kengnem070+v3@gmail.com</b>, rôle <b>Commercial</b>, agence des comptes de recette.</li><li>Menu <b>Commerciaux</b> (de l'agence) : <b>une seule</b> fiche « Yves Ndi ».</li><li><b>Commerciaux → Ajouter</b> avec le même e-mail → la fiche existante est reprise (ou refus si elle existe déjà) : jamais deux fiches.</li></ol>
 <div class=exp><b class=l>Attendu :</b> Une personne = une fiche vendeur.</div>
 <div class=note>Doublons anciens : <code>doc/recette/local.sh artisan commercials:merge-duplicates</code> (simulation) puis <code>… --apply</code>.</div>
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <div class=test><div class=head><h3><span class=id>D2</span>Personnel non commercial : fiche vendeur à 10 %</h3><span class=pts>P14</span></div>
+<div class='st ok'>✔ OK — testé par Mike le 03/12</div>
 <div class="who"><span class="tag">Se connecter</span> Super-admin — Michael Kengne<br><b>michaelkengne7@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé à <b>michaelkengne7@gmail.com</b></div>
 <ol><li><b>Paramètres → Général</b> : « Commission par défaut des employés » = <b>10</b>.</li><li>Agence → <b>Commerciaux</b> (ou Employés) → <b>Ajouter</b> → choisir l'utilisatrice <b>Carole Ngo Bassa</b> (comptable) → commission proposée : <b>10 %</b> → enregistrer.</li></ol>
 <div class="who"><span class="tag">Se connecter</span> Commercial — Paul Mbida<br><b>kengnem070+v1@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a></div>
@@ -209,11 +260,13 @@ département et le formateur). La démonstration contient déjà des clients, un
 <div class=exp><b class=l>Attendu :</b> Tout employé relié à sa fiche touche ses 10 %.</div>
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <div class=test><div class=head><h3><span class=id>D3</span>Classement des meilleurs commerciaux par agence</h3><span class=pts>P17</span></div>
+<div class='st ok'>✔ OK — testé par Mike le 03/12</div>
 <div class="who"><span class="tag">Se connecter</span> Directeur général — Mike Kengne<br><b>kengnem070@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé à <b>kengnem070@gmail.com</b></div>
 <ol><li><b>Tableau de bord</b> → panneau « Meilleurs commerciaux » : liste groupe.</li><li>Sélecteur d'agence du panneau → choisir l'agence des comptes de recette : Paul Mbida, Sarah Nkeng… apparaissent avec leurs ventes de l'agence ; choisir une autre agence : la liste change.</li></ol>
 <div class=exp><b class=l>Attendu :</b> Le classement suit l'agence de la vente.</div>
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <div class=test><div class=head><h3><span class=id>D4</span>Recalcul des commissions : tâche de nuit</h3><span class=pts>P19</span></div>
+<div class='st ok'>✔ OK — testé par Mike le 03/12</div>
 <div class="who"><span class="tag">Se connecter</span> Chef de département Academy — Brigitte Ondoa<br><b>michaelkengne7+cd@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé à <b>michaelkengne7@gmail.com</b></div>
 <ol><li>Academy → <b>Formateurs</b> → <b>Eric Tchinda</b> : plus de bouton « Recalculer les commissions » ; mention « recalculées automatiquement chaque nuit (2 h) ».</li></ol>
 <div class=who><span class=ssh>Terminal</span> dans le dossier du projet <code>~/Documents/PEKEGNO/pekegno</code> (pas de compte)</div>
@@ -221,17 +274,28 @@ département et le formateur). La démonstration contient déjà des clients, un
 <div class=exp><b class=l>Attendu :</b> Plus d'erreur ; sur le serveur, le cron le fait chaque nuit à 2 h.</div>
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <div class=test><div class=head><h3><span class=id>D5</span>Rapport des primes par commercial</h3><span class=pts>à montrer en direct</span></div>
+<div class='st ok'>✔ OK — testé par Mike le 03/12</div>
 <div class="who"><span class="tag">Se connecter</span> Directeur général — Mike Kengne<br><b>kengnem070@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé à <b>kengnem070@gmail.com</b></div>
 <ol><li>Menu <b>Rapport commercial</b> → période du mois en cours : ventes, encaissé et primes de chaque commercial (Paul Mbida, Sarah Nkeng, Carole Ngo Bassa…).</li></ol>
 <div class=exp><b class=l>Attendu :</b> Les primes correspondent aux ventes de la recette.</div>
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
+<div class=test><div class=head><h3><span class=id>D6</span>Primes du mois : calcul automatique (plus de bouton)</h3><span class=pts>correction du 03/12</span></div>
+<div class='st todo'>● Nouveau (03/12) — à tester</div>
+<div class="who"><span class="tag">Se connecter</span> Super-admin — Michael Kengne<br><b>michaelkengne7@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé à <b>michaelkengne7@gmail.com</b></div>
+<ol><li><b>Paramètres → Commissions</b> : le bloc « Primes du mois (paliers de CA) » n'a plus de bouton ; il indique le calcul automatique du 1er du mois à 5 h.</li></ol>
+<div class=who><span class=ssh>Terminal</span> dans le dossier du projet <code>~/Documents/PEKEGNO/pekegno</code> (pas de compte)</div>
+<ol><li>Terminal (pour ne pas attendre le 1er) : <code>doc/recette/local.sh artisan commissions:compute-period 2026-11</code> → primes de novembre créées dans <b>Commissions</b>, à valider puis payer. Relancer : aucun doublon.</li></ol>
+<div class=exp><b class=l>Attendu :</b> Plus de calcul manuel ; la tâche planifiée s'en charge.</div>
+<div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <h2>E. Catalogue, catégories, prospects</h2>
 <div class=test><div class=head><h3><span class=id>E1</span>Chaque catégorie dans sa branche (plus tout dans Store)</h3><span class=pts>P18, point validé 5</span></div>
+<div class='st ok'>✔ OK — testé par Mike le 03/12</div>
 <div class="who"><span class="tag">Se connecter</span> Directeur général — Mike Kengne<br><b>kengnem070@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé à <b>kengnem070@gmail.com</b></div>
 <ol><li>Vendre (vente rapide, espèces) un <b>service de la branche Academy ou Agency</b> du catalogue, puis le faire valider par la caissière.</li><li><b>Tableau de bord → Ventes par catégorie</b> : la vente est rangée dans sa branche (Academy / Agency), pas dans Store.</li><li>Le total des catégories est égal au chiffre d'affaires affiché (point validé n°5).</li></ol>
 <div class=exp><b class=l>Attendu :</b> Ventilation juste et total inchangé.</div>
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <div class=test><div class=head><h3><span class=id>E2</span>Prospect en double refusé</h3><span class=pts>P22</span></div>
+<div class='st ok'>✔ OK — testé par Mike le 03/12</div>
 <div class="who"><span class="tag">Se connecter</span> Commercial — Paul Mbida<br><b>kengnem070+v1@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a></div>
 <ol><li><b>Prospects → Nouveau prospect</b> : « Awa Diop », téléphone <b>690 11 22 33</b>, e-mail <b>awa.diop@exemple.cm</b> → créé.</li></ol>
 <div class="who"><span class="tag">Se connecter</span> Commercial — Sarah Nkeng<br><b>kengnem070+v2@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a></div>
@@ -240,11 +304,14 @@ département et le formateur). La démonstration contient déjà des clients, un
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <h2>F. Formations, présences et certificats</h2>
 <div class=test><div class=head><h3><span class=id>F0</span>Signature et cachet du groupe (pour les certificats)</h3><span class=pts>point 10</span></div>
+<div class='st todo'>● Corrigé le 03/12 — à retester</div>
 <div class="who"><span class="tag">Se connecter</span> Super-admin — Michael Kengne<br><b>michaelkengne7@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé à <b>michaelkengne7@gmail.com</b></div>
 <ol><li><b>Paramètres → Signature &amp; cachet</b> : RCCM, titre « Directeur de certification », nom du signataire, puis téléverser une <b>signature</b> et un <b>cachet</b> en PNG sans fond → <b>Enregistrer</b>.</li></ol>
 <div class=exp><b class=l>Attendu :</b> Les images s'affichent sur fond en damier (transparence conservée).</div>
+<div class=note>Corrigé le 03/12 : enregistrer avec un champ vide (RCCM, signataire…) provoquait « null value in column value ». À retester.</div>
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <div class=test><div class=head><h3><span class=id>F1</span>Formation, inscription, protection contre la suppression</h3><span class=pts>P8</span></div>
+<div class='st ok'>✔ OK — testé par Mike le 03/12</div>
 <div class="who"><span class="tag">Se connecter</span> Chef de département Academy — Brigitte Ondoa<br><b>michaelkengne7+cd@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé à <b>michaelkengne7@gmail.com</b></div>
 <ol><li><b>Formations → Nouvelle formation</b> « Excel Recette », prix 20 000, déployée dans 2 pays (Cameroun + Côte d'Ivoire).</li><li><b>Sessions → Nouvelle session</b> pour « Excel Recette » (agence de recette), formateur <b>Eric Tchinda</b>, du jour J à J+14.</li></ol>
 <div class="who"><span class="tag">Se connecter</span> Commercial — Paul Mbida<br><b>kengnem070+v1@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a></div>
@@ -256,21 +323,25 @@ département et le formateur). La démonstration contient déjà des clients, un
 <div class=exp><b class=l>Attendu :</b> Une formation avec inscrits ne disparaît jamais.</div>
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <div class=test><div class=head><h3><span class=id>F2</span>Présences et admission mixte</h3><span class=pts>certificats</span></div>
+<div class='st ok'>✔ OK — testé par Mike le 03/12</div>
 <div class="who"><span class="tag">Se connecter</span> Formateur — Eric Tchinda<br><b>mikeyken848+f1@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a></div>
 <ol><li><b>Mes formations → Sessions</b> → session « Excel Recette » → <b>Feuille de présence</b> : 2 séances à 2 dates, Jeanne présente aux deux.</li><li>Lien <b>Admissions &amp; certificats</b> (🏅) : Jeanne 2/2, 100 %.</li><li>Seuil 70 % → <b>Cocher ceux à 70 % et plus</b> (Jeanne cochée, rien n'est encore enregistré) → décocher puis recocher pour essayer → <b>Enregistrer les admis</b>.</li></ol>
 <div class=exp><b class=l>Attendu :</b> Le critère coche, le formateur ajuste, l'enregistrement fige les admis (mode « critère » ou « formateur » affiché).</div>
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <div class=test><div class=head><h3><span class=id>F3</span>Délivrer, télécharger et imprimer les certificats</h3><span class=pts>certificats</span></div>
+<div class='st ok'>✔ OK — testé par Mike le 03/12</div>
 <div class="who"><span class="tag">Se connecter</span> Chef de département Academy — Brigitte Ondoa<br><b>michaelkengne7+cd@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé à <b>michaelkengne7@gmail.com</b></div>
 <ol><li>Session « Excel Recette » → 🏅 → <b>Délivrer les certificats (1)</b> → numéro <b>PEK-2026-xxxxx</b>.</li><li><b>Télécharger tous (PDF)</b> : A4 paysage, fond bleu/or, nom en majuscules, formation, dates « Du … au … », numéro, délivré le, <b>valable jusqu'au</b> (+3 ans), QR code, signature + cachet de F0.</li><li><b>Imprimer (A4)</b> : le PDF s'ouvre prêt à imprimer.</li></ol>
 <div class=exp><b class=l>Attendu :</b> Certificat conforme au modèle, validité 3 ans.</div>
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <div class=test><div class=head><h3><span class=id>F4</span>Vérification publique (QR code et recherche)</h3><span class=pts>certificats</span></div>
+<div class='st ok'>✔ OK — testé par Mike le 03/12</div>
 <div class=who><span class=tag>Sans connexion</span> navigateur ou téléphone</div>
 <ol><li>Scanner le QR code du certificat avec un téléphone : il affiche l'adresse <code>http://localhost:5176/verifier-certificat/PEK-2026-…</code> (en local le téléphone ne peut pas l'ouvrir ; sur le serveur, ce sera public.pekegnogroup.com). Ouvrir cette adresse sur le PC → fiche <b>Statut : Valide</b>, nom, formation, dates.</li><li>Sur <a href="http://localhost:5176/verifier-certificat">localhost:5176/verifier-certificat</a>, rechercher « mvondo » puis le numéro du certificat → la même fiche ; bouton <b>Imprimer / Sauvegarder</b>.</li><li>Rechercher « PEK-2026-99999 » → « Aucun certificat trouvé ».</li></ol>
 <div class=exp><b class=l>Attendu :</b> Vérification sans connexion, par QR ou par nom.</div>
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <div class=test><div class=head><h3><span class=id>F5</span>Révocation</h3><span class=pts>certificats</span></div>
+<div class='st ok'>✔ OK — testé par Mike le 03/12</div>
 <div class="who"><span class="tag">Se connecter</span> Chef de département Academy — Brigitte Ondoa<br><b>michaelkengne7+cd@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé à <b>michaelkengne7@gmail.com</b></div>
 <ol><li>Menu <b>Certificats</b> → révoquer le certificat de Jeanne, motif « Test de révocation ».</li></ol>
 <div class=who><span class=tag>Sans connexion</span> navigateur ou téléphone</div>
@@ -278,6 +349,7 @@ département et le formateur). La démonstration contient déjà des clients, un
 <div class=exp><b class=l>Attendu :</b> Un certificat révoqué est signalé partout.</div>
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <div class=test><div class=head><h3><span class=id>F6</span>Nettoyage des sessions vides de l'Académie</h3><span class=pts>à montrer en direct</span></div>
+<div class='st ko'>✘ Non livré</div>
 <div class=note><b>Non livré</b> : aucune commande de nettoyage n'existe encore (reste à faire).</div>
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <h2>G. Factures : cachet et signature</h2>
@@ -290,6 +362,7 @@ département et le formateur). La démonstration contient déjà des clients, un
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <h2>H. Journal d'activité</h2>
 <div class=test><div class=head><h3><span class=id>H1</span>Qui a fait quoi</h3><span class=pts>P1</span></div>
+<div class='st ok'>✔ OK — testé par Mike le 03/12</div>
 <div class="who"><span class="tag">Se connecter</span> Directeur général — Mike Kengne<br><b>kengnem070@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé à <b>kengnem070@gmail.com</b></div>
 <ol><li>Menu <b>Audit</b> : retrouver les lignes des tests précédents — ventes, validations, dépense (création, approbation, paiement), clôture avec écart, changement de rôle, suppression refusée… avec l'auteur, l'agence et l'heure.</li><li>Filtrer par utilisateur « Paul Mbida » : seules ses actions.</li></ol>
 <div class="who"><span class="tag">Se connecter</span> Super-admin — Michael Kengne<br><b>michaelkengne7@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé à <b>michaelkengne7@gmail.com</b></div>
@@ -299,6 +372,7 @@ département et le formateur). La démonstration contient déjà des clients, un
 <div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
 <h2>I. Site client</h2>
 <div class=test><div class=head><h3><span class=id>I1</span>Site public et espace client</h3><span class=pts>site client</span></div>
+<div class='st ok'>✔ OK — testé par Mike le 03/12</div>
 <div class=who><span class=tag>Sans connexion</span> navigateur ou téléphone</div>
 <ol><li>Ouvrir <a href="http://localhost:5176">localhost:5176</a> : logo et icône d'onglet Pekegno, catalogue rempli (Formations, Produits, Packages), lien « Vérifier un certificat » en haut.</li></ol>
 <div class="who"><span class="tag">Se connecter</span> Cliente (apprenante) — Jeanne Mvondo<br><b>michaelkengne7+cl@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5176">localhost:5176</a></div>
@@ -308,6 +382,7 @@ département et le formateur). La démonstration contient déjà des clients, un
 <h2>J. À faire en dernier</h2>
 <div class=sub style='margin-bottom:6px'>Ce test oblige tout le personnel à changer de mot de passe : le lancer à la fin.</div>
 <div class=test><div class=head><h3><span class=id>J1</span>Obliger tous les utilisateurs à changer leur mot de passe</h3><span class=pts>P5</span></div>
+<div class='st ok'>✔ OK — testé par Mike le 03/12</div>
 <div class=who><span class=ssh>Terminal</span> dans le dossier du projet <code>~/Documents/PEKEGNO/pekegno</code> (pas de compte)</div>
 <ol><li>Terminal : <code>doc/recette/local.sh artisan users:force-password-change --dry-run</code> → nombre de comptes concernés (clients exclus).</li><li><code>doc/recette/local.sh artisan users:force-password-change</code> pour l'appliquer.</li></ol>
 <div class="who"><span class="tag">Se connecter</span> Commercial — Sarah Nkeng<br><b>kengnem070+v2@gmail.com</b> / <b>Pekegno@2026</b> sur <a href="http://localhost:5175">localhost:5175</a></div>

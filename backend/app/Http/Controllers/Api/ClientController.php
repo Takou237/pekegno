@@ -544,16 +544,13 @@ class ClientController extends Controller
                         ->orWhereRaw('lower(client_number) like ?', [$like]);
                 });
             })
-            // Commercial : ses clients ; un client d'un autre commercial n'est
-            // retrouvé que par son email, son téléphone ou son numéro exacts,
-            // pour pouvoir lui vendre sans parcourir le portefeuille des autres.
-            ->when($user?->actsAsCommercial(), fn ($query) => $query->where(function ($query) use ($user, $q, $exact) {
-                $query->where('commercial_user_id', $user->id)
-                    ->when($q !== '', fn ($query) => $query
-                        ->orWhereRaw('lower(email) = ?', [$exact])
-                        ->orWhere('phone', $q)
-                        ->orWhereRaw('lower(client_number) = ?', [$exact]));
-            }))
+            // Vente (03/12, décision de Mike) : un commercial peut vendre à n'importe
+            // quel client ; la recherche des formulaires de vente porte sur tous
+            // les clients, les siens en tête. Sa page « Clients » reste limitée à
+            // son portefeuille.
+            ->when($user?->actsAsCommercial(), fn ($query) => $query
+                ->orderByRaw('CASE WHEN commercial_user_id = ? THEN 0 ELSE 1 END', [$user->id]))
+            ->orderBy('last_name')
             ->limit(10)
             ->get(['id', 'first_name', 'last_name', 'email', 'phone', 'client_number']);
 

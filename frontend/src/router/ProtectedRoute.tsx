@@ -39,6 +39,11 @@ export function ProtectedRoute() {
     return <Navigate to="/profile/settings" replace />;
   }
 
+  // Compte sans rôle (ex. ancien chef d'agence remplacé) : rien d'autre n'est accessible.
+  if (user && !user.role && !location.pathname.startsWith('/profile')) {
+    return <Navigate to="/profile/settings" replace />;
+  }
+
   // Lot 9 : 2FA obligatoire pour les rôles sensibles, uniquement lorsque
   // l'API l'impose (SECURITY_ENFORCE_2FA). L'utilisateur est alors redirigé
   // vers ses paramètres tant qu'il n'a pas activé la double authentification.

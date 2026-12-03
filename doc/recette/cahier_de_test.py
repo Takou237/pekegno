@@ -79,23 +79,31 @@ section("A. Connexion et sécurité", "Mots de passe, double authentification, r
  ("A4", "Le directeur général attribue n'importe quel rôle (sauf super-admin)", "P20",
   [("DG","admin",[
     "Menu <b>Paramètres → Utilisateurs</b> (ou <b>Utilisateurs</b>) → <b>Créer un utilisateur</b>.",
-    "Prénom <b>Nadia</b>, nom <b>Mballa</b>, e-mail <b>kengnem070+chef2@gmail.com</b>, rôle <b>Chef d'agence</b>, agence : <b>une autre agence que « Agence Principale Douala »</b> (une agence n'a qu'un seul chef) → Enregistrer.",
+    "Prénom <b>Nadia</b>, nom <b>Mballa</b>, e-mail <b>kengnem070+chef2@gmail.com</b>, rôle <b>Chef d'agence</b>, agence : <b>Agence Yaoundé Centre</b> (⚠ pas « Agence Principale Douala » : une agence n'a qu'un seul chef, Alain Fotso serait remplacé et perdrait son rôle) → Enregistrer.",
     "Ouvrir la liste des rôles d'un utilisateur : l'option <b>Super Admin</b> n'est pas proposée au directeur général.",
     "Ouvrir la boîte <b>kengnem070@gmail.com</b> : e-mail de bienvenue avec les identifiants de Nadia Mballa."]),
    (None,"admin",[
     "Se connecter avec <b>kengnem070+chef2@gmail.com</b> et le mot de passe reçu par e-mail : code 2FA (chef d'agence), puis changement de mot de passe imposé (comme A2), puis le menu <b>Mon équipe</b> de son agence apparaît."])],
   "Le rôle chef d'agence s'attribue ; le directeur général ne peut pas créer de super-admin.", ""),
- ("A5", "Chef d'agence : ni création de compte, ni export de la liste des clients", "à montrer en direct",
+ ("A5", "Chef d'agence : création de comptes et export des clients", "à montrer en direct",
   [("CHA","admin",[
-    "Ouvrir <b>Mon équipe</b> : regarder si le bouton de création d'utilisateur est présent.",
-    "Ouvrir <b>Clients</b> : regarder si le bouton d'export est présent."])],
-  "Souhait du client : ni l'un ni l'autre.",
-  "<b>État actuel : NON CONFORME</b> — le chef d'agence a encore les droits « créer un utilisateur » et « exporter les clients ». À retirer si le client confirme (droits du rôle responsable-agence)."),
+    "Menu de l'agence → <b>Utilisateurs</b> (page Équipes de l'agence) : le bouton de création d'utilisateur est présent.",
+    "Menu de l'agence → <b>Clients</b> : le bouton d'export est présent."])],
+  "Le chef d'agence peut créer des comptes et exporter la liste des clients (décision de Mike du 03/12).", ""),
  ("A6", "Comptes sans nom de personne (Pekegno, demo, mailinator…)", "P7",
   [(None,"ssh",[
     "Terminal : <code>doc/recette/local.sh artisan security:audit-accounts</code> → liste des comptes suspects (les comptes de démo « admin… », « caissier… » y figurent ; aucun compte de recette ni « Vendeur PEKEGNO »).",
     "<code>doc/recette/local.sh artisan security:audit-accounts --delete</code> → ces comptes disparaissent de <b>Utilisateurs</b> (ceux qui ont des factures sont désactivés au lieu d'être supprimés)."])],
   "La liste ne contient que des comptes génériques ; la suppression les retire de la liste des utilisateurs.", ""),
+ ("A7", "Menu d'un compte à sécuriser (tous les rôles)", "correction du 03/12",
+  [("CHA","admin",[
+    "Se connecter (code 2FA) : le menu de gauche est celui de l'agence (Vue d'ensemble, Départements, Commerciaux…), sur le tableau de bord comme sur <b>Profil → Paramètres</b>."]),
+   (None,"ssh",["Terminal (désactive la 2FA d'Alain Fotso) :<pre>docker exec pekegno-recette-pg psql -U pekegno -d pekegno_recette -c \\\n  \"UPDATE users SET two_factor_enabled=false WHERE email='michaelkengne7+ca@gmail.com'\"</pre>"]),
+   ("CHA","admin",[
+    "Se reconnecter : on arrive sur <b>Profil → Paramètres</b> ; le menu ne contient que <b>« Sécurisez votre compte » → Profil · Sécurité</b> (plus aucun lien qui mènerait à une erreur).",
+    "Activer la double authentification par e-mail (code reçu dans la boîte michaelkengne7) → le menu normal de l'agence réapparaît aussitôt, sans recharger la page."])],
+  "Même comportement pour tous les rôles : menu réduit tant que la 2FA n'est pas activée ou le mot de passe pas changé (vérifié par Claude pour les 10 rôles du personnel).",
+  "Un compte sans rôle (ex. ancien chef remplacé) voit « Aucun rôle attribué : contactez l'administration » et la seule page Profil."),
 ])
 
 # ---------------------------------------------------------------- B
@@ -161,6 +169,16 @@ section("B. Ventes et paiements", "Les tests B se font dans l'ordre (les ventes 
     "<b>Caisses du jour</b> : la caisse espèces a diminué de 15 000.",
     "<b>Factures</b> → filtre <b>Annulée</b> : la facture est toujours visible, avec son motif."])],
   "Annuler une vente annule son encaissement ; la vente reste visible.", ""),
+ ("B10", "Un commercial vend à n'importe quel client", "correction du 03/12",
+  [("V1","admin",[
+    "Menu <b>Clients</b> : seuls les clients de Paul Mbida apparaissent.",
+    "Vente rapide → champ <b>Client</b> : taper le nom d'un client suivi par un autre commercial (ex. « Jeanne » ou un client de la démonstration) → il est proposé ; les clients de Paul Mbida sont en tête de liste."])],
+  "Pour vendre, tous les clients sont accessibles ; la page Clients reste limitée au portefeuille.", ""),
+ ("B11", "Numéro de téléphone copié-collé", "correction du 03/12",
+  [("V1","admin",[
+    "Copier un numéro depuis WhatsApp ou un contact (il contient des espaces spéciaux), créer un client avec ce numéro → accepté (avant : « ne doit contenir que des chiffres… »).",
+    "Saisir <b>656950045</b> à la main → accepté."])],
+  "Les espaces insécables et caractères invisibles sont nettoyés automatiquement.", ""),
 ])
 
 # ---------------------------------------------------------------- C
@@ -217,6 +235,10 @@ section("D. Vendeurs, commissions, classement", "", [
  ("D5", "Rapport des primes par commercial", "à montrer en direct",
   [("DG","admin",["Menu <b>Rapport commercial</b> → période du mois en cours : ventes, encaissé et primes de chaque commercial (Paul Mbida, Sarah Nkeng, Carole Ngo Bassa…)."])],
   "Les primes correspondent aux ventes de la recette.", ""),
+ ("D6", "Primes du mois : calcul automatique (plus de bouton)", "correction du 03/12",
+  [("SA","admin",["<b>Paramètres → Commissions</b> : le bloc « Primes du mois (paliers de CA) » n'a plus de bouton ; il indique le calcul automatique du 1er du mois à 5 h."]),
+   (None,"ssh",["Terminal (pour ne pas attendre le 1er) : <code>doc/recette/local.sh artisan commissions:compute-period 2026-11</code> → primes de novembre créées dans <b>Commissions</b>, à valider puis payer. Relancer : aucun doublon."])],
+  "Plus de calcul manuel ; la tâche planifiée s'en charge.", ""),
 ])
 
 # ---------------------------------------------------------------- E
@@ -242,7 +264,7 @@ section("F. Formations, présences et certificats", "", [
  ("F0", "Signature et cachet du groupe (pour les certificats)", "point 10",
   [("SA","admin",[
     "<b>Paramètres → Signature &amp; cachet</b> : RCCM, titre « Directeur de certification », nom du signataire, puis téléverser une <b>signature</b> et un <b>cachet</b> en PNG sans fond → <b>Enregistrer</b>."])],
-  "Les images s'affichent sur fond en damier (transparence conservée).", ""),
+  "Les images s'affichent sur fond en damier (transparence conservée).", "Corrigé le 03/12 : enregistrer avec un champ vide (RCCM, signataire…) provoquait « null value in column value ». À retester."),
  ("F1", "Formation, inscription, protection contre la suppression", "P8",
   [("CHD","admin",[
     "<b>Formations → Nouvelle formation</b> « Excel Recette », prix 20 000, déployée dans 2 pays (Cameroun + Côte d'Ivoire).",
@@ -323,6 +345,16 @@ section("J. À faire en dernier", "Ce test oblige tout le personnel à changer d
   "Tout le personnel doit choisir un nouveau mot de passe à sa prochaine connexion.", ""),
 ])
 
+# Résultats de la recette (Mike, 03/12/2026)
+OK_MIKE = ["A1","A2","A3","A4","A5","A6","B1","B3","B4","B5","B6","B7","B8","B9",
+           "D1","D2","D3","D4","D5","E1","E2","F1","F2","F3","F4","F5","H1","I1","J1"]
+STATUS = {t: ("ok", "OK — testé par Mike le 03/12") for t in OK_MIKE}
+STATUS["B2"] = ("ok", "OK — revérifié le 03/12 sur l'API locale (même n° + même opérateur refusé, autre opérateur accepté)")
+STATUS["F0"] = ("todo", "Corrigé le 03/12 — à retester")
+STATUS["F6"] = ("ko", "Non livré")
+for t in ["A7", "B10", "B11", "D6"]:
+    STATUS[t] = ("todo", "Nouveau (03/12) — à tester")
+
 # ================================================================= HTML
 def render():
     css = """
@@ -345,7 +377,9 @@ h3 { font-size: 11pt; margin:0 }
 ol { margin:3px 0 3px 18px; padding:0 } li { margin:2px 0 }
 .exp { margin-top:5px } .exp b.l { color:#047857 }
 .note { margin-top:4px; font-size:8.8pt; color:#92400e }
-.check { margin-top:6px; font-size:9pt; color:#374151 } .check span { display:inline-block; width:11px; height:11px; border:1.5px solid #6b7280; border-radius:2px; vertical-align:-1px; margin:0 3px 0 10px }
+.check { margin-top:6px; font-size:9pt; color:#374151 } .st { border-radius:4px; padding:1px 7px; font-size:8.3pt; font-weight:bold; margin:4px 0 0; display:inline-block }
+.st.ok { background:#d1fae5; color:#065f46 } .st.todo { background:#fef3c7; color:#92400e } .st.ko { background:#fee2e2; color:#991b1b }
+.check span { display:inline-block; width:11px; height:11px; border:1.5px solid #6b7280; border-radius:2px; vertical-align:-1px; margin:0 3px 0 10px }
 table { width:100%; border-collapse:collapse; font-size:8.8pt } th { background:#0f3a8a; color:#fff; text-align:left; padding:4px 5px }
 td { border-bottom:1px solid #e5e7eb; padding:4px 5px; vertical-align:top } code { background:#f3f4f6; padding:0 3px; font-size:8.6pt }
 pre { background:#111827; color:#e5e7eb; padding:8px 10px; border-radius:6px; font-size:8.4pt; white-space:pre-wrap }
@@ -387,6 +421,15 @@ La recette utilise <b>sa propre base</b> (conteneur Docker <code>pekegno-recette
 et les e-mails aux clients restent coupés. <b>Si Gmail refuse l'envoi</b> (aucun code reçu) : arrêter puis relancer avec
 <code>MAIL=log doc/recette/local.sh start</code>, et lire chaque e-mail (code, lien, mot de passe) avec
 <code>doc/recette/local.sh mails kengnem070+v2@gmail.com</code>.</div>
+<div class=box><b>Tâches planifiées (sur le serveur).</b> En local elles ne tournent pas toutes seules : les tests concernés donnent la commande à lancer.
+Sur le serveur, une seule ligne de cron (cPanel → Tâches cron, <b>toutes les minutes</b>) les déclenche toutes :
+<pre>cd /home/sc1fopa5058/repositories/pekegno_test/backend &amp;&amp; php artisan schedule:run &gt;&gt; /dev/null 2&gt;&amp;1</pre>
+<table><tr><th>Tâche</th><th>Quand</th><th>Rôle</th></tr>
+<tr><td><code>commissions:compute-period</code></td><td>le 1er du mois à 5 h</td><td>primes du mois écoulé (paliers de CA, objectif des chefs) — remplace le bouton</td></tr>
+<tr><td><code>commissions:recalculate</code></td><td>chaque nuit à 2 h</td><td>commissions manquantes des paiements — remplace le bouton de la fiche formateur</td></tr>
+<tr><td><code>treasury:auto-close</code> / <code>auto-reopen</code></td><td>chaque minute</td><td>clôture et réouverture automatiques des caisses</td></tr>
+<tr><td>rappels, échéances, statuts</td><td>chaque jour (6 h – 6 h 45)</td><td>abonnements, contrats, factures échues, sessions</td></tr></table>
+Liste complète : <code>php artisan schedule:list</code>.</div>
 <div class=info>Les comptes de recette sont tous dans l'agence <b>« Agence Principale Douala »</b> (département <b>« Academy Douala »</b> pour la chef de
 département et le formateur). La démonstration contient déjà des clients, un catalogue, des formations et des caisses.</div>""")
 
@@ -395,6 +438,9 @@ département et le formateur). La démonstration contient déjà des clients, un
         if intro: out.append(f"<div class=sub style='margin-bottom:6px'>{intro}</div>")
         for (tid, ttitle, pts, steps, expected, note) in tests:
             out.append(f"<div class=test><div class=head><h3><span class=id>{tid}</span>{ttitle}</h3><span class=pts>{pts}</span></div>")
+            if tid in STATUS:
+                kind, label = STATUS[tid]
+                out.append(f"<div class='st {kind}'>{'✔' if kind == 'ok' else ('✘' if kind == 'ko' else '●')} {label}</div>")
             for (acc, site, items) in steps:
                 if acc:
                     out.append(who(acc, site))

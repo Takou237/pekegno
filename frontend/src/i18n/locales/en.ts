@@ -130,6 +130,7 @@ export default {
   },
 
   commissionRules: {
+    computeAutomatic: 'Automatic: on the 1st of each month at 5 am, last month\'s bonuses (sales tiers, agency chief targets) are created in Commissions, to validate then pay.',
     title: 'Commission rules',
     subtitle: 'Create rules (product, % or fixed amount, renewal, tiers…) then assign them to roles: every user of the role involved in the sale earns it.',
     loadFailed: 'Unable to load commission rules.',
@@ -260,6 +261,9 @@ export default {
   },
 
   nav: {
+    noRoleTitle: 'No role assigned: contact the administration',
+    secureAccountTitle: 'Secure your account',
+    secureAccount: 'Profile · Security',
     prestations: 'Engagements',
     prestationTracking: 'Engagement tracking',
     clientTeam: 'Client team',

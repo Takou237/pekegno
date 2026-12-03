@@ -74,10 +74,11 @@ class CommercialClientsAndPlacesTest extends TestCase
         $this->getJson("/api/clients/{$orphan->id}")->assertNotFound();
         $this->putJson("/api/clients/{$theirs->id}", ['first_name' => 'X'])->assertNotFound();
 
-        // Recherche pour une vente : un client d'un autre n'est retrouvé que par
-        // son email ou son téléphone exacts, jamais en parcourant.
-        $this->assertSame([$mine->id], collect($this->getJson('/api/clients/search?q=client')->json())->pluck('id')->all());
-        $this->assertSame([$theirs->id], collect($this->getJson('/api/clients/search?q='.urlencode($theirs->email))->json())->pluck('id')->all());
+        // Recherche pour une vente (03/12) : tous les clients, les siens en tête.
+        $found = collect($this->getJson('/api/clients/search?q=client')->json())->pluck('id')->all();
+        $this->assertSame($mine->id, $found[0]);
+        $this->assertContains($theirs->id, $found);
+        $this->assertContains($orphan->id, $found);
 
         // Un client créé par le commercial lui appartient, quoi qu'envoie l'écran.
         $created = $this->postJson('/api/clients', [

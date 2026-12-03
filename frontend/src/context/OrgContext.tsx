@@ -88,14 +88,18 @@ export function OrgProvider({ children }: { children: React.ReactNode }) {
   // l'app (avant le login) laissait les listes du header vides (401).
   const { user } = useAuth();
   const userId = user?.id ?? null;
+  // Compte en attente de sécurisation (2FA à activer, mot de passe à changer) :
+  // l'API refuse le périmètre (403). On le charge dès que le compte est sécurisé,
+  // pour que le menu de l'espace apparaisse sans recharger la page.
+  const restricted = Boolean(user?.two_factor_setup_required || user?.is_password_change_required);
   useEffect(() => {
-    if (!userId) {
+    if (!userId || restricted) {
       setCountries([]);
       setLoading(false);
       return;
     }
     fetchContext();
-  }, [fetchContext, userId]);
+  }, [fetchContext, userId, restricted]);
 
   const setSelection = useCallback((patch: Partial<ContextSelection>) => {
     setSelectionState((prev) => {

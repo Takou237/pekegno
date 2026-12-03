@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { ShieldCheck } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { homeSpace, isGroupLevelPath } from '@/utils/userScope';
 import { Sidebar } from './Sidebar';
@@ -67,7 +68,21 @@ export function AppLayout() {
   // le menu (tiroir mobile et barre latérale) garde le menu de cet espace au
   // lieu du menu principal, y compris après une actualisation de la page.
   // Sans espace mémorisé, un chef / directeur retrouve celui de son espace.
+  // Compte à sécuriser (2FA à activer, mot de passe à changer) : seule la page
+  // Profil / Paramètres est accessible. Même menu pour tous les rôles, au lieu
+  // d'un menu dont chaque lien renverrait une erreur.
+  // Compte sans rôle (ex. ancien chef d'agence remplacé) : aucune page métier
+  // n'est accessible non plus ; même menu réduit, avec un titre explicite.
+  const noRole = Boolean(user && !user.role);
+  const restricted = Boolean(user?.two_factor_setup_required || user?.is_password_change_required || noRole);
+
   const spaceNav = useMemo(() => {
+    if (restricted) {
+      return {
+        title: noRole ? t('nav.noRoleTitle') : t('nav.secureAccountTitle'),
+        items: [{ to: '/profile/settings', label: t('nav.secureAccount'), icon: ShieldCheck, end: false }] as NavItem[],
+      };
+    }
     const ref = isProfilePage ? getSpaceNav(user?.id) ?? homeSpaceRef(user, countries) : null;
     if (!ref) return null;
     const roleName = user?.role?.name;
@@ -81,7 +96,7 @@ export function AppLayout() {
       title: ref.title,
       items: items.map((item) => ({ ...item, to: item.to ? `${ref.basePath}/${item.to}` : ref.basePath })),
     };
-  }, [isProfilePage, user, countries, t]);
+  }, [isProfilePage, user, countries, t, restricted, noRole]);
 
   // Chefs et directeur général : leur accès commence à leur espace ; les
   // pages de niveau groupe les y renvoient.

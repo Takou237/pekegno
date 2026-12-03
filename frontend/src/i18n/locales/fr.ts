@@ -130,6 +130,7 @@ export default {
   },
 
   commissionRules: {
+    computeAutomatic: "Calcul automatique : le 1er de chaque mois à 5 h, les primes du mois écoulé (paliers de CA des commerciaux, objectif des chefs d'agence) sont créées dans Commissions, à valider puis payer.",
     title: 'Règles de commission',
     subtitle: 'Créez des règles (produit, % ou montant fixe, renouvellement, paliers…) puis attribuez-les aux rôles : chaque utilisateur du rôle impliqué dans la vente en bénéficie.',
     loadFailed: 'Impossible de charger les règles de commission.',
@@ -260,6 +261,9 @@ export default {
   },
 
   nav: {
+    noRoleTitle: "Aucun rôle attribué : contactez l'administration",
+    secureAccountTitle: 'Sécurisez votre compte',
+    secureAccount: 'Profil · Sécurité',
     prestations: 'Prestations',
     prestationTracking: 'Suivi des prestations',
     clientTeam: 'Équipe client',

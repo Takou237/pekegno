@@ -29,6 +29,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(CompressResponse::class);
         // Toute écriture réussie invalide le cache des réponses (App\Support\ApiCache).
         $middleware->append(InvalidateApiCache::class);
+        // Téléphones copiés-collés : espaces insécables et caractères invisibles nettoyés.
+        $middleware->append(\App\Http\Middleware\NormalizePhoneInputs::class);
 
         $middleware->alias([
             'single.session' => EnsureSingleSession::class,
