@@ -482,11 +482,16 @@ class UserController extends Controller
         abort_if($user->role?->name === 'super-admin' && ! $request->user()?->isSuperAdmin(), 404);
         $this->assertInScope($request->user(), $user);
 
-        $from = \App\Support\Period::from($request, \App\Support\Period::businessToday()->startOfMonth());
-        $to = \App\Support\Period::to($request);
+        // Sans période demandée : tout l'historique (comme la fiche commerciale).
+        $hasPeriod = $request->filled('from') || $request->filled('to');
+        $from = $hasPeriod ? \App\Support\Period::from($request, \App\Support\Period::businessToday()->startOfMonth()) : null;
+        $to = $hasPeriod ? \App\Support\Period::to($request) : null;
+        $inPeriod = fn ($q, string $column) => $hasPeriod ? $q->whereBetween($column, [$from, $to]) : $q;
 
         $user->load(['role', 'assignments']);
-        $commercialIds = \App\Models\Commercial::withTrashed()->where('user_id', $user->id)->pluck('id')->all();
+        $commercialProfiles = \App\Models\Commercial::withTrashed()->with('agency:id,name')->where('user_id', $user->id)->get();
+        $commercialIds = $commercialProfiles->pluck('id')->all();
+        $profile = $commercialProfiles->firstWhere('deleted_at', null) ?? $commercialProfiles->first();
         $sellerProfileIds = \App\Models\SellerProfile::where('user_id', $user->id)->pluck('id')->all();
 
         // Ventes : il est le vendeur (fiche commerciale ou compte désigné).
@@ -494,7 +499,7 @@ class UserController extends Controller
             $q->where('seller_user_id', $user->id)
                 ->when($commercialIds !== [], fn ($w) => $w->orWhereIn('commercial_id', $commercialIds));
         });
-        $periodSales = $sales()->whereBetween('invoice_date', [$from, $to]);
+        $periodSales = $inPeriod($sales(), 'invoice_date');
 
         $validated = (clone $periodSales)->whereNull('cancelled_at')->where('validation_status', \App\Models\Invoice::VALIDATION_VALIDATED);
         $invoiceRow = fn (\App\Models\Invoice $i) => [
@@ -515,7 +520,39 @@ class UserController extends Controller
             $q->where('beneficiary_user_id', $user->id)
                 ->when($commercialIds !== [], fn ($w) => $w->orWhereIn('beneficiary_commercial_id', $commercialIds))
                 ->when($sellerProfileIds !== [], fn ($w) => $w->orWhereIn('seller_profile_id', $sellerProfileIds));
-        })->whereBetween('created_at', [$from, $to]);
+        });
+        $commissions = $inPeriod($commissions, 'created_at');
+
+        // Listes paginées (10 par page), chacune avec son numéro de page.
+        $page = fn ($query, string $param, callable $row) => (function () use ($query, $param, $row, $request) {
+            $p = $query->paginate(10, ['*'], $param, max(1, (int) $request->query($param, 1)));
+
+            return [
+                'data' => collect($p->items())->map($row)->values(),
+                'meta' => ['current_page' => $p->currentPage(), 'last_page' => $p->lastPage(), 'per_page' => $p->perPage(), 'total' => $p->total()],
+            ];
+        })();
+        $commissionRow = fn ($c) => [
+            'id' => $c->id,
+            'date' => $c->created_at?->toDateString(),
+            'invoice' => $c->invoice?->number,
+            'category' => $c->category,
+            'base_amount' => (float) $c->base_amount,
+            'amount' => (float) $c->amount,
+            'status' => $c->status,
+        ];
+
+        $validatedIds = (clone $validated)->select('id');
+        $servicesSold = \Illuminate\Support\Facades\DB::table('invoice_items')
+            ->whereIn('invoice_id', $validatedIds)
+            ->selectRaw("coalesce(label, '') as label, sum(quantity) as quantity, sum(line_total) as total")
+            ->groupBy('label')->orderByDesc('total')->limit(50)->get()
+            ->map(fn ($r) => ['label' => $r->label, 'quantity' => (float) $r->quantity, 'total' => (float) $r->total]);
+
+        $month = \Illuminate\Support\Facades\DB::getDriverName() === 'pgsql' ? "to_char(invoice_date, 'YYYY-MM')" : "strftime('%Y-%m', invoice_date)";
+        $monthly = (clone $validated)->toBase()->selectRaw("$month as month, count(*) as count, sum(total_amount) as total")
+            ->groupByRaw($month)->orderByRaw($month)->get()
+            ->map(fn ($r) => ['month' => $r->month, 'count' => (int) $r->count, 'total' => (float) $r->total]);
 
         return response()->json([
             'user' => [
@@ -525,13 +562,23 @@ class UserController extends Controller
                 'email' => $user->email,
                 'phone' => $user->phone,
                 'role' => $user->role?->name,
-                'agencies' => $user->assignments->pluck('name')->unique()->values(),
+                'agencies' => $user->assignments->pluck('name')
+                    ->merge($commercialProfiles->pluck('agency.name'))->filter()->unique()->values(),
                 'is_active' => (bool) $user->is_active,
                 'two_factor_enabled' => (bool) $user->two_factor_enabled,
                 'last_login_at' => $user->last_login_at?->toISOString(),
                 'created_at' => $user->created_at?->toISOString(),
             ],
-            'period' => ['from' => $from->toDateString(), 'to' => $to->toDateString()],
+            'period' => $hasPeriod ? ['from' => $from->toDateString(), 'to' => $to->toDateString()] : null,
+            // Fiche commerciale liée : prospects, points, réglage de commission.
+            'commercial' => $profile ? [
+                'id' => $profile->id,
+                'agency' => $profile->agency?->name,
+                'points_balance' => (int) $profile->points_balance,
+                'is_active' => (bool) $profile->is_active && $profile->deleted_at === null,
+            ] : null,
+            'services_sold' => $servicesSold->values(),
+            'monthly' => $monthly->values(),
             'sales' => [
                 'count' => (clone $validated)->count(),
                 'revenue' => (float) (clone $validated)->sum('total_amount'),
@@ -539,26 +586,18 @@ class UserController extends Controller
                 'pending_validation' => (clone $periodSales)->whereNull('cancelled_at')->where('validation_status', \App\Models\Invoice::VALIDATION_PENDING)->count(),
                 'cancelled' => (clone $periodSales)->whereNotNull('cancelled_at')->count(),
             ],
-            'sales_invoices' => (clone $periodSales)->with('agency:id,name')->orderByDesc('invoice_date')->orderByDesc('created_at')->limit(100)->get()->map($invoiceRow)->values(),
+            'sales_invoices' => $page((clone $periodSales)->with('agency:id,name')->orderByDesc('invoice_date')->orderByDesc('created_at'), 'sales_page', $invoiceRow),
             // Factures qu'il a saisies pour un autre vendeur (caissière, chef…).
-            'created_invoices' => \App\Models\Invoice::query()->with('agency:id,name')
+            'created_invoices' => $page(\App\Models\Invoice::query()->with('agency:id,name')
                 ->where('created_by', $user->id)
-                ->whereBetween('invoice_date', [$from, $to])
+                ->when($hasPeriod, fn ($q) => $q->whereBetween('invoice_date', [$from, $to]))
                 ->whereNotIn('id', (clone $periodSales)->select('id'))
-                ->orderByDesc('invoice_date')->limit(100)->get()->map($invoiceRow)->values(),
+                ->orderByDesc('invoice_date')->orderByDesc('created_at'), 'created_page', $invoiceRow),
             'commissions' => [
                 'total' => (float) (clone $commissions)->where('status', '!=', 'cancelled')->sum('amount'),
                 'by_status' => (clone $commissions)->selectRaw('status, count(*) as count, sum(amount) as amount')->groupBy('status')->get()
                     ->mapWithKeys(fn ($r) => [$r->status => ['count' => (int) $r->count, 'amount' => (float) $r->amount]]),
-                'entries' => (clone $commissions)->with('invoice:id,number')->orderByDesc('created_at')->limit(100)->get()->map(fn ($c) => [
-                    'id' => $c->id,
-                    'date' => $c->created_at?->toDateString(),
-                    'invoice' => $c->invoice?->number,
-                    'category' => $c->category,
-                    'base_amount' => (float) $c->base_amount,
-                    'amount' => (float) $c->amount,
-                    'status' => $c->status,
-                ])->values(),
+                'entries' => $page((clone $commissions)->with('invoice:id,number')->orderByDesc('created_at')->orderByDesc('id'), 'commissions_page', $commissionRow),
             ],
         ]);
     }

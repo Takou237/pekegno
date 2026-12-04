@@ -34,6 +34,14 @@ export interface UserOverviewInvoice {
   currency_code: string | null;
 }
 
+/** Liste paginée de la fiche (10 par page). */
+export interface Paged<T> {
+  data: T[];
+  meta: { current_page: number; last_page: number; per_page: number; total: number };
+}
+
+export type UserOverviewPages = { sales_page?: number; created_page?: number; commissions_page?: number };
+
 export interface UserOverview {
   user: {
     id: string;
@@ -48,20 +56,23 @@ export interface UserOverview {
     last_login_at: string | null;
     created_at: string | null;
   };
-  period: { from: string; to: string };
+  period: { from: string; to: string } | null;
+  commercial: { id: string; agency: string | null; points_balance: number; is_active: boolean } | null;
+  services_sold: { label: string; quantity: number; total: number }[];
+  monthly: { month: string; count: number; total: number }[];
   sales: { count: number; revenue: number; collected: number; pending_validation: number; cancelled: number };
-  sales_invoices: UserOverviewInvoice[];
-  created_invoices: UserOverviewInvoice[];
+  sales_invoices: Paged<UserOverviewInvoice>;
+  created_invoices: Paged<UserOverviewInvoice>;
   commissions: {
     total: number;
     by_status: Record<string, { count: number; amount: number }>;
-    entries: { id: string; date: string | null; invoice: string | null; category: string | null; base_amount: number; amount: number; status: string }[];
+    entries: Paged<{ id: string; date: string | null; invoice: string | null; category: string | null; base_amount: number; amount: number; status: string }>;
   };
 }
 
 export const usersApi = {
-  async overview(id: string, period: { from: string; to: string }): Promise<UserOverview> {
-    const { data } = await client.get<UserOverview>(`/users/${id}/overview`, { params: period });
+  async overview(id: string, period: { from: string; to: string } | null, pages: UserOverviewPages = {}): Promise<UserOverview> {
+    const { data } = await client.get<UserOverview>(`/users/${id}/overview`, { params: { ...(period ?? {}), ...pages } });
     return data;
   },
 

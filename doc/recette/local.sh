@@ -54,7 +54,7 @@ ensure_pg() {
 }
 
 artisan() {
-  docker run --rm --network=host -v "$BACKEND":/app -w /app/public "${DB_ENV[@]}" "${APP_ENV_VARS[@]}" \
+  docker run --rm --network=host -v "$BACKEND":/app -w /app "${DB_ENV[@]}" "${APP_ENV_VARS[@]}" \
     -e MAIL_MAILER=log "$IMAGE" php artisan "$@"
 }
 

@@ -733,6 +733,15 @@ export default {
   },
 
   userRecord: {
+    allHistory: 'Whole history',
+    choosePeriod: 'Choose a period',
+    commercialProfile: 'Sales profile (prospects, points)',
+    servicesSold: 'Services sold',
+    designation: 'Item',
+    quantity: 'Qty',
+    monthly: 'Monthly trend',
+    month: 'Month',
+    salesHintAll: 'Invoices where they are the seller, since the beginning.',
     back: 'Back',
     open: 'Open record (sales, invoices, commissions)',
     loadFailed: "Unable to load this user's record.",

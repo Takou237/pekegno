@@ -72,23 +72,67 @@ class UserOverviewTest extends TestCase
 
         Sanctum::actingAs(User::factory()->create(['role_id' => $this->role('super-admin')]));
 
-        $res = $this->getJson("/api/users/{$seller->id}/overview")->assertOk();
+        $month = '?from='.now()->startOfMonth()->toDateString().'&to='.now()->toDateString();
+        $res = $this->getJson("/api/users/{$seller->id}/overview{$month}")->assertOk();
         $res->assertJsonPath('user.id', $seller->id)
             ->assertJsonPath('sales.count', 1)
             ->assertJsonPath('sales.pending_validation', 1)
-            ->assertJsonCount(2, 'sales_invoices')
-            ->assertJsonPath('commissions.entries.0.invoice', $sold->number)
-            ->assertJsonCount(1, 'commissions.entries');
+            ->assertJsonCount(2, 'sales_invoices.data')
+            ->assertJsonPath('commissions.entries.data.0.invoice', $sold->number)
+            ->assertJsonCount(1, 'commissions.entries.data');
         $this->assertEquals(50000, $res->json('sales.revenue'));
         $this->assertEquals(20000, $res->json('sales.collected'));
         $this->assertEquals(5000, $res->json('commissions.total'));
 
         // La caissière a saisi la facture pour le vendeur : elle n'apparaît pas
         // dans ses ventes, mais dans « factures saisies ».
-        $this->getJson("/api/users/{$cashier->id}/overview")->assertOk()
+        $this->getJson("/api/users/{$cashier->id}/overview{$month}")->assertOk()
             ->assertJsonPath('sales.count', 0)
-            ->assertJsonCount(1, 'created_invoices')
-            ->assertJsonPath('created_invoices.0.number', $sold->number);
+            ->assertJsonCount(1, 'created_invoices.data')
+            ->assertJsonPath('created_invoices.data.0.number', $sold->number);
+    }
+
+    public function test_without_period_the_record_covers_the_whole_history_of_the_commercial_profile(): void
+    {
+        // Recette du 03/12 : la fiche de « Franck » était vide (ventes de novembre, période = décembre),
+        // alors que sa fiche commerciale montrait 14 ventes.
+        $agency = Agency::factory()->create(['name' => 'Agence Abidjan']);
+        $user = User::factory()->create(['role_id' => $this->role('commercial')]);
+        $commercial = \App\Models\Commercial::factory()->create(['user_id' => $user->id, 'agency_id' => $agency->id]);
+
+        $old = $this->invoice($agency, ['commercial_id' => $commercial->id, 'invoice_date' => now()->subMonths(2)->toDateString(), 'total_amount' => 250000]);
+        \App\Models\InvoiceItem::create(['invoice_id' => $old->id, 'label' => 'Pack Business', 'quantity' => 1, 'unit_price' => 250000, 'line_total' => 250000]);
+        $this->invoice($agency, ['commercial_id' => $commercial->id, 'total_amount' => 15000]);
+
+        Sanctum::actingAs(User::factory()->create(['role_id' => $this->role('super-admin')]));
+        $res = $this->getJson("/api/users/{$user->id}/overview")->assertOk()
+            ->assertJsonPath('period', null)
+            ->assertJsonPath('sales.count', 2)
+            ->assertJsonPath('commercial.id', $commercial->id)
+            ->assertJsonPath('commercial.agency', 'Agence Abidjan')
+            ->assertJsonPath('user.agencies.0', 'Agence Abidjan')
+            ->assertJsonPath('services_sold.0.label', 'Pack Business')
+            ->assertJsonCount(2, 'monthly');
+        $this->assertEquals(265000, $res->json('sales.revenue'));
+    }
+
+    public function test_lists_are_paginated_by_ten(): void
+    {
+        $agency = Agency::factory()->create();
+        $seller = User::factory()->create(['role_id' => $this->role('commercial')]);
+        for ($i = 0; $i < 23; $i++) {
+            $this->invoice($agency, ['seller_user_id' => $seller->id, 'total_amount' => 1000]);
+        }
+        Sanctum::actingAs(User::factory()->create(['role_id' => $this->role('super-admin')]));
+
+        $this->getJson("/api/users/{$seller->id}/overview")->assertOk()
+            ->assertJsonPath('sales.count', 23) // les totaux portent sur toute la période
+            ->assertJsonCount(10, 'sales_invoices.data')
+            ->assertJsonPath('sales_invoices.meta.total', 23)
+            ->assertJsonPath('sales_invoices.meta.last_page', 3);
+        $this->getJson("/api/users/{$seller->id}/overview?sales_page=3")->assertOk()
+            ->assertJsonCount(3, 'sales_invoices.data')
+            ->assertJsonPath('sales_invoices.meta.current_page', 3);
     }
 
     public function test_scope_is_respected(): void

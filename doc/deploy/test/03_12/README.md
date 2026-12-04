@@ -16,7 +16,8 @@ qu'il ait été appliqué ou non, suivre ces étapes suffit.
   - les téléphones collés (espaces insécables) sont acceptés ;
   - les réglages vides ne plantent plus (F0) ;
   - le bouton « Primes du mois » est retiré : le calcul passe par une tâche planifiée le 1er du mois à 5 h ;
-  - **fiche utilisateur** : clic sur un nom dans Utilisateurs → ventes, factures saisies, commissions.
+  - **fiche utilisateur** : clic sur un nom dans Utilisateurs → tout l'historique (ou une période), services vendus,
+    évolution mensuelle, ventes, factures saisies et commissions paginées par 10, lien vers la fiche commerciale.
 
 | Partie | Action |
 |---|---|

@@ -2,13 +2,15 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { usersApi, type UserOverview, type UserOverviewInvoice } from '@/api/users.api';
+import { usersApi, type Paged, type UserOverview, type UserOverviewInvoice, type UserOverviewPages } from '@/api/users.api';
+import { Pagination } from '@/components/ui/Pagination';
 import { extractErrorMessage } from '@/api/errors';
 import { formatCurrency } from '@/utils/number';
 import { formatDateTimeFr } from '@/utils/date';
 import { Badge } from '@/components/ui/Badge';
 import { SkeletonDetail } from '@/components/ui/Skeleton';
 import { PeriodPicker, defaultPeriod, type Period } from '@/components/ui/PeriodPicker';
+import { Button } from '@/components/ui/Button';
 import { InvoiceStatusBadge } from '@/pages/invoices/InvoiceListPage';
 import type { InvoiceStatus } from '@/types/invoice';
 
@@ -20,7 +22,12 @@ export default function UserRecordPage() {
   const { id } = useParams<{ id: string }>();
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const [period, setPeriod] = useState<Period>(defaultPeriod());
+  // Par défaut : tout l'historique (comme la fiche commerciale).
+  const [period, setPeriodState] = useState<Period | null>(null);
+  // Une page par liste ; changer de période revient à la page 1.
+  const [pages, setPages] = useState<UserOverviewPages>({});
+  const setPeriod = (p: Period | null) => { setPeriodState(p); setPages({}); };
+  const goTo = (key: keyof UserOverviewPages) => (page: number) => setPages((prev) => ({ ...prev, [key]: page }));
   const [data, setData] = useState<UserOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -30,12 +37,12 @@ export default function UserRecordPage() {
     let cancelled = false;
     setLoading(true);
     usersApi
-      .overview(id, period)
+      .overview(id, period, pages)
       .then((d) => { if (!cancelled) { setData(d); setError(null); } })
       .catch((e) => { if (!cancelled) setError(extractErrorMessage(e, t('userRecord.loadFailed'))); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [id, period, t]);
+  }, [id, period, pages, t]);
 
   const back = (
     <button
@@ -59,7 +66,7 @@ export default function UserRecordPage() {
   }
 
   const u = data.user;
-  const currency = data.sales_invoices[0]?.currency_code ?? data.created_invoices[0]?.currency_code ?? null;
+  const currency = data.sales_invoices.data[0]?.currency_code ?? data.created_invoices.data[0]?.currency_code ?? null;
   const money = (v: number) => formatCurrency(v, currency);
   const commissionStatus = (s: string) => {
     const key = { calculated: 'statusCalculated', validated: 'statusValidated', paid: 'statusPaid', cancelled: 'statusCancelled' }[s];
@@ -89,7 +96,24 @@ export default function UserRecordPage() {
               {t('userRecord.createdAt')} : {u.created_at ? formatDateTimeFr(u.created_at) : '—'}
             </p>
           </div>
-          <PeriodPicker value={period} onChange={setPeriod} />
+          <div className="flex flex-col items-end gap-2">
+            <div className="flex gap-2">
+              <Button size="sm" variant={period ? 'outline' : 'primary'} onClick={() => setPeriod(null)}>
+                {t('userRecord.allHistory')}
+              </Button>
+              {!period && (
+                <Button size="sm" variant="outline" onClick={() => setPeriod(defaultPeriod())}>
+                  {t('userRecord.choosePeriod')}
+                </Button>
+              )}
+            </div>
+            {period && <PeriodPicker value={period} onChange={setPeriod} />}
+            {data.commercial && (
+              <Link to={`/commercials/${data.commercial.id}`} className="text-sm font-medium text-brand-600 hover:underline">
+                {t('userRecord.commercialProfile')} →
+              </Link>
+            )}
+          </div>
         </div>
       </div>
 
@@ -101,12 +125,63 @@ export default function UserRecordPage() {
         <Stat label={t('userRecord.commissions')} value={money(data.commissions.total)} />
       </div>
 
-      <Section title={t('userRecord.salesTitle')} hint={t('userRecord.salesHint')}>
-        <InvoiceTable rows={data.sales_invoices} empty={t('userRecord.noSales')} />
+      {(data.services_sold.length > 0 || data.monthly.length > 0) && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Section title={t('userRecord.servicesSold')}>
+            {data.services_sold.length === 0 ? (
+              <p className="p-5 text-sm text-gray-500 dark:text-gray-400">—</p>
+            ) : (
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-gray-100 text-xs uppercase text-gray-400 dark:border-gray-800">
+                  <tr>
+                    <th className="px-5 py-3 font-medium">{t('userRecord.designation')}</th>
+                    <th className="px-5 py-3 font-medium text-right">{t('userRecord.quantity')}</th>
+                    <th className="px-5 py-3 font-medium text-right">{t('userRecord.total')}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                  {data.services_sold.map((r) => (
+                    <tr key={r.label}>
+                      <td className="px-5 py-2.5 text-gray-700 dark:text-gray-200">{r.label || '—'}</td>
+                      <td className="px-5 py-2.5 text-right text-gray-600 dark:text-gray-300">{r.quantity}</td>
+                      <td className="px-5 py-2.5 text-right text-gray-800 dark:text-gray-100">{money(r.total)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </Section>
+          <Section title={t('userRecord.monthly')}>
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-gray-100 text-xs uppercase text-gray-400 dark:border-gray-800">
+                <tr>
+                  <th className="px-5 py-3 font-medium">{t('userRecord.month')}</th>
+                  <th className="px-5 py-3 font-medium text-right">{t('userRecord.salesCount')}</th>
+                  <th className="px-5 py-3 font-medium text-right">{t('userRecord.revenue')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                {data.monthly.map((m) => (
+                  <tr key={m.month}>
+                    <td className="px-5 py-2.5 text-gray-700 dark:text-gray-200">{m.month.split('-').reverse().join('/')}</td>
+                    <td className="px-5 py-2.5 text-right text-gray-600 dark:text-gray-300">{m.count}</td>
+                    <td className="px-5 py-2.5 text-right text-gray-800 dark:text-gray-100">{money(m.total)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Section>
+        </div>
+      )}
+
+      <Section title={t('userRecord.salesTitle')} hint={period ? t('userRecord.salesHint') : t('userRecord.salesHintAll')}>
+        <InvoiceTable rows={data.sales_invoices.data} empty={t('userRecord.noSales')} />
+        <Pager list={data.sales_invoices} onPageChange={goTo('sales_page')} />
       </Section>
 
       <Section title={t('userRecord.createdTitle')} hint={t('userRecord.createdHint')}>
-        <InvoiceTable rows={data.created_invoices} empty={t('userRecord.noCreated')} />
+        <InvoiceTable rows={data.created_invoices.data} empty={t('userRecord.noCreated')} />
+        <Pager list={data.created_invoices} onPageChange={goTo('created_page')} />
       </Section>
 
       <Section title={t('userRecord.commissionsTitle')}>
@@ -119,7 +194,7 @@ export default function UserRecordPage() {
             ))}
           </div>
         )}
-        {data.commissions.entries.length === 0 ? (
+        {data.commissions.entries.data.length === 0 ? (
           <p className="p-5 text-sm text-gray-500 dark:text-gray-400">{t('userRecord.noCommissions')}</p>
         ) : (
           <div className="overflow-x-auto">
@@ -134,7 +209,7 @@ export default function UserRecordPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                {data.commissions.entries.map((c) => (
+                {data.commissions.entries.data.map((c) => (
                   <tr key={c.id}>
                     <td className="px-5 py-3 text-gray-600 dark:text-gray-300">{c.date ?? '—'}</td>
                     <td className="px-5 py-3 text-gray-600 dark:text-gray-300">{c.invoice ?? '—'}</td>
@@ -147,7 +222,23 @@ export default function UserRecordPage() {
             </table>
           </div>
         )}
+        <Pager list={data.commissions.entries} onPageChange={goTo('commissions_page')} />
       </Section>
+    </div>
+  );
+}
+
+function Pager<T>({ list, onPageChange }: { list: Paged<T>; onPageChange: (page: number) => void }) {
+  if (list.meta.total === 0) return null;
+  return (
+    <div className="border-t border-gray-100 px-5 py-3 dark:border-gray-800">
+      <Pagination
+        currentPage={list.meta.current_page}
+        lastPage={list.meta.last_page}
+        total={list.meta.total}
+        perPage={list.meta.per_page}
+        onPageChange={onPageChange}
+      />
     </div>
   );
 }
