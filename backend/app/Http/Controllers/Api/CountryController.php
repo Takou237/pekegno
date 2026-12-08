@@ -132,6 +132,51 @@ class CountryController extends Controller
         return new CountryResource($country);
     }
 
+    /** Champs de l'identité d'un pays sur les documents (retour du 08/12). */
+    private const IDENTITY_KEYS = ['rccm', 'certificate_signatory_name', 'certificate_signatory_title', 'signature_url', 'stamp_url'];
+
+    /**
+     * Identité du pays sur les certificats (onglet « Signature & cachet » de
+     * l'espace pays) : RCCM, signataire, signature et cachet propres au pays.
+     */
+    public function documentIdentity(Request $request, Country $country): JsonResponse
+    {
+        $this->assertCountryInScope($request, $country);
+        $settings = $country->invoice_settings ?? [];
+
+        return response()->json(collect(self::IDENTITY_KEYS)->mapWithKeys(fn ($k) => [$k => $settings[$k] ?? null]));
+    }
+
+    public function updateDocumentIdentity(Request $request, Country $country): JsonResponse
+    {
+        $this->assertCountryInScope($request, $country);
+        $data = $request->validate([
+            'rccm' => ['nullable', 'string', 'max:100'],
+            'certificate_signatory_name' => ['nullable', 'string', 'max:150'],
+            'certificate_signatory_title' => ['nullable', 'string', 'max:150'],
+            'signature_url' => ['nullable', 'string', 'max:500'],
+            'stamp_url' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        // Fusion : le reste du modèle de facture (entête, comptes…) est conservé.
+        $settings = $country->invoice_settings ?? [];
+        foreach (self::IDENTITY_KEYS as $key) {
+            if (array_key_exists($key, $data)) {
+                $value = is_string($data[$key]) ? trim($data[$key]) : null;
+                $settings[$key] = $value === '' ? null : $value;
+            }
+        }
+        $country->update(['invoice_settings' => $settings]);
+
+        return $this->documentIdentity($request, $country->fresh());
+    }
+
+    private function assertCountryInScope(Request $request, Country $country): void
+    {
+        $directorCountryId = app(ScopeService::class)->directorCountryId($request->user());
+        abort_if($directorCountryId !== null && $directorCountryId !== $country->id, 403, 'Ce pays est hors de votre périmètre.');
+    }
+
     #[OA\Put(
         path: '/api/countries/{country}',
         summary: 'Modifier un pays',

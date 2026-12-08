@@ -205,6 +205,9 @@ Route::middleware(['auth:sanctum', 'single.session', 'inactivity.logout', 'updat
     Route::post('/countries', [CountryController::class, 'store'])->middleware('permission:countries.creer');
     Route::get('/countries/{country}', [CountryController::class, 'show'])->middleware('permission:countries.consulter');
     Route::put('/countries/{country}', [CountryController::class, 'update'])->middleware('permission:countries.modifier');
+    // Identité du pays sur les certificats (onglet Signature & cachet de l'espace pays, 08/12).
+    Route::get('/countries/{country}/document-identity', [CountryController::class, 'documentIdentity'])->middleware('permission:settings.modifier');
+    Route::put('/countries/{country}/document-identity', [CountryController::class, 'updateDocumentIdentity'])->middleware('permission:settings.modifier');
     Route::delete('/countries/{country}', [CountryController::class, 'destroy'])->middleware('permission:countries.supprimer');
 
     Route::get('/cities', [CityController::class, 'index'])->middleware('permission:cities.consulter')->middleware('cache.response:reference,3600');

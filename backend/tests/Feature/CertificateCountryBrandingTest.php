@@ -72,4 +72,33 @@ class CertificateCountryBrandingTest extends TestCase
         $this->assertSame('Signataire Groupe', $ci['signatory_name']);
         $this->assertSame('Directeur de certification', $ci['signatory_title']);
     }
+
+    public function test_the_country_settings_tab_saves_for_that_country_only(): void
+    {
+        // Recette du 08/12 : Cameroun → Paramètres → Signature & cachet, signataire « Mike »,
+        // et la Côte d'Ivoire affichait aussi « Mike » (l'onglet écrivait dans le réglage du groupe).
+        $this->seed([PermissionSeeder::class, RoleSeeder::class]);
+        $cameroon = Country::create(['name' => 'Cameroun', 'code' => 'CM', 'currency_code' => 'XAF',
+            'invoice_settings' => ['company_name' => 'PEKEGNO Cameroun SARL', 'footer_lines' => 'NUI : 123']]);
+        $ivory = Country::create(['name' => "Côte d'Ivoire", 'code' => 'CI', 'currency_code' => 'XOF']);
+        Sanctum::actingAs(User::factory()->create(['role_id' => Role::where('name', 'super-admin')->value('id')]));
+
+        $this->putJson("/api/countries/{$cameroon->id}/document-identity", [
+            'rccm' => 'RC/DLA/1', 'certificate_signatory_name' => 'Mike', 'certificate_signatory_title' => 'DG Cameroun',
+            'signature_url' => 'https://x/sign-cm.png', 'stamp_url' => 'https://x/stamp-cm.png',
+        ])->assertOk()->assertJsonPath('certificate_signatory_name', 'Mike');
+
+        $this->getJson("/api/countries/{$ivory->id}/document-identity")->assertOk()
+            ->assertJsonPath('certificate_signatory_name', null)
+            ->assertJsonPath('rccm', null)
+            ->assertJsonPath('stamp_url', null)
+            ->assertJsonPath('signature_url', null);
+        $this->assertNull(Setting::get('certificate_signatory_name')); // le groupe n'est pas touché
+
+        // Le reste du modèle de facture du Cameroun est conservé.
+        $settings = $cameroon->fresh()->invoice_settings;
+        $this->assertSame('PEKEGNO Cameroun SARL', $settings['company_name']);
+        $this->assertSame('NUI : 123', $settings['footer_lines']);
+        $this->assertSame('https://x/stamp-cm.png', $settings['stamp_url']);
+    }
 }

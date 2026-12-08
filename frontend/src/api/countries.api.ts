@@ -31,7 +31,26 @@ export interface CountryPayload {
   is_active?: boolean;
 }
 
+/** Identité d'un pays sur les certificats (retour du 08/12). */
+export interface CountryDocumentIdentity {
+  rccm: string | null;
+  certificate_signatory_name: string | null;
+  certificate_signatory_title: string | null;
+  signature_url: string | null;
+  stamp_url: string | null;
+}
+
 export const countriesApi = {
+  async documentIdentity(id: string): Promise<CountryDocumentIdentity> {
+    const { data } = await client.get<CountryDocumentIdentity>(`/countries/${id}/document-identity`);
+    return data;
+  },
+
+  async updateDocumentIdentity(id: string, payload: CountryDocumentIdentity): Promise<CountryDocumentIdentity> {
+    const { data } = await client.put<CountryDocumentIdentity>(`/countries/${id}/document-identity`, payload);
+    return data;
+  },
+
   async list(params: { sort_by?: string; sort_order?: string; per_page?: number; search?: string } = {}, opts: { silentForbidden?: boolean } = {}): Promise<PaginatedResponse<CountryStat>> {
     const { data } = await client.get<PaginatedResponse<CountryStat>>('/countries', { params, silentForbidden: opts.silentForbidden });
     return data;

@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback, Suspense, type FormEvent } from 'reac
 import { Save, Plus, Pencil, Trash2 } from 'lucide-react';
 import { lazyWithRetry } from '@/utils/lazyWithRetry';
 import { useTranslation } from 'react-i18next';
+import { useParams } from 'react-router-dom';
 import { settingsApi } from '@/api/settings.api';
 import { accountingApi } from '@/api/accounting.api';
 import { categoriesApi } from '@/api/categories.api';
@@ -64,6 +65,8 @@ const EMPTY_FORM: SettingsForm = {
 
 export default function SettingsPage() {
   const { t } = useTranslation();
+  // Ouvert depuis l'espace d'un pays (/countries/:countryId/settings).
+  const { countryId } = useParams<{ countryId?: string }>();
   const [activeTab, setActiveTab] = useState<Tab>('general');
 
   const isWideTab = activeTab === 'users' || activeTab === 'privileges' || activeTab === 'commissions';
@@ -100,7 +103,8 @@ export default function SettingsPage() {
       </div>
 
       {activeTab === 'general' && <GeneralSettingsTab />}
-      {activeTab === 'identity' && <GroupIdentitySettings />}
+      {/* Espace d'un pays : l'identité de CE pays ; sinon celle du groupe (08/12). */}
+      {activeTab === 'identity' && <GroupIdentitySettings countryId={countryId} />}
       {activeTab === 'commissions' && (
         <Suspense fallback={<SkeletonTable rows={5} />}>
           <CommissionSettingsTab />

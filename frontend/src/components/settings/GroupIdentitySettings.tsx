@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Save, Trash2, Upload } from 'lucide-react';
 import { settingsApi } from '@/api/settings.api';
+import { countriesApi } from '@/api/countries.api';
 import { uploadsApi } from '@/api/uploads.api';
 import { extractErrorMessage } from '@/api/errors';
 import { useToast } from '@/hooks/useToast';
@@ -89,7 +90,11 @@ export function ImageField({
  * sans fond), RCCM et signataire. Utilisés sur les certificats de formation ;
  * les factures les reprendront (point 10 du retour client).
  */
-export function GroupIdentitySettings() {
+/**
+ * `countryId` (espace d'un pays, retour du 08/12) : on modifie l'identité DE CE PAYS
+ * (RCCM, signataire, signature, cachet), pas celle du groupe.
+ */
+export function GroupIdentitySettings({ countryId }: { countryId?: string } = {}) {
   const { t } = useTranslation();
   const { showToast } = useToast();
   const [form, setForm] = useState<IdentityForm>(EMPTY);
@@ -97,6 +102,21 @@ export function GroupIdentitySettings() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
+    setLoading(true);
+    if (countryId) {
+      countriesApi
+        .documentIdentity(countryId)
+        .then((c) => setForm({
+          group_rccm: c.rccm ?? '',
+          certificate_signatory_name: c.certificate_signatory_name ?? '',
+          certificate_signatory_title: c.certificate_signatory_title ?? '',
+          group_signature_url: c.signature_url,
+          group_stamp_url: c.stamp_url,
+        }))
+        .catch(() => {})
+        .finally(() => setLoading(false));
+      return;
+    }
     settingsApi
       .list()
       .then((rows) => {
@@ -112,12 +132,23 @@ export function GroupIdentitySettings() {
       })
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, []);
+  }, [countryId]);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setSaving(true);
     try {
+      if (countryId) {
+        await countriesApi.updateDocumentIdentity(countryId, {
+          rccm: form.group_rccm.trim() || null,
+          certificate_signatory_name: form.certificate_signatory_name.trim() || null,
+          certificate_signatory_title: form.certificate_signatory_title.trim() || null,
+          signature_url: form.group_signature_url,
+          stamp_url: form.group_stamp_url,
+        });
+        showToast(t('common.saved'), 'success');
+        return;
+      }
       await settingsApi.update({
         group_rccm: form.group_rccm.trim() || null,
         certificate_signatory_name: form.certificate_signatory_name.trim() || null,
@@ -138,8 +169,8 @@ export function GroupIdentitySettings() {
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-6">
       <div className="rounded-2xl border border-gray-100 bg-white p-6 dark:border-gray-800 dark:bg-gray-900">
-        <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-gray-500">{t('groupIdentity.title')}</h2>
-        <p className="mb-5 text-xs text-gray-500">{t('groupIdentity.hint')}</p>
+        <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-gray-500">{countryId ? t('groupIdentity.countryTitle') : t('groupIdentity.title')}</h2>
+        <p className="mb-5 text-xs text-gray-500">{countryId ? t('groupIdentity.countryHint') : t('groupIdentity.hint')}</p>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <Input label={t('groupIdentity.rccm')} placeholder="CI-ABJ-03-2025-B12-03762" value={form.group_rccm} onChange={(e) => setForm((p) => ({ ...p, group_rccm: e.target.value }))} />
           <Input label={t('groupIdentity.signatoryTitle')} value={form.certificate_signatory_title} onChange={(e) => setForm((p) => ({ ...p, certificate_signatory_title: e.target.value }))} />
