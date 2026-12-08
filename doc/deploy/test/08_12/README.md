@@ -1,0 +1,38 @@
+# Déploiement du site de TEST — 08/12/2026
+
+Branche `corrections`, par-dessus `03_12` (déjà appliqué).
+
+## Ce qui change (retour du 08/12)
+
+| # | Changement | Partie |
+|---|---|---|
+| 1 | **Procédure des certificats** : admission impossible sans présence (aucun appel fait dans la session, ou apprenant jamais présent) ; certificat délivré seulement si l'apprenant est **admis**, sa formation **soldée** (facture validée, non annulée, rien à payer) et son parcours **« formation terminée »**. L'écran Admissions grise les cases, affiche ce qui manque pour chaque apprenant et signale les apprenants écartés | Backend + admin |
+| 2 | **Identité par pays sur les certificats** : Pays → modifier → « Certificats de formation du pays » : RCCM, nom et titre du signataire (le cachet et la signature du pays existaient déjà). Le certificat prend ceux du pays de la session ; un champ vide reprend PEKEGNO Group (Réglages → Signature & cachet) | Backend + admin |
+
+| Partie | Action |
+|---|---|
+| Code backend | `git pull origin corrections` |
+| `vendor/` | inchangé |
+| Base | **rien à importer** (les nouveaux champs vont dans les réglages existants du pays) |
+| Frontend admin | `frontend-dist.zip` (ce dossier) → `/test.pekegnogroup.com` |
+| Site client | inchangé |
+
+## Étapes
+
+1. SSH : `cd ~/repositories/pekegno_test && git pull origin corrections`
+2. SSH, dans `backend/` : `php artisan cache:clear && php artisan config:clear && php artisan route:clear && php artisan view:clear`
+   (`view:clear` : le modèle PDF du certificat a changé), puis vider l'OPcache (`reset-opcache.php`).
+3. Admin : extraire `frontend-dist.zip` dans `/test.pekegnogroup.com` en écrasant (fichiers cachés affichés).
+4. Admin → Pays → chaque pays → « Modèle de facture » : cachet, signature, RCCM, nom et titre du signataire.
+
+## Contrôles
+
+- Admissions d'une session sans appel : impossible de cocher / « Admission refusée ».
+- Apprenant à 0 % : case grisée ; forcer l'enregistrement → refus avec son nom.
+- Apprenant admis mais facture non soldée : colonne Certificat « Formation non soldée : reste … » ; « Délivrer » l'écarte.
+- Formation pas terminée : « Formation pas encore terminée ». Pour tester sans attendre : mettre une date de fin
+  passée sur la session puis `php artisan academy:refresh-statuses` (tourne aussi chaque nuit à 00 h 15 via
+  `schedule:run`).
+- Certificat d'une session en Côte d'Ivoire : RCCM / signataire / cachet de la Côte d'Ivoire (ou du groupe si
+  vides), jamais ceux du Cameroun.
+- Le certificat délivré à tort pendant la recette du 08/12 : Certificats → Révoquer (motif).
