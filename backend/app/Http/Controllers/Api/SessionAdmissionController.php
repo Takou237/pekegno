@@ -70,6 +70,29 @@ class SessionAdmissionController extends Controller
         $user = $request->user();
         $admittedCount = 0;
 
+        // Procédure : pas d'admission sans présence (aucun appel, ou 0 %).
+        if ($data['mode'] === SessionParticipant::ADMISSION_MANUAL) {
+            $refused = [];
+            foreach ($participants as $participant) {
+                $enrollmentId = $participant->formation_enrollment_id;
+                if (! isset($chosen[$enrollmentId]) || in_array($enrollmentId, $certified, true) || $participant->isAdmitted()) {
+                    continue;
+                }
+                $rate = $stats['learners'][$participant->formationEnrollment->learner_user_id]['rate'] ?? ($stats['seances'] > 0 ? 0.0 : null);
+                $blockers = $this->certificates->admissionBlockers($stats['seances'], $rate);
+                if ($blockers !== []) {
+                    $learner = $participant->formationEnrollment->learner;
+                    $refused[] = trim(($learner?->first_name ?? '').' '.($learner?->last_name ?? '')).' : '.$blockers[0];
+                }
+            }
+            if ($refused !== []) {
+                return response()->json([
+                    'message' => "Admission refusée :\n".implode("\n", $refused),
+                    'errors' => ['admitted' => $refused],
+                ], 422);
+            }
+        }
+
         DB::transaction(function () use ($participants, $stats, $certified, $data, $threshold, $chosen, $user, &$admittedCount) {
             foreach ($participants as $participant) {
                 $enrollmentId = $participant->formation_enrollment_id;
@@ -137,6 +160,7 @@ class SessionAdmissionController extends Controller
 
         $only = isset($data['enrollment_ids']) ? array_flip($data['enrollment_ids']) : null;
         $created = 0;
+        $skipped = [];
 
         foreach ($this->certificates->participants($session) as $participant) {
             if (! $participant->isAdmitted()) {
@@ -146,6 +170,14 @@ class SessionAdmissionController extends Controller
                 continue;
             }
             if (Certificate::where('enrollment_id', $participant->formation_enrollment_id)->exists()) {
+                continue;
+            }
+            // Procédure : formation soldée et terminée.
+            $blockers = $this->certificates->certificateBlockers($participant->formationEnrollment, true);
+            if ($blockers !== []) {
+                $learner = $participant->formationEnrollment->learner;
+                $skipped[] = ['name' => trim(($learner?->first_name ?? '').' '.($learner?->last_name ?? '')), 'reasons' => $blockers];
+
                 continue;
             }
 
@@ -171,7 +203,7 @@ class SessionAdmissionController extends Controller
 
         return response()->json(array_merge(
             $this->payload($request, $session),
-            ['created' => $created],
+            ['created' => $created, 'skipped' => $skipped],
         ));
     }
 
@@ -225,6 +257,11 @@ class SessionAdmissionController extends Controller
                 'seances' => $stats['seances'],
                 'rate' => $learnerStats['rate'] ?? ($stats['seances'] > 0 ? 0.0 : null),
                 'admitted' => $p->isAdmitted(),
+                'admission_blockers' => $this->certificates->admissionBlockers(
+                    $stats['seances'],
+                    $learnerStats['rate'] ?? ($stats['seances'] > 0 ? 0.0 : null),
+                ),
+                'certificate_blockers' => $certificate ? [] : $this->certificates->certificateBlockers($p->formationEnrollment, $p->isAdmitted()),
                 'admitted_at' => $p->admitted_at?->toISOString(),
                 'admitted_by' => $p->admittedBy ? trim($p->admittedBy->first_name.' '.$p->admittedBy->last_name) : null,
                 'admission_mode' => $p->admission_mode,

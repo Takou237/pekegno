@@ -3388,6 +3388,8 @@ export default {
   },
 
   admissions: {
+    skippedTitle: 'No certificate issued for:',
+    readyToIssue: 'Ready: certificate can be issued',
     title: 'Admissions & certificates',
     noEnd: 'no end date',
     enrolled: 'Enrolled',
@@ -3395,7 +3397,7 @@ export default {
     admitted: 'Admitted',
     certified: 'Certificates issued',
     howTitle: 'Who gets a certificate?',
-    howHint: 'Enrolling is not enough: only admitted learners receive a certificate. The attendance criterion ticks learners above the threshold; then adjust the boxes if needed (add or remove a learner) and save.',
+    howHint: 'Enrolling is not enough. Procedure: 1) the trainer admits the learner — impossible without attendance (no roll call, or 0 %); 2) the certificate is only issued once the training is fully paid and completed (the enrollment becomes « completed » when all its sessions are over). The attendance criterion ticks learners above the threshold; then adjust the boxes and save.',
     threshold: 'Minimum attendance',
     applyCriterion: 'Tick those at {{threshold}} % or more',
     or: 'or',

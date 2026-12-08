@@ -39,6 +39,10 @@ export interface AdmissionRow {
   seances: number;
   rate: number | null;
   admitted: boolean;
+  /** Procédure 08/12 : raisons qui empêchent d'admettre (aucune séance, 0 % de présence). */
+  admission_blockers?: string[];
+  /** Procédure 08/12 : raisons qui empêchent le certificat (non admis, non soldée, pas terminée). */
+  certificate_blockers?: string[];
   admitted_at: string | null;
   admitted_by: string | null;
   admission_mode: 'manual' | 'attendance' | null;
@@ -67,6 +71,7 @@ export interface SessionAdmissions {
   summary: { total: number; admitted: number; certified: number };
   can: { admit: boolean; issue: boolean };
   created?: number;
+  skipped?: { name: string; reasons: string[] }[];
 }
 
 export type AdmissionPayload =

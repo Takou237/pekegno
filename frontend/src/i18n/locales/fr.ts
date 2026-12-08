@@ -3399,6 +3399,8 @@ export default {
   },
 
   admissions: {
+    skippedTitle: 'Certificat non délivré pour :',
+    readyToIssue: 'Prêt : certificat délivrable',
     title: 'Admissions & certificats',
     noEnd: 'sans date de fin',
     enrolled: 'Inscrits',
@@ -3406,7 +3408,7 @@ export default {
     admitted: 'Admis',
     certified: 'Certificats délivrés',
     howTitle: 'Qui a droit au certificat ?',
-    howHint: "S'inscrire ne suffit pas : seuls les admis reçoivent un certificat. Le critère de présence coche automatiquement les apprenants au-dessus du seuil ; ajustez ensuite les cases si besoin (ajouter ou retirer un apprenant), puis enregistrez.",
+    howHint: "S'inscrire ne suffit pas. Procédure : 1) le formateur admet l'apprenant — impossible sans présence (aucun appel fait, ou 0 %) ; 2) le certificat n'est délivré que si la formation est soldée (facture entièrement payée) et terminée (le parcours passe à « terminée » quand toutes ses sessions sont finies). Le critère de présence coche les apprenants au-dessus du seuil ; ajustez ensuite les cases, puis enregistrez.",
     threshold: 'Présence minimale',
     applyCriterion: 'Cocher ceux à {{threshold}} % et plus',
     or: 'ou',

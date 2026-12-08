@@ -64,11 +64,14 @@ export default function SessionAdmissionsPage() {
     return current.size !== selected.size || [...selected].some((id) => !current.has(id));
   }, [data, selected]);
 
-  const toIssue = data ? data.participants.filter((p) => p.admitted && !p.certificate).length : 0;
+  // Procédure 08/12 : seuls les admis dont la formation est soldée et terminée.
+  const toIssue = data ? data.participants.filter((p) => p.admitted && !p.certificate && (p.certificate_blockers ?? []).length === 0).length : 0;
   const certifiedCount = data ? data.participants.filter((p) => p.certificate && p.certificate.status === 'issued').length : 0;
 
   function toggle(row: AdmissionRow) {
     if (row.certificate) return; // déjà certifié : reste admis
+    // Pas d'admission sans présence (aucun appel, ou 0 %) — le serveur refuse aussi.
+    if (!row.admitted && !selected.has(row.formation_enrollment_id) && (row.admission_blockers ?? []).length > 0) return;
     setSelected((prev) => {
       const next = new Set(prev);
       if (next.has(row.formation_enrollment_id)) next.delete(row.formation_enrollment_id);
@@ -96,7 +99,7 @@ export default function SessionAdmissionsPage() {
     if (!data) return;
     const next = new Set<string>();
     for (const p of data.participants) {
-      if (p.certificate || (p.rate !== null && p.rate >= thresholdValue)) next.add(p.formation_enrollment_id);
+      if (p.certificate || (p.rate !== null && p.rate > 0 && p.rate >= thresholdValue)) next.add(p.formation_enrollment_id);
     }
     setSelected(next);
     setCriterionUsed(thresholdValue);
@@ -120,6 +123,12 @@ export default function SessionAdmissionsPage() {
       const res = await certificatesApi.issueForSession(sessionId!);
       apply(res);
       showToast(t('admissions.issuedCount', { count: res.created ?? 0 }), 'success');
+      if (res.skipped && res.skipped.length > 0) {
+        showToast(
+          t('admissions.skippedTitle') + '\n' + res.skipped.map((s) => `${s.name} : ${s.reasons.join(' ')}`).join('\n'),
+          'error',
+        );
+      }
     });
 
   const fileName = `certificats-${(data?.session.course?.name ?? 'session').replace(/\s+/g, '-')}.pdf`;
@@ -265,7 +274,8 @@ export default function SessionAdmissionsPage() {
                           type="checkbox"
                           className="h-4 w-4 accent-brand-600"
                           checked={checked}
-                          disabled={!can.admit || Boolean(row.certificate)}
+                          disabled={!can.admit || Boolean(row.certificate) || (!row.admitted && !checked && (row.admission_blockers ?? []).length > 0)}
+                          title={!row.admitted && (row.admission_blockers ?? []).length > 0 ? row.admission_blockers!.join(' ') : undefined}
                           onChange={() => toggle(row)}
                           aria-label={t('admissions.admittedShort')}
                         />
@@ -314,6 +324,14 @@ export default function SessionAdmissionsPage() {
                               </span>
                             )}
                           </button>
+                        ) : (row.certificate_blockers ?? []).length > 0 ? (
+                          <ul className="space-y-0.5 text-xs text-amber-700 dark:text-amber-400">
+                            {row.certificate_blockers!.map((r) => (
+                              <li key={r}>• {r}</li>
+                            ))}
+                          </ul>
+                        ) : row.admitted ? (
+                          <span className="text-xs text-green-700 dark:text-green-400">{t('admissions.readyToIssue')}</span>
                         ) : (
                           <span className="text-xs text-gray-400">—</span>
                         )}

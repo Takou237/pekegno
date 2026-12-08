@@ -104,8 +104,18 @@ class CertificateController extends Controller
             ], 422);
         }
 
+        // Procédure (08/12) : formation soldée et parcours « terminée ».
+        $enrollment = FormationEnrollment::findOrFail($data['enrollment_id']);
+        $blockers = $this->certificates->certificateBlockers($enrollment, true);
+        if ($blockers !== []) {
+            return response()->json([
+                'message' => 'Certificat impossible : '.implode(' ', $blockers),
+                'errors' => ['enrollment_id' => $blockers],
+            ], 422);
+        }
+
         $certificate = $this->certificates->issue(
-            FormationEnrollment::findOrFail($data['enrollment_id']),
+            $enrollment,
             $admission->session,
             $request->user(),
             $data['mention'] ?? null,

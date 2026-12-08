@@ -76,7 +76,9 @@ class CertificateAdmissionTest extends TestCase
                 'course_id' => $course->id,
                 'learner_user_id' => $this->learners[$key]->id,
                 'enrolled_at' => now(),
-                'status' => FormationEnrollment::STATUS_ENROLLED,
+                // Formation terminée (sans facture = rien à payer) : la procédure
+                // de certificat est testée à part (tests « procédure 08/12 »).
+                'status' => FormationEnrollment::STATUS_COMPLETED,
             ]);
             SessionParticipant::create([
                 'training_session_id' => $this->session->id,
@@ -277,5 +279,80 @@ class CertificateAdmissionTest extends TestCase
         $response = $this->actingAs($this->admin)->get($this->url('certificates/pdf'))->assertOk();
         $this->assertSame('application/pdf', $response->headers->get('content-type'));
         $this->assertStringStartsWith('%PDF', $response->getContent());
+    }
+
+    // ---------------------------------------------------------------- procédure 08/12
+
+    public function test_a_learner_never_present_cannot_be_admitted(): void
+    {
+        // Retour du 08/12 : admise à 0 % de présence, certificat délivré.
+        $zoe = User::factory()->create(['first_name' => 'Zoé', 'last_name' => 'Absente']);
+        $enrollment = FormationEnrollment::create([
+            'course_id' => $this->session->course_id, 'learner_user_id' => $zoe->id,
+            'enrolled_at' => now(), 'status' => FormationEnrollment::STATUS_COMPLETED,
+        ]);
+        SessionParticipant::create(['training_session_id' => $this->session->id, 'formation_enrollment_id' => $enrollment->id, 'status' => 'enrolled']);
+
+        $this->actingAs($this->trainerUser)
+            ->putJson($this->url(), ['mode' => 'manual', 'admitted' => [$enrollment->id]])
+            ->assertStatus(422)
+            ->assertJsonFragment(['message' => "Admission refusée :\nZoé Absente : Jamais présent (0 % de présence) : impossible d'admettre."]);
+
+        $this->assertNull(SessionParticipant::where('formation_enrollment_id', $enrollment->id)->value('admitted_at'));
+        $row = collect($this->actingAs($this->admin)->getJson($this->url())->json('participants'))->firstWhere('learner.first_name', 'Zoé');
+        $this->assertNotEmpty($row['admission_blockers']);
+    }
+
+    public function test_nobody_can_be_admitted_when_no_seance_was_held(): void
+    {
+        $empty = TrainingSession::create([
+            'course_id' => $this->session->course_id, 'agency_id' => $this->session->agency_id, 'trainer_id' => $this->session->trainer_id,
+            'start_at' => '2026-09-01 09:00:00', 'end_at' => '2026-09-30 17:00:00',
+        ]);
+        SessionParticipant::create(['training_session_id' => $empty->id, 'formation_enrollment_id' => $this->enrollments['awa']->id, 'status' => 'enrolled']);
+
+        $this->actingAs($this->admin)
+            ->putJson("/api/training-sessions/{$empty->id}/admissions", ['mode' => 'manual', 'admitted' => [$this->enrollments['awa']->id]])
+            ->assertStatus(422);
+        $this->assertSame(0, SessionParticipant::where('training_session_id', $empty->id)->whereNotNull('admitted_at')->count());
+    }
+
+    public function test_no_certificate_until_the_training_is_completed(): void
+    {
+        $this->enrollments['awa']->update(['status' => FormationEnrollment::STATUS_ENROLLED]);
+        $this->actingAs($this->admin)->putJson($this->url(), ['mode' => 'attendance', 'threshold' => 70])->assertOk();
+
+        $res = $this->actingAs($this->admin)->postJson($this->url('certificates'))->assertOk()
+            ->assertJsonPath('created', 1) // Jean seulement
+            ->assertJsonPath('skipped.0.name', 'Awa Diop');
+        $this->assertStringContainsString('pas encore terminée', $res->json('skipped.0.reasons.0'));
+        $this->assertNull(Certificate::where('enrollment_id', $this->enrollments['awa']->id)->first());
+
+        $this->actingAs($this->admin)
+            ->postJson('/api/certificates', ['enrollment_id' => $this->enrollments['awa']->id])
+            ->assertStatus(422);
+    }
+
+    public function test_no_certificate_until_the_training_is_fully_paid(): void
+    {
+        $invoice = \App\Models\Invoice::create([
+            'number' => 'FAC-CERT-1', 'agency_id' => $this->session->agency_id, 'client_name' => 'Awa Diop',
+            'invoice_date' => now()->toDateString(), 'payment_type' => 'cash',
+            'total_amount' => 100000, 'amount_paid' => 40000, 'discount' => 0, 'vat_rate' => 0,
+            'status' => 'partial', 'validation_status' => \App\Models\Invoice::VALIDATION_VALIDATED,
+        ]);
+        $this->enrollments['awa']->update(['invoice_id' => $invoice->id]);
+        $this->actingAs($this->admin)->putJson($this->url(), ['mode' => 'attendance', 'threshold' => 70])->assertOk();
+
+        $row = collect($this->actingAs($this->admin)->getJson($this->url())->json('participants'))->firstWhere('learner.first_name', 'Awa');
+        $this->assertStringContainsString('non soldée', $row['certificate_blockers'][0]);
+
+        $this->actingAs($this->admin)->postJson($this->url('certificates'), ['enrollment_ids' => [$this->enrollments['awa']->id]])
+            ->assertOk()->assertJsonPath('created', 0);
+
+        // Soldée : le certificat part.
+        $invoice->update(['amount_paid' => 100000, 'status' => 'paid']);
+        $this->actingAs($this->admin)->postJson($this->url('certificates'), ['enrollment_ids' => [$this->enrollments['awa']->id]])
+            ->assertOk()->assertJsonPath('created', 1);
     }
 }

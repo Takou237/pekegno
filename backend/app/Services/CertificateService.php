@@ -68,12 +68,65 @@ class CertificateService
      *
      * @return Collection<int, SessionParticipant>
      */
+    /**
+     * Procédure (retour du 08/12) : on n'admet pas un apprenant qui n'a assisté
+     * à aucune séance. Il faut au moins un appel dans la session et au moins
+     * une présence de l'apprenant.
+     *
+     * @return list<string> raisons bloquantes (vide = admissible)
+     */
+    public function admissionBlockers(int $seances, ?float $rate): array
+    {
+        if ($seances === 0) {
+            return ["Aucune séance n'a été tenue (aucun appel fait) : impossible d'admettre."];
+        }
+        if ($rate === null || $rate <= 0) {
+            return ["Jamais présent (0 % de présence) : impossible d'admettre."];
+        }
+
+        return [];
+    }
+
+    /**
+     * Procédure de délivrance du certificat (retour du 08/12) : admis par le
+     * formateur, formation soldée et parcours « formation terminée ».
+     *
+     * @return list<string> raisons bloquantes (vide = certificat délivrable)
+     */
+    public function certificateBlockers(FormationEnrollment $enrollment, bool $admitted): array
+    {
+        $enrollment->loadMissing('invoice');
+        $reasons = [];
+
+        if (! $admitted) {
+            $reasons[] = "Non admis par le formateur.";
+        }
+
+        $invoice = $enrollment->invoice;
+        if ($invoice) {
+            if ($invoice->cancelled_at !== null) {
+                $reasons[] = "Facture {$invoice->number} annulée.";
+            } elseif ($invoice->validation_status !== \App\Models\Invoice::VALIDATION_VALIDATED) {
+                $reasons[] = "Facture {$invoice->number} pas encore validée.";
+            } elseif ($invoice->balance_due > 0) {
+                $reasons[] = 'Formation non soldée : reste '.number_format($invoice->balance_due, 0, ',', ' ')." à payer (facture {$invoice->number}).";
+            }
+        }
+
+        if ($enrollment->status !== FormationEnrollment::STATUS_COMPLETED) {
+            $reasons[] = "Formation pas encore terminée (le parcours passe à « terminée » quand toutes ses sessions sont finies).";
+        }
+
+        return $reasons;
+    }
+
     public function participants(TrainingSession $session): Collection
     {
         return SessionParticipant::where('training_session_id', $session->id)
             ->where('status', '!=', 'cancelled')
             ->with([
                 'formationEnrollment.learner:id,first_name,last_name,email',
+                'formationEnrollment.invoice:id,number,total_amount,amount_paid,status,validation_status,cancelled_at',
                 'admittedBy:id,first_name,last_name',
             ])
             ->get()
