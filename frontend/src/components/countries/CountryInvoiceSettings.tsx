@@ -98,6 +98,19 @@ export function CountryInvoiceSettings({ value, onChange }: { value: Settings; o
         <p className="text-xs text-gray-500">{t('countries.invoiceStampHint')}</p>
         {uploadError && <p className="text-sm text-error-500">{uploadError}</p>}
       </div>
+
+      {/* Retour du 08/12 : chaque pays a sa propre identité sur les certificats. */}
+      <div className="flex flex-col gap-3 border-t border-gray-100 pt-3 dark:border-gray-800">
+        <div>
+          <span className="text-sm font-semibold text-gray-700 dark:text-gray-200">{t('countries.certificateIdentity')}</span>
+          <p className="text-xs text-gray-500">{t('countries.certificateIdentityHint')}</p>
+        </div>
+        <Input label={t('countries.rccm')} value={value.rccm ?? ''} onChange={(e) => set('rccm', e.target.value)} placeholder="RC/DLA/2024/B/1234" />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Input label={t('countries.certificateSignatoryName')} value={value.certificate_signatory_name ?? ''} onChange={(e) => set('certificate_signatory_name', e.target.value)} />
+          <Input label={t('countries.certificateSignatoryTitle')} value={value.certificate_signatory_title ?? ''} onChange={(e) => set('certificate_signatory_title', e.target.value)} placeholder="Directeur de certification" />
+        </div>
+      </div>
     </fieldset>
   );
 }

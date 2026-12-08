@@ -13,6 +13,10 @@ export interface CountryInvoiceSettings {
   footer_lines?: string | null;
   stamp_url?: string | null;
   signature_url?: string | null;
+  /** Certificats du pays (retour du 08/12) : vides = valeurs de PEKEGNO Group. */
+  rccm?: string | null;
+  certificate_signatory_name?: string | null;
+  certificate_signatory_title?: string | null;
   payment_accounts?: { label: string; details: string; holder?: string | null }[];
 }
 

@@ -85,6 +85,10 @@ class CountryController extends Controller
             'invoice_settings.footer_lines' => ['nullable', 'string', 'max:500'],
             'invoice_settings.stamp_url' => ['nullable', 'string', 'max:500'],
             'invoice_settings.signature_url' => ['nullable', 'string', 'max:500'],
+            // Identité du pays sur les certificats (retour du 08/12).
+            'invoice_settings.rccm' => ['nullable', 'string', 'max:100'],
+            'invoice_settings.certificate_signatory_name' => ['nullable', 'string', 'max:150'],
+            'invoice_settings.certificate_signatory_title' => ['nullable', 'string', 'max:150'],
             'invoice_settings.payment_accounts' => ['nullable', 'array', 'max:10'],
             'invoice_settings.payment_accounts.*.label' => ['required', 'string', 'max:100'],
             'invoice_settings.payment_accounts.*.details' => ['required', 'string', 'max:150'],
@@ -153,6 +157,10 @@ class CountryController extends Controller
             'invoice_settings.footer_lines' => ['nullable', 'string', 'max:500'],
             'invoice_settings.stamp_url' => ['nullable', 'string', 'max:500'],
             'invoice_settings.signature_url' => ['nullable', 'string', 'max:500'],
+            // Identité du pays sur les certificats (retour du 08/12).
+            'invoice_settings.rccm' => ['nullable', 'string', 'max:100'],
+            'invoice_settings.certificate_signatory_name' => ['nullable', 'string', 'max:150'],
+            'invoice_settings.certificate_signatory_title' => ['nullable', 'string', 'max:150'],
             'invoice_settings.payment_accounts' => ['nullable', 'array', 'max:10'],
             'invoice_settings.payment_accounts.*.label' => ['required', 'string', 'max:100'],
             'invoice_settings.payment_accounts.*.details' => ['required', 'string', 'max:150'],

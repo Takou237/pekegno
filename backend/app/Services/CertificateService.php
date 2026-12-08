@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Attendance;
 use App\Models\Certificate;
+use App\Models\Country;
 use App\Models\FormationEnrollment;
 use App\Models\SessionParticipant;
 use App\Models\Setting;
@@ -193,19 +194,42 @@ class CertificateService
     }
 
     /**
-     * Réglages du groupe utilisés sur les certificats (PEKEGNO Group → Réglages).
+     * Identité imprimée sur un certificat (retour du 08/12) : chaque pays a la
+     * sienne — cachet, signature, RCCM, nom et titre du signataire (Pays →
+     * Modèle de facture). Un champ vide dans le pays reprend celui de PEKEGNO
+     * Group (Réglages → Signature & cachet).
      *
      * @return array{rccm: string, signatory_name: string, signatory_title: string, signature_path: string|null, stamp_path: string|null}
      */
-    public function branding(): array
+    public function branding(?Country $country = null): array
     {
+        $c = $country?->invoice_settings ?? [];
+        $pick = function (string $countryKey, string $groupKey) use ($c): ?string {
+            $value = $c[$countryKey] ?? null;
+            if (is_string($value) && trim($value) !== '') {
+                return trim($value);
+            }
+            $group = Setting::get($groupKey);
+
+            return is_string($group) && trim($group) !== '' ? trim($group) : null;
+        };
+
         return [
-            'rccm' => (string) (Setting::get('group_rccm') ?? ''),
-            'signatory_name' => (string) (Setting::get('certificate_signatory_name') ?? ''),
-            'signatory_title' => (string) (Setting::get('certificate_signatory_title') ?: 'Directeur de certification'),
-            'signature_path' => $this->localPublicPath(Setting::get('group_signature_url')),
-            'stamp_path' => $this->localPublicPath(Setting::get('group_stamp_url')),
+            'rccm' => (string) ($pick('rccm', 'group_rccm') ?? ''),
+            'signatory_name' => (string) ($pick('certificate_signatory_name', 'certificate_signatory_name') ?? ''),
+            'signatory_title' => (string) ($pick('certificate_signatory_title', 'certificate_signatory_title') ?? 'Directeur de certification'),
+            'signature_path' => $this->localPublicPath($pick('signature_url', 'group_signature_url')),
+            'stamp_path' => $this->localPublicPath($pick('stamp_url', 'group_stamp_url')),
         ];
+    }
+
+    /** Pays du certificat : celui de l'agence de la session, sinon de la facture d'inscription. */
+    public function countryOf(Certificate $certificate): ?Country
+    {
+        $certificate->loadMissing(['session.agency.geoCountry', 'enrollment.invoice.agency.geoCountry']);
+
+        return $certificate->session?->agency?->geoCountry
+            ?? $certificate->enrollment?->invoice?->agency?->geoCountry;
     }
 
     /**
@@ -218,7 +242,7 @@ class CertificateService
         $certificate->loadMissing([
             'enrollment.learner:id,first_name,last_name',
             'enrollment.course:id,name',
-            'session:id,course_id,start_at,end_at',
+            'session:id,course_id,agency_id,start_at,end_at',
         ]);
 
         $learner = $certificate->enrollment?->learner;
@@ -241,6 +265,8 @@ class CertificateService
             'qr' => $this->qrDataUri($this->verificationUrl($certificate)),
             'verification_url' => $this->verificationUrl($certificate),
             'revoked' => $certificate->status === Certificate::STATUS_REVOKED,
+            // Identité du pays du certificat (une page par certificat, pays possiblement différents).
+            'branding' => $this->branding($this->countryOf($certificate)),
         ];
     }
 
@@ -258,7 +284,6 @@ class CertificateService
 
         return Pdf::loadView('pdf.certificate', [
             'pages' => $pages,
-            'branding' => $this->branding(),
             'assets' => [
                 'background' => resource_path('certificates/background.jpg'),
                 'logo' => resource_path('certificates/logo.png'),

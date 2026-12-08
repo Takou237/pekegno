@@ -56,8 +56,8 @@
     <img class="bg" src="{{ $assets['background'] }}" alt="">
 
     <img class="logo" src="{{ $assets['logo'] }}" alt="Pekegno">
-    @if ($branding['rccm'] !== '')
-      <div class="center rccm">NUMERO RCCM : {{ $branding['rccm'] }}</div>
+    @if ($p['branding']['rccm'] !== '')
+      <div class="center rccm">NUMERO RCCM : {{ $p['branding']['rccm'] }}</div>
     @endif
 
     <div class="center title">CERTIFICAT DE FORMATION</div>
@@ -104,15 +104,15 @@
     <div class="qr"><img src="{{ $p['qr'] }}" alt="QR"></div>
     <div class="qr-hint">Scannez pour vérifier l'authenticité / Scan to verify</div>
 
-    <div class="signatory"><div class="role">{{ $branding['signatory_title'] }}</div></div>
-    @if ($branding['stamp_path'])
-      <img class="stamp" src="{{ $branding['stamp_path'] }}" alt="">
+    <div class="signatory"><div class="role">{{ $p['branding']['signatory_title'] }}</div></div>
+    @if ($p['branding']['stamp_path'])
+      <img class="stamp" src="{{ $p['branding']['stamp_path'] }}" alt="">
     @endif
-    @if ($branding['signature_path'])
-      <img class="signature" src="{{ $branding['signature_path'] }}" alt="">
+    @if ($p['branding']['signature_path'])
+      <img class="signature" src="{{ $p['branding']['signature_path'] }}" alt="">
     @endif
-    @if ($branding['signatory_name'] !== '')
-      <div class="signatory-name">{{ mb_strtoupper($branding['signatory_name']) }}</div>
+    @if ($p['branding']['signatory_name'] !== '')
+      <div class="signatory-name">{{ mb_strtoupper($p['branding']['signatory_name']) }}</div>
     @endif
 
     @if ($p['revoked'])
