@@ -23,8 +23,14 @@ return new class extends Migration
     {
         Schema::table('expenses', function (Blueprint $table) {
             $table->foreignUuid('country_id')->nullable()->after('agency_id')->constrained('countries')->nullOnDelete();
-            $table->uuid('agency_id')->nullable()->change();
         });
+        // agency_id facultatif. Pas de ->change() sur PostgreSQL : il génère du SQL
+        // PostgreSQL 10+ (« identity ») et la production est en 9.6.
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement('ALTER TABLE expenses ALTER COLUMN agency_id DROP NOT NULL');
+        } else {
+            Schema::table('expenses', fn (Blueprint $table) => $table->uuid('agency_id')->nullable()->change());
+        }
         Schema::table('accounting_transactions', function (Blueprint $table) {
             $table->foreignUuid('country_id')->nullable()->after('agency_id')->constrained('countries')->nullOnDelete();
         });
