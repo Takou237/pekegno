@@ -4,6 +4,7 @@ import PublicLayout from '@/layouts/PublicLayout';
 import AccountLayout from '@/layouts/AccountLayout';
 import { ProtectedRoute, GuestRoute } from './guards';
 import { FullPageSpinner } from '@/components/ui/Spinner';
+import { CERTIFICATES_ONLY } from '@/config';
 
 const HomePage = lazy(() => import('@/pages/public/HomePage'));
 const ProductDetailPage = lazy(() => import('@/pages/public/ProductDetailPage'));
@@ -29,7 +30,23 @@ const SuspenseWrapper = ({ children }: { children: React.ReactNode }) => (
   <Suspense fallback={<FullPageSpinner />}>{children}</Suspense>
 );
 
-export const router = createBrowserRouter([
+// Site réduit à la vérification des certificats (voir src/config.ts) : toute
+// autre adresse renvoie vers la recherche de certificat.
+const certificatesOnlyRoutes = [
+  {
+    path: '/',
+    element: <PublicLayout />,
+    children: [
+      { index: true, element: <Navigate to="/verifier-certificat" replace /> },
+      { path: 'verifier-certificat', element: <SuspenseWrapper><CertificateVerificationPage /></SuspenseWrapper> },
+      // Cible du QR code imprime sur chaque certificat.
+      { path: 'verifier-certificat/:number', element: <SuspenseWrapper><CertificateVerificationPage /></SuspenseWrapper> },
+    ],
+  },
+  { path: '*', element: <Navigate to="/verifier-certificat" replace /> },
+];
+
+export const router = createBrowserRouter(CERTIFICATES_ONLY ? certificatesOnlyRoutes : [
   {
     path: '/',
     element: <PublicLayout />,

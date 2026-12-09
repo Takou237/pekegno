@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { applyLanguage, detectInitialLanguage } from '@/i18n';
 import type { SupportedLanguage } from '@/i18n';
 import logoUrl from '@/assets/pekegno-logo.png';
+import { CERTIFICATES_ONLY } from '@/config';
 
 export default function PublicLayout() {
   const { t } = useTranslation();
@@ -41,6 +42,7 @@ export default function PublicLayout() {
                 )}
               </div>
 
+              {!CERTIFICATES_ONLY && (<>
               <Link to="/panier" aria-label={t('nav.cart')} className="relative flex items-center text-gray-600 hover:text-brand-600 transition-colors">
                 <ShoppingCart size={22} />
                 {count > 0 && (
@@ -65,6 +67,7 @@ export default function PublicLayout() {
                   <Link to="/inscription" className="inline-flex items-center px-4 py-2 bg-brand-500 text-white text-sm font-medium rounded-lg hover:bg-brand-600">{t('nav.register')}</Link>
                 </div>
               )}
+              </>)}
             </div>
 
             <button onClick={() => setMobileOpen(!mobileOpen)} className="md:hidden text-gray-600">
@@ -78,6 +81,7 @@ export default function PublicLayout() {
             <Link to="/verifier-certificat" className="flex items-center gap-2 text-sm font-medium text-gray-700" onClick={() => setMobileOpen(false)}>
               <ShieldCheck size={16} /> {t('certificate.verifyLink')}
             </Link>
+            {!CERTIFICATES_ONLY && (<>
             <Link to="/panier" className="flex items-center gap-2 text-sm font-medium text-gray-700" onClick={() => setMobileOpen(false)}>
               <ShoppingCart size={16} /> {t('nav.cart')}{count > 0 ? ` (${count})` : ''}
             </Link>
@@ -92,6 +96,7 @@ export default function PublicLayout() {
                 <Link to="/inscription" className="block text-sm font-medium text-brand-600" onClick={() => setMobileOpen(false)}>{t('nav.register')}</Link>
               </>
             )}
+            </>)}
           </div>
         )}
       </header>
