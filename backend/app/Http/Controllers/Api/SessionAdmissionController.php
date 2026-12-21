@@ -79,7 +79,10 @@ class SessionAdmissionController extends Controller
                     continue;
                 }
                 $rate = $stats['learners'][$participant->formationEnrollment->learner_user_id]['rate'] ?? ($stats['seances'] > 0 ? 0.0 : null);
-                $blockers = $this->certificates->admissionBlockers($stats['seances'], $rate);
+                $blockers = array_merge(
+                    $this->certificates->admissionBlockers($stats['seances'], $rate),
+                    $this->certificates->examBlockers($participant->formationEnrollment),
+                );
                 if ($blockers !== []) {
                     $learner = $participant->formationEnrollment->learner;
                     $refused[] = trim(($learner?->first_name ?? '').' '.($learner?->last_name ?? '')).' : '.$blockers[0];
@@ -99,12 +102,13 @@ class SessionAdmissionController extends Controller
                 $rate = $stats['learners'][$participant->formationEnrollment->learner_user_id]['rate'] ?? ($stats['seances'] > 0 ? 0.0 : null);
 
                 $meetsCriterion = $threshold !== null && $rate !== null && $rate >= $threshold;
+                $examPassed = $this->certificates->examStatus($participant->formationEnrollment)['all_passed'];
                 $admit = $data['mode'] === SessionParticipant::ADMISSION_ATTENDANCE
-                    ? $meetsCriterion
+                    ? $meetsCriterion && $examPassed
                     : isset($chosen[$enrollmentId]);
                 // Sélection mixte : le critère présélectionne, le formateur ajuste.
                 // Admis conforme au critère = « attendance », sinon choix du formateur.
-                $mode = $meetsCriterion ? SessionParticipant::ADMISSION_ATTENDANCE : SessionParticipant::ADMISSION_MANUAL;
+                $mode = ($meetsCriterion && $examPassed) ? SessionParticipant::ADMISSION_ATTENDANCE : SessionParticipant::ADMISSION_MANUAL;
 
                 // Certificat déjà délivré : l'admission ne se retire pas.
                 if (in_array($enrollmentId, $certified, true)) {
@@ -257,10 +261,14 @@ class SessionAdmissionController extends Controller
                 'seances' => $stats['seances'],
                 'rate' => $learnerStats['rate'] ?? ($stats['seances'] > 0 ? 0.0 : null),
                 'admitted' => $p->isAdmitted(),
-                'admission_blockers' => $this->certificates->admissionBlockers(
-                    $stats['seances'],
-                    $learnerStats['rate'] ?? ($stats['seances'] > 0 ? 0.0 : null),
+                'admission_blockers' => array_merge(
+                    $this->certificates->admissionBlockers(
+                        $stats['seances'],
+                        $learnerStats['rate'] ?? ($stats['seances'] > 0 ? 0.0 : null),
+                    ),
+                    $this->certificates->examBlockers($p->formationEnrollment),
                 ),
+                'exam_status' => $this->certificates->examStatus($p->formationEnrollment),
                 'certificate_blockers' => $certificate ? [] : $this->certificates->certificateBlockers($p->formationEnrollment, $p->isAdmitted()),
                 'admitted_at' => $p->admitted_at?->toISOString(),
                 'admitted_by' => $p->admittedBy ? trim($p->admittedBy->first_name.' '.$p->admittedBy->last_name) : null,
