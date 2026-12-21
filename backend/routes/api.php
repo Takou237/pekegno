@@ -35,6 +35,7 @@ use App\Http\Controllers\Api\CashClosingController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\CertificateController;
 use App\Http\Controllers\Api\SessionAdmissionController;
+use App\Http\Controllers\Api\SessionFeedbackController;
 use App\Http\Controllers\Api\CityController;
 use App\Http\Controllers\Api\Client\CartController;
 use App\Http\Controllers\Api\Client\ClientAttendanceController;
@@ -578,6 +579,9 @@ Route::middleware(['auth:sanctum', 'single.session', 'inactivity.logout', 'updat
     Route::put('/training-sessions/{session}/admissions', [SessionAdmissionController::class, 'update'])->middleware('permission:presences.consulter');
     Route::post('/training-sessions/{session}/certificates', [SessionAdmissionController::class, 'issue'])->middleware('permission:certificats.creer');
     Route::get('/training-sessions/{session}/certificates/pdf', [SessionAdmissionController::class, 'pdf'])->middleware('permission:certificats.consulter');
+
+    // Retours de validation des sessions d'une formation (observations et notes 1–5).
+    Route::get('/courses/{course}/session-feedback', [SessionFeedbackController::class, 'index'])->middleware('permission:presences.consulter');
 
     // === Sprint 5 : Contrats ===
     // === Agency — Catégories (D2) ===
