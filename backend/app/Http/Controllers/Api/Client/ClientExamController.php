@@ -146,10 +146,44 @@ class ClientExamController extends Controller
             'deadline_at' => $startedAt->copy()->addMinutes($exam->duration_minutes),
         ]);
 
+        return response()->json($this->presentAttempt($attempt, $exam), 201);
+    }
+
+    #[OA\Get(
+        path: '/api/client/exam-attempts/{attempt}',
+        summary: 'Reprendre une tentative d\'examen en cours',
+        tags: ['Espace client'],
+        security: [['sanctum' => []]],
+        responses: [
+            new OA\Response(response: 200, description: 'Tentative avec questions (sans bonne réponse)'),
+            new OA\Response(response: 403, description: 'Tentative d\'un autre apprenant'),
+            new OA\Response(response: 422, description: 'Tentative déjà soumise'),
+        ]
+    )]
+    public function showAttempt(Request $request, ExamAttempt $attempt): JsonResponse
+    {
+        if ($attempt->learner_user_id !== $request->user()->id) {
+            abort(403, "Cette tentative ne vous appartient pas.");
+        }
+
+        if ($attempt->submitted_at !== null) {
+            return response()->json([
+                'message' => 'Cette tentative a déjà été soumise.',
+            ], 422);
+        }
+
+        $attempt->loadMissing('exam');
+
+        return response()->json($this->presentAttempt($attempt, $attempt->exam));
+    }
+
+    /** @return array<string, mixed> */
+    private function presentAttempt(ExamAttempt $attempt, Exam $exam): array
+    {
         $exam->load(['questions' => fn ($q) => $q->with(['choices' => fn ($c) => $c->select('id', 'question_id', 'position', 'label')])
             ->select('id', 'exam_id', 'position', 'prompt', 'type', 'points')]);
 
-        return response()->json([
+        return [
             'id' => $attempt->id,
             'exam_id' => $exam->id,
             'title' => $exam->title,
@@ -170,7 +204,7 @@ class ClientExamController extends Controller
                     'label' => $choice->label,
                 ])->values()->all(),
             ])->values()->all(),
-        ], 201);
+        ];
     }
 
     #[OA\Post(

@@ -1,5 +1,5 @@
 import { client } from './client';
-import type { Order, Invoice, FormationEnrollment, Attendance, LearnerObservation, LearnerProfile, PaginatedResponse, PaymentProof, Cart } from '@/types';
+import type { Order, Invoice, FormationEnrollment, Attendance, LearnerObservation, LearnerProfile, PaginatedResponse, PaymentProof, Cart, SessionValidation, SessionValidationItem, Exam, ExamAttempt, ExamSubmitResult } from '@/types';
 import type { ClientPrestation } from './agency.api';
 
 export interface CheckoutLine {
@@ -167,6 +167,43 @@ export const clientApi = {
 
   async addObservation(payload: { course_module_id: string; content: string }): Promise<LearnerObservation> {
     const { data } = await client.post('/client/observations', payload);
+    return data;
+  },
+
+  async getSessionValidations(): Promise<SessionValidationItem[]> {
+    const { data } = await client.get('/client/session-validations');
+    return data;
+  },
+
+  async validateSession(payload: {
+    training_session_id: string;
+    content: string;
+    satisfaction: number;
+  }): Promise<SessionValidation> {
+    const { data } = await client.post('/client/session-validations', payload);
+    return data;
+  },
+
+  async getExams(): Promise<Exam[]> {
+    const { data } = await client.get('/client/exams');
+    return data;
+  },
+
+  async startExamAttempt(examId: string): Promise<ExamAttempt> {
+    const { data } = await client.post(`/client/exams/${examId}/attempts`);
+    return data;
+  },
+
+  async getExamAttempt(attemptId: string): Promise<ExamAttempt> {
+    const { data } = await client.get(`/client/exam-attempts/${attemptId}`);
+    return data;
+  },
+
+  async submitExamAttempt(
+    attemptId: string,
+    payload: { answers: { question_id: string; choice_ids: string[] }[] },
+  ): Promise<ExamSubmitResult> {
+    const { data } = await client.post(`/client/exam-attempts/${attemptId}/submit`, payload);
     return data;
   },
 };

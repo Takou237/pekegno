@@ -471,3 +471,74 @@ export interface CertificateVerification {
   qr?: string;
   message?: string;
 }
+
+export interface SessionValidation {
+  id: string;
+  content: string;
+  satisfaction: number;
+  validated_at: string | null;
+}
+
+export interface SessionValidationItem {
+  session_id: string;
+  course_name: string | null;
+  start_at: string | null;
+  end_at: string | null;
+  validation: SessionValidation | null;
+}
+
+export interface ExamOpenAttempt {
+  id: string;
+  attempt_number: number;
+  started_at: string | null;
+  deadline_at: string | null;
+}
+
+export interface Exam {
+  id: string;
+  course_id: string;
+  course_name: string | null;
+  title: string;
+  duration_minutes: number;
+  pass_score: number;
+  max_attempts: number;
+  questions_count: number;
+  attempts_used: number;
+  best_score: number | null;
+  passed: boolean;
+  open_attempt: ExamOpenAttempt | null;
+}
+
+export interface ExamAttemptChoice {
+  id: string;
+  position: number;
+  label: string;
+}
+
+export interface ExamAttemptQuestion {
+  id: string;
+  position: number;
+  prompt: string;
+  type: 'single' | 'multiple';
+  points: number;
+  choices: ExamAttemptChoice[];
+}
+
+export interface ExamAttempt {
+  id: string;
+  exam_id: string;
+  title: string;
+  attempt_number: number;
+  started_at: string | null;
+  deadline_at: string | null;
+  duration_minutes: number;
+  pass_score: number;
+  questions: ExamAttemptQuestion[];
+}
+
+export interface ExamSubmitResult {
+  id: string;
+  score: number;
+  passed: boolean;
+  submitted_at: string | null;
+}

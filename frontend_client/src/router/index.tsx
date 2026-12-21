@@ -22,6 +22,8 @@ const OrdersPage = lazy(() => import('@/pages/account/OrdersPage'));
 const InvoicesPage = lazy(() => import('@/pages/account/InvoicesPage'));
 const FormationsPage = lazy(() => import('@/pages/account/FormationsPage'));
 const LearnerPage = lazy(() => import('@/pages/account/LearnerPage'));
+const SessionsPage = lazy(() => import('@/pages/account/SessionsPage'));
+const ExamsPage = lazy(() => import('@/pages/account/ExamsPage'));
 const ProfilePage = lazy(() => import('@/pages/account/ProfilePage'));
 const PrestationsPage = lazy(() => import('@/pages/account/PrestationsPage'));
 const NotificationsPage = lazy(() => import('@/pages/account/NotificationsPage'));
@@ -75,6 +77,8 @@ export const router = createBrowserRouter(CERTIFICATES_ONLY ? certificatesOnlyRo
       { path: 'factures', element: <SuspenseWrapper><InvoicesPage /></SuspenseWrapper> },
       { path: 'formations', element: <SuspenseWrapper><FormationsPage /></SuspenseWrapper> },
       { path: 'fiche-apprenant', element: <SuspenseWrapper><LearnerPage /></SuspenseWrapper> },
+      { path: 'sessions', element: <SuspenseWrapper><SessionsPage /></SuspenseWrapper> },
+      { path: 'examens', element: <SuspenseWrapper><ExamsPage /></SuspenseWrapper> },
       { path: 'profil', element: <SuspenseWrapper><ProfilePage /></SuspenseWrapper> },
       { path: 'prestations', element: <SuspenseWrapper><PrestationsPage /></SuspenseWrapper> },
       { path: 'notifications', element: <SuspenseWrapper><NotificationsPage /></SuspenseWrapper> },

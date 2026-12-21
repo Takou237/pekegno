@@ -219,6 +219,20 @@ class ClientExamTest extends TestCase
         ])->assertStatus(403);
     }
 
+    public function test_learner_can_resume_open_attempt_without_is_correct(): void
+    {
+        $started = $this->startAttempt();
+
+        $resumed = $this->getJson("/api/client/exam-attempts/{$started['id']}")->assertOk()->json();
+        $this->assertSame($started['id'], $resumed['id']);
+        $this->assertCount(2, $resumed['questions']);
+        $this->assertStringNotContainsString('is_correct', json_encode($resumed));
+
+        $other = User::factory()->create();
+        $this->actingAsClient($other);
+        $this->getJson("/api/client/exam-attempts/{$started['id']}")->assertStatus(403);
+    }
+
     public function test_exam_list_hides_is_correct_and_excludes_drafts(): void
     {
         Exam::create([

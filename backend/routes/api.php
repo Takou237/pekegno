@@ -183,6 +183,7 @@ Route::middleware(['auth:sanctum', 'portal:client'])->group(function () {
     Route::post('/client/session-validations', [ClientSessionValidationController::class, 'store']);
     Route::get('/client/exams', [ClientExamController::class, 'index']);
     Route::post('/client/exams/{exam}/attempts', [ClientExamController::class, 'startAttempt']);
+    Route::get('/client/exam-attempts/{attempt}', [ClientExamController::class, 'showAttempt']);
     Route::post('/client/exam-attempts/{attempt}/submit', [ClientExamController::class, 'submit']);
 
     // 2FA par email du portail client (auto-activation, renvoi, désactivation).

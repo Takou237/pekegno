@@ -1,7 +1,7 @@
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/context/AuthContext';
-import { LayoutDashboard, ShoppingCart, FileText, GraduationCap, BookOpen, UserCircle, LogOut, Menu, X, Globe, Store, Briefcase, Bell } from 'lucide-react';
+import { LayoutDashboard, ShoppingCart, FileText, GraduationCap, BookOpen, UserCircle, LogOut, Menu, X, Globe, Store, Briefcase, Bell, ClipboardCheck, FileQuestion } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { agencyApi } from '@/api/agency.api';
 import { applyLanguage, detectInitialLanguage } from '@/i18n';
@@ -13,6 +13,8 @@ const navItems = [
   { to: '/mon-compte/factures', icon: FileText, labelKey: 'account.invoices' },
   { to: '/mon-compte/formations', icon: GraduationCap, labelKey: 'account.formations' },
   { to: '/mon-compte/fiche-apprenant', icon: BookOpen, labelKey: 'account.learner' },
+  { to: '/mon-compte/sessions', icon: ClipboardCheck, labelKey: 'account.sessions' },
+  { to: '/mon-compte/examens', icon: FileQuestion, labelKey: 'account.exams' },
   { to: '/mon-compte/prestations', icon: Briefcase, labelKey: 'agency.myPrestations' },
   { to: '/mon-compte/notifications', icon: Bell, labelKey: 'agency.notifications' },
   { to: '/mon-compte/profil', icon: UserCircle, labelKey: 'account.profile' },
