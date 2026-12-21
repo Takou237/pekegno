@@ -8,6 +8,7 @@ import { useToast } from '@/hooks/useToast';
 import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
 import { SkeletonTable } from '@/components/ui/Skeleton';
+import { Badge } from '@/components/ui/Badge';
 import type { AdmissionRow, SessionAdmissions } from '@/types/certificate';
 
 function learnerName(row: AdmissionRow): string {
@@ -260,6 +261,7 @@ export default function SessionAdmissionsPage() {
                   <th className="px-5 py-3 font-medium">{t('certificates.learner')}</th>
                   <th className="px-5 py-3 font-medium">{t('admissions.presences')}</th>
                   <th className="px-5 py-3 font-medium">{t('admissions.rate')}</th>
+                  <th className="px-5 py-3 font-medium">{t('admissions.exams')}</th>
                   <th className="px-5 py-3 font-medium">{t('common.status')}</th>
                   <th className="px-5 py-3 font-medium">{t('certificates.title')}</th>
                 </tr>
@@ -267,6 +269,7 @@ export default function SessionAdmissionsPage() {
               <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
                 {data.participants.map((row) => {
                   const checked = selected.has(row.formation_enrollment_id);
+                  const examStatus = row.exam_status;
                   return (
                     <tr key={row.session_participant_id} className="hover:bg-gray-50 dark:hover:bg-gray-800/50">
                       <td className="px-5 py-3">
@@ -293,6 +296,27 @@ export default function SessionAdmissionsPage() {
                               <div className={`h-full ${rateColor(row.rate, thresholdValue)}`} style={{ width: `${Math.min(100, row.rate)}%` }} />
                             </div>
                             <span className="text-xs text-gray-600 dark:text-gray-300">{Math.round(row.rate)} %</span>
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-5 py-3">
+                        {!examStatus || examStatus.published === 0 ? (
+                          <span className="text-gray-400">—</span>
+                        ) : (
+                          <div className="flex flex-col gap-1">
+                            <span className="text-xs text-gray-600 dark:text-gray-300">
+                              {examStatus.passed} / {examStatus.published}
+                            </span>
+                            <Badge variant={examStatus.all_passed ? 'success' : 'warning'}>
+                              {examStatus.all_passed
+                                ? t('admissions.examsPassed')
+                                : t('admissions.examsNotPassed')}
+                            </Badge>
+                            <span className="text-[11px] text-gray-400">
+                              {Object.values(examStatus.best_scores ?? {})
+                                .map((score) => (score === null ? '—' : `${Math.round(score)} %`))
+                                .join(' · ')}
+                            </span>
                           </div>
                         )}
                       </td>

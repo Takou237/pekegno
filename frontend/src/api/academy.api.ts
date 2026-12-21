@@ -70,6 +70,82 @@ export interface SessionModuleTrainerRow {
   trainer: { id: string; first_name: string; last_name: string; email: string | null } | null;
 }
 
+export interface CourseSessionFeedbackRow {
+  session_id: string;
+  start_at: string | null;
+  trainer_name: string | null;
+  validations_count: number;
+  expected_count: number;
+  average_satisfaction: number | null;
+  not_validated: { learner_name: string }[];
+}
+
+export interface CourseSessionFeedbackObservation {
+  session_id: string;
+  learner_name: string;
+  content: string;
+  satisfaction: number;
+  validated_at: string | null;
+}
+
+export interface CourseSessionFeedback {
+  average_satisfaction: number | null;
+  course?: { id: string; name: string; code: string };
+  sessions: CourseSessionFeedbackRow[];
+  observations: CourseSessionFeedbackObservation[];
+}
+
+export type ExamStatus = 'draft' | 'published';
+export type ExamQuestionType = 'single' | 'multiple';
+
+export interface ExamChoice {
+  id: string;
+  position: number;
+  label: string;
+  is_correct: boolean;
+}
+
+export interface ExamQuestion {
+  id: string;
+  position: number;
+  prompt: string;
+  type: ExamQuestionType;
+  points: number;
+  choices: ExamChoice[];
+}
+
+export interface Exam {
+  id: string;
+  course_id: string;
+  title: string;
+  duration_minutes: number;
+  pass_score: number;
+  max_attempts: number;
+  status: ExamStatus;
+  questions: ExamQuestion[];
+  created_at: string | null;
+}
+
+export interface ExamChoicePayload {
+  label: string;
+  is_correct: boolean;
+}
+
+export interface ExamQuestionPayload {
+  prompt: string;
+  type: ExamQuestionType;
+  points?: number;
+  choices: ExamChoicePayload[];
+}
+
+export interface ExamPayload {
+  title: string;
+  duration_minutes: number;
+  pass_score?: number;
+  max_attempts?: number;
+  questions: ExamQuestionPayload[];
+}
+
 export const academyApi = {
   async courses(params: CourseListParams = {}): Promise<Paginated<Course>> {
     const { data } = await client.get<Paginated<Course>>('/courses', { params });
@@ -353,5 +429,32 @@ export const academyApi = {
 
   async removeLearnerObservation(id: string): Promise<void> {
     await client.delete(`/learner-observations/${id}`);
+  },
+
+  // === Retours de session ===
+  async courseSessionFeedback(courseId: string): Promise<CourseSessionFeedback> {
+    const { data } = await client.get<CourseSessionFeedback>(`/courses/${courseId}/session-feedback`);
+    return data;
+  },
+
+  // === Examens ===
+  async courseExams(courseId: string): Promise<Exam[]> {
+    const { data } = await client.get<Exam[]>(`/courses/${courseId}/exams`);
+    return Array.isArray(data) ? data : [];
+  },
+
+  async createExam(courseId: string, payload: ExamPayload): Promise<Exam> {
+    const { data } = await client.post<Exam>(`/courses/${courseId}/exams`, payload);
+    return data;
+  },
+
+  async updateExam(examId: string, payload: ExamPayload): Promise<Exam> {
+    const { data } = await client.put<Exam>(`/exams/${examId}`, payload);
+    return data;
+  },
+
+  async publishExam(examId: string): Promise<Exam> {
+    const { data } = await client.post<Exam>(`/exams/${examId}/publish`);
+    return data;
   },
 };

@@ -34,3 +34,7 @@ export function canEditSessions(user: User | null): boolean {
 export function canDeleteSessions(user: User | null): boolean {
   return hasPermission(user, 'sessions.supprimer');
 }
+
+export function canManageExams(user: User | null): boolean {
+  return hasPermission(user, 'examens.creer');
+}
