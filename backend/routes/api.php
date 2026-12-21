@@ -41,6 +41,7 @@ use App\Http\Controllers\Api\Client\CartController;
 use App\Http\Controllers\Api\Client\ClientAttendanceController;
 use App\Http\Controllers\Api\Client\ClientCheckoutController;
 use App\Http\Controllers\Api\Client\ClientEnrollmentController;
+use App\Http\Controllers\Api\Client\ClientExamController;
 use App\Http\Controllers\Api\Client\ClientInvoiceController;
 use App\Http\Controllers\Api\Client\ClientLearnerController;
 use App\Http\Controllers\Api\Client\ClientLearnerObservationController;
@@ -180,6 +181,9 @@ Route::middleware(['auth:sanctum', 'portal:client'])->group(function () {
     Route::post('/client/observations', [ClientLearnerObservationController::class, 'store']);
     Route::get('/client/session-validations', [ClientSessionValidationController::class, 'index']);
     Route::post('/client/session-validations', [ClientSessionValidationController::class, 'store']);
+    Route::get('/client/exams', [ClientExamController::class, 'index']);
+    Route::post('/client/exams/{exam}/attempts', [ClientExamController::class, 'startAttempt']);
+    Route::post('/client/exam-attempts/{attempt}/submit', [ClientExamController::class, 'submit']);
 
     // 2FA par email du portail client (auto-activation, renvoi, désactivation).
     // Le défi de connexion lui-même reste public : /auth/2fa/login et
