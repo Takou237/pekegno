@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { agencyApi } from '@/api/agency.api';
 import { applyLanguage, detectInitialLanguage } from '@/i18n';
 import logoUrl from '@/assets/pekegno-logo.png';
+import { LEARNER_SPACE_ONLY } from '@/config';
 
 const navItems = [
   { to: '/mon-compte', icon: LayoutDashboard, labelKey: 'account.dashboard', exact: true },
@@ -99,9 +100,11 @@ export default function AccountLayout() {
               <span className="absolute -right-1.5 -top-1.5 min-w-4 rounded-full bg-error-500 px-1 text-center text-[10px] font-semibold leading-4 text-white">{unread}</span>
             )}
           </Link>
-          <Link to="/" className="flex items-center gap-1.5 text-sm font-medium text-brand-600 hover:text-brand-700">
-            <Store size={16} /> {t('account.backToCatalog')}
-          </Link>
+          {!LEARNER_SPACE_ONLY && (
+            <Link to="/" className="flex items-center gap-1.5 text-sm font-medium text-brand-600 hover:text-brand-700">
+              <Store size={16} /> {t('account.backToCatalog')}
+            </Link>
+          )}
           <div className="relative">
             <button onClick={() => applyLanguage(lang === 'fr' ? 'en' : 'fr')} className="flex items-center gap-1 text-sm text-gray-500">
               <Globe size={16} /> {lang.toUpperCase()}
