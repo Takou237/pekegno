@@ -82,6 +82,7 @@ class RoleSeeder extends Seeder
                 $p('prestations', ['consulter', 'creer', 'modifier', 'supprimer', 'valider', 'exporter']),
                 $p('prestation-actions', ['consulter', 'creer', 'modifier', 'supprimer']),
                 $p('equipe-client', ['consulter', 'gerer']),
+                $p('examens', ['consulter', 'creer']),
             ),
             'responsable-departement' => array_merge(
                 $p('prospects', ['consulter', 'creer', 'modifier', 'supprimer']),
@@ -122,6 +123,7 @@ class RoleSeeder extends Seeder
                 $p('prestations', ['consulter', 'creer', 'modifier', 'exporter']),
                 $p('prestation-actions', ['consulter', 'creer', 'modifier', 'supprimer']),
                 $p('equipe-client', ['consulter', 'gerer']),
+                $p('examens', ['consulter', 'creer']),
             ),
             'commercial' => array_merge(
                 $p('prospects', ['consulter', 'creer', 'modifier', 'supprimer']),
@@ -156,6 +158,7 @@ class RoleSeeder extends Seeder
                 $p('prestations', ['consulter', 'creer']),
                 $p('prestation-actions', ['consulter']),
                 $p('equipe-client', ['consulter']),
+                $p('examens', ['consulter']),
             ),
             'caissier' => array_merge(
                 // Le caissier vend au guichet et inscrit des apprenants aux formations :
@@ -237,6 +240,7 @@ class RoleSeeder extends Seeder
                 $p('presences', ['consulter', 'modifier']),
                 $p('modules', ['consulter']),
                 $p('vendeurs', ['consulter']),
+                $p('examens', ['consulter']),
             ),
         ];
 

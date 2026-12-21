@@ -60,6 +60,7 @@ use App\Http\Controllers\Api\CourseCategoryController;
 use App\Http\Controllers\Api\CourseController;
 use App\Http\Controllers\Api\CourseModuleController;
 use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\ExamController;
 use App\Http\Controllers\Api\DepartmentController;
 use App\Http\Controllers\Api\ExpenseController;
 use App\Http\Controllers\Api\ExportController;
@@ -582,6 +583,12 @@ Route::middleware(['auth:sanctum', 'single.session', 'inactivity.logout', 'updat
 
     // Retours de validation des sessions d'une formation (observations et notes 1–5).
     Route::get('/courses/{course}/session-feedback', [SessionFeedbackController::class, 'index'])->middleware('permission:presences.consulter');
+
+    // Examens QCM d'une formation (académie).
+    Route::get('/courses/{course}/exams', [ExamController::class, 'index'])->middleware('permission:examens.consulter');
+    Route::post('/courses/{course}/exams', [ExamController::class, 'store'])->middleware('permission:examens.creer');
+    Route::put('/exams/{exam}', [ExamController::class, 'update'])->middleware('permission:examens.creer');
+    Route::post('/exams/{exam}/publish', [ExamController::class, 'publish'])->middleware('permission:examens.creer');
 
     // === Sprint 5 : Contrats ===
     // === Agency — Catégories (D2) ===
