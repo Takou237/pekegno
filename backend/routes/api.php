@@ -47,6 +47,7 @@ use App\Http\Controllers\Api\Client\ClientOfferSubscriptionController;
 use App\Http\Controllers\Api\Client\ClientOrderController;
 use App\Http\Controllers\Api\Client\ClientPackageSubscriptionController;
 use App\Http\Controllers\Api\Client\ClientPrestationController;
+use App\Http\Controllers\Api\Client\ClientSessionValidationController;
 use App\Http\Controllers\Api\ClientController;
 use App\Http\Controllers\Api\CommercialController;
 use App\Http\Controllers\Api\CommercialReportController;
@@ -175,6 +176,8 @@ Route::middleware(['auth:sanctum', 'portal:client'])->group(function () {
     Route::post('/client/notifications/{notification}/read', [AgencyNotificationController::class, 'markRead']);
     Route::get('/client/observations', [ClientLearnerObservationController::class, 'index']);
     Route::post('/client/observations', [ClientLearnerObservationController::class, 'store']);
+    Route::get('/client/session-validations', [ClientSessionValidationController::class, 'index']);
+    Route::post('/client/session-validations', [ClientSessionValidationController::class, 'store']);
 
     // 2FA par email du portail client (auto-activation, renvoi, désactivation).
     // Le défi de connexion lui-même reste public : /auth/2fa/login et
