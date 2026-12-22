@@ -158,7 +158,6 @@ class RoleSeeder extends Seeder
                 $p('prestations', ['consulter', 'creer']),
                 $p('prestation-actions', ['consulter']),
                 $p('equipe-client', ['consulter']),
-                $p('examens', ['consulter']),
             ),
             'caissier' => array_merge(
                 // Le caissier vend au guichet et inscrit des apprenants aux formations :
