@@ -51,7 +51,7 @@ ALL_ACCOUNTS = [
     ("Chef de département Academy", "Brigitte Ondoa", "michaelkengne7+cd@gmail.com", True, ADMIN,
      "Créer / publier les examens, retours de session, admissions, délivrance des certificats"),
     ("Formateur (formateur de la session démo)", "Eric Tchinda", "mikeyken848+f1@gmail.com", False, ADMIN,
-     "Consulter les examens (sans créer ni publier) via Formations → Examens ; admissions de ses sessions (Sessions → Admissions &amp; certificats) ; pas de délivrance de certificat"),
+     "Créer / modifier / publier les examens des formations qu'il anime (Formations → Examens) ; admissions de ses sessions (Sessions → Admissions &amp; certificats) ; consulte les certificats sans les délivrer"),
     ("Commercial", "Paul Mbida", "kengnem070+v1@gmail.com", False, ADMIN,
      "Retours de session en lecture ; aucun accès aux examens (bonnes réponses), bouton Examens masqué"),
     ("Commercial", "Sarah Nkeng", "kengnem070+v2@gmail.com", False, ADMIN,
@@ -157,13 +157,13 @@ section("B. Examens côté équipe", "Deuxième parcours : création, relecture,
             "Recharger la page.",
         ]),
     ], "Toast <b>« Examen « Examen final — Démo » publié. »</b> ; badge <b>Publié</b> ; les boutons <b>Modifier</b> et <b>Publier</b> disparaissent ; le repli <b>Voir les 2 question(s)</b> reste disponible (avec les bonnes réponses) ; aucun bouton de suppression n'existe. Après rechargement, l'examen reste publié.", ""),
-    ("B6", "Droits du formateur : consultation seule des examens", [
+    ("B6", "Droits du formateur sur les examens de sa formation", [
         (ERIC, [
             "Sur la plateforme, se déconnecter de Michael puis se connecter avec Eric Tchinda (pas de 2FA).",
             "Eric arrive dans son espace formateur (<code>/formateur</code>). Ouvrir le menu <b>Formations</b>.",
             "Sur la carte <b>Formation Démo — Examens en ligne</b>, cliquer le bouton <b>Examens</b>.",
         ]),
-    ], "La page <b>Examens</b> de la formation s'ouvre (adresse <code>/formateur/formations/…/examens</code>) avec la carte <b>Examen final — Démo</b>. Eric peut déplier <b>Voir les 2 question(s)</b>, mais n'a ni <b>Nouvel examen</b>, ni <b>Modifier</b>, ni <b>Publier</b>. Le lien <b>Formations</b> en haut le ramène à la liste de ses formations.", "Se reconnecter ensuite avec Michael (code 2FA par e-mail) pour les tests d'admissions."),
+    ], "La page <b>Examens</b> de la formation s'ouvre (adresse <code>/formateur/formations/…/examens</code>) avec la carte <b>Examen final — Démo</b>. Eric peut déplier <b>Voir les 2 question(s)</b> et voit le bouton <b>Nouvel examen</b> (ne pas cliquer pendant la campagne : un examen de plus changerait les compteurs d'admission). L'examen publié n'a ni <b>Modifier</b> ni <b>Publier</b>, comme pour tout le monde. Le serveur refuse l'écriture sur une formation qu'il n'anime pas. Le lien <b>Formations</b> en haut le ramène à la liste de ses formations.", "Se reconnecter ensuite avec Michael (code 2FA par e-mail) pour les tests d'admissions."),
     ("B7", "Admissions : examen non réussi affiché et bloquant", [
         (MICHAEL_NO_TFA, [
             "Menu <b>Certificats</b> → bouton <b>Admissions &amp; certificats</b> → sélectionner la formation <b>Formation Démo — Examens en ligne</b> puis la session du <b>18/12/2026 → 21/12/2026</b> → <b>Confirmer</b>.<br><span class=small>Autre chemin : menu <b>Sessions</b>, puis icône <b>Award</b> (infobulle « Admissions &amp; certificats ») sur la ligne de la session.</span>",
@@ -265,7 +265,7 @@ section("D. Admissions et certificats après réussite", "Quatrième parcours : 
         (ERIC, [
             "Se déconnecter de Michael, se connecter en Eric Tchinda (pas de 2FA), ouvrir le menu <b>Sessions</b> de son espace formateur → ligne <b>Formation Démo — Examens en ligne</b> → colonne <b>Actions</b> → lien <b>Admissions &amp; certificats</b> (il est le formateur de la session ; le même lien figure dans le tableau du <b>Tableau de bord</b>).",
         ]),
-    ], "Eric peut consulter la page et voit les contrôles d'admission (<b>Cocher ceux à 70 % et plus</b>, <b>Enregistrer les admis</b>) car il est le formateur de la session. Le bouton <b>Délivrer les certificats</b> est absent (il n'a pas la permission <code>certificats.creer</code>). Les boutons <b>Télécharger tous (PDF)</b> et <b>Imprimer (A4)</b> sont présents et actifs puisqu'un certificat est délivré. Les statuts et références sont identiques à ceux vus par Michael.", "Ne modifiez pas les cases ni n'enregistrez en Eric. Se reconnecter en Michael si vous poursuivez la campagne."),
+    ], "Eric peut consulter la page et voit les contrôles d'admission (<b>Cocher ceux à 70 % et plus</b>, <b>Enregistrer les admis</b>) car il est le formateur de la session. Le bouton <b>Délivrer les certificats</b> est absent (il n'a pas la permission <code>certificats.creer</code>). Les boutons <b>Télécharger tous (PDF)</b> et <b>Imprimer (A4)</b> sont présents et fonctionnent (il a le droit de consulter les certificats). Sa fiche apprenant (menu <b>Apprenants</b> → Jeanne) liste le certificat sans message « droits nécessaires » et affiche une progression de <b>100 % (2/2 séances)</b>. Les statuts et références sont identiques à ceux vus par Michael.", "Ne modifiez pas les cases ni n'enregistrez en Eric. Se reconnecter en Michael si vous poursuivez la campagne."),
 ])
 
 
@@ -304,7 +304,7 @@ section("F. Droits par rôle (optionnel, lecture seule)", "Contrôles rapides av
             "Se connecter (code 2FA reçu par e-mail dans <code>michaelkengne7@gmail.com</code>).",
             "<b>Formations</b> → <b>Formation Démo — Examens en ligne</b> → <b>Examens</b>, puis revenir et ouvrir <b>Retours de session</b>.",
         ]),
-    ], "Page Examens : bouton <b>Nouvel examen</b> présent (ne pas cliquer), examen <b>Examen final — Démo</b> badge <b>Publié</b> sans Modifier/Publier. Page Retours de session : mêmes chiffres que ceux vus par Michael.", ""),
+    ], "Page Examens : bouton <b>Nouvel examen</b> présent (ne pas cliquer), examen <b>Examen final — Démo</b> badge <b>Publié</b> sans Modifier/Publier. Page Retours de session : mêmes chiffres que ceux vus par Michael.", "Même résultat attendu avec Alain Fotso (chef d'agence)."),
     ("F2", "Commercial : pas d'accès aux examens", [
         (F_PAUL, [
             "Se connecter (pas de 2FA), puis <b>Formations</b> → <b>Formation Démo — Examens en ligne</b>.",
@@ -422,7 +422,7 @@ def render():
 <tr><td>Synthèse des retours côté équipe</td><td>A2, A3</td><td>Compteurs, moyenne agrégée (4.5 / 5), liste des non-validées, observations</td></tr>
 <tr><td>Création, relecture et modification d'un examen</td><td>B1, B2, B3</td><td>Brouillon, 2 questions, bonnes réponses, validation des champs, modification persistante</td></tr>
 <tr><td>Publication et visibilité apprenant</td><td>B4, B5, C1</td><td>Brouillon invisible ; publié visible avec durée, seuil, tentatives, meilleure note</td></tr>
-<tr><td>Droits liés aux examens et admissions</td><td>B6, D6</td><td>Formateur : consultation des examens ; peut admettre ; ne peut pas créer d'examen ni délivrer de certificat</td></tr>
+<tr><td>Droits liés aux examens et admissions</td><td>B6, D6</td><td>Formateur : crée et publie les examens de ses formations ; peut admettre ; consulte les certificats sans les délivrer</td></tr>
 <tr><td>Critère de réussite bloquant l'admission</td><td>B7, B8, D1, D2, D5</td><td>Non réussi = admission refusée serveur ; réussite = admission possible ; Amina reste bloquée</td></tr>
 <tr><td>Passage d'un examen QCM en ligne</td><td>C1–C5</td><td>Échec 0 %, reprise avec minuteur conservé, barème tout-ou-rien 66.67 %, tentatives épuisées</td></tr>
 <tr><td>Minuteur et remise automatique</td><td>C6 (optionnel)</td><td>Remise automatique à 00:00, score 0 %, tentative consommée</td></tr>
