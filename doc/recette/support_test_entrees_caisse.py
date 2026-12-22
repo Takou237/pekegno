@@ -64,7 +64,7 @@ section("A. Circuit complet d'une entrée", "Les tests A s'enchaînent sur la m�
             "Menu <b>Comptabilité</b> → onglet <b>Entrées à valider</b> → <b>Encaisser</b> sur l'entrée validée.",
             "Dans la fenêtre <b>Encaisser</b>, ouvrir la liste <b>Caisse d'encaissement</b>, puis <b>Confirmer</b>.",
         ]),
-    ], "Seule la caisse <b>C · Caisse Espèces</b> est proposée (pas O, M ni B). Toast <b>« Entrée encaissée. »</b> ; statut <b>Encaissée</b>. <b>Caisses du jour</b> : le solde théorique de C a augmenté de <b>25 000 FCFA</b> (ligne Entrées). <b>Comptabilité → Écritures</b>, recherche <code>ENT-</code> : écriture de recette <b>Entrée ENT-… — Formations</b>, 25 000 FCFA, caisse C.", "Vérifié le 22/12 sur ENT-00001 : caisse C de 450 000 à 475 000 FCFA."),
+    ], "Seule la caisse <b>C · Caisse Espèces</b> est proposée (pas O, M ni B). Toast <b>« Entrée encaissée. »</b> ; statut <b>Encaissée</b>. <b>Caisses du jour</b> : le solde théorique de C a augmenté de <b>25 000 FCFA</b> (ligne Entrées). <b>Comptabilité → Écritures</b>, recherche <code>ENT-</code> : écriture de recette <b>Entrée ENT-… — Formations</b>, 25 000 FCFA, caisse C. Vue par le chef d'agence, cette écriture n'a ni crayon ni corbeille : elle se gère depuis l'entrée (le serveur refuse aussi : <b>« Cette écriture vient du circuit des entrées : modifiez l'entrée elle-même. »</b>).", "Vérifié le 22/12 sur ENT-00001 : caisse C de 450 000 à 475 000 FCFA."),
     ("A5", "Le chef clôture l'entrée", [
         (CHEF, ["Onglet <b>Entrées à valider</b> → <b>Clôturer</b> sur l'entrée encaissée."]),
     ], "Toast <b>« Entrée clôturée. »</b> ; statut <b>Clôturée</b> ; plus aucun bouton de circuit sur la ligne.", ""),
