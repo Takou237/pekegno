@@ -18,6 +18,7 @@ import { useTranslation } from 'react-i18next';
 import {
   academyApi,
   type Course,
+  type CourseSessionFeedbackObservation,
   type Learner,
   type SessionStatus,
   type TrainingSession,
@@ -154,6 +155,7 @@ export default function CourseDetailPage() {
   const [modules, setModules] = useState<CourseModuleType[]>([]);
   const [learners, setLearners] = useState<FormationEnrollment[]>([]);
   const [observations, setObservations] = useState<LearnerObservation[]>([]);
+  const [sessionObservations, setSessionObservations] = useState<CourseSessionFeedbackObservation[]>([]);
   const [tab, setTab] = useState<Tab>('sessions');
 
   const [sessionFormOpen, setSessionFormOpen] = useState(false);
@@ -201,7 +203,7 @@ export default function CourseDetailPage() {
     setIsLoading(true);
     setLoadError(null);
     try {
-      const [courseData, sessionsData, modulesData, learnersData, observationsData] = await Promise.all([
+      const [courseData, sessionsData, modulesData, learnersData, observationsData, feedbackData] = await Promise.all([
         academyApi.getCourse(courseId),
         // Pas de filtre agency_id : une formation globale peut avoir ses sessions
         // dans une autre agence (même logique que la modale d'inscription).
@@ -209,18 +211,22 @@ export default function CourseDetailPage() {
         academyApi.modules(courseId),
         academyApi.courseLearners(courseId),
         academyApi.learnerObservations({ course_id: courseId, per_page: 50 }),
+        canViewSessionFeedback(user)
+          ? academyApi.courseSessionFeedback(courseId).catch(() => null)
+          : Promise.resolve(null),
       ]);
       setCourse(courseData);
       setSessions(sessionsData.data);
       setModules(modulesData);
       setLearners(learnersData);
       setObservations(observationsData.data ?? []);
+      setSessionObservations(feedbackData?.observations ?? []);
     } catch (error) {
       setLoadError(extractErrorMessage(error, t('academy.loadFailed')));
     } finally {
       setIsLoading(false);
     }
-  }, [courseId, agencyId, t]);
+  }, [courseId, agencyId, t, user]);
 
   useEffect(() => {
     load();
@@ -648,7 +654,7 @@ export default function CourseDetailPage() {
             <Icon className="h-4 w-4" />
             {label}
             <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-500 dark:bg-gray-800 dark:text-gray-400">
-              {key === 'sessions' ? stats.sessions_count : key === 'learners' ? stats.learners_count : key === 'modules' ? stats.modules_count : observations.length}
+              {key === 'sessions' ? stats.sessions_count : key === 'learners' ? stats.learners_count : key === 'modules' ? stats.modules_count : observations.length + sessionObservations.length}
             </span>
           </button>
         ))}
@@ -875,9 +881,34 @@ export default function CourseDetailPage() {
 
       {tab === 'observations' && (
         <div className="flex flex-col gap-3">
-          {observations.length === 0 ? (
+          {observations.length === 0 && sessionObservations.length === 0 && (
             <p className="p-6 text-center text-sm text-gray-500 dark:text-gray-400">{t('academy.noObservations')}</p>
-          ) : (
+          )}
+          {sessionObservations.length > 0 && (
+            <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-100">{t('feedback.observationsTitle')}</h3>
+          )}
+          {sessionObservations.map((observation, index) => (
+            <div
+              key={`${observation.session_id}-${observation.validated_at}-${index}`}
+              className="rounded-xl border border-gray-100 bg-white p-4 dark:border-gray-800 dark:bg-gray-900"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm font-medium text-gray-800 dark:text-gray-100">{observation.learner_name || '—'}</span>
+                <Badge variant={observation.satisfaction >= 4 ? 'success' : observation.satisfaction >= 3 ? 'warning' : 'error'}>
+                  {observation.satisfaction} / 5
+                </Badge>
+              </div>
+              <p className="mt-2 whitespace-pre-line text-sm text-gray-700 dark:text-gray-300">{observation.content}</p>
+              <p className="mt-2 text-xs text-gray-400">
+                {t('feedback.sessionOf')} {formatDate(sessions.find((s) => s.id === observation.session_id)?.start_at ?? null)}
+                {observation.validated_at ? ` · ${new Date(observation.validated_at).toLocaleString(currentLocale())}` : ''}
+              </p>
+            </div>
+          ))}
+          {observations.length > 0 && sessionObservations.length > 0 && (
+            <h3 className="mt-2 text-sm font-semibold text-gray-800 dark:text-gray-100">{t('academy.trainerObservations')}</h3>
+          )}
+          {observations.length > 0 && (
             observations.map((observation) => (
               <div
                 key={observation.id}

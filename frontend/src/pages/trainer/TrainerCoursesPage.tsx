@@ -1,10 +1,13 @@
-import { BookOpen, Layers } from 'lucide-react';
+import { BookOpen, ClipboardList, Layers } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useOutletContext } from 'react-router-dom';
+import { Link, useOutletContext } from 'react-router-dom';
+import { useAuth } from '@/hooks/useAuth';
+import { canViewExams } from '@/utils/academyPermissions';
 import type { TrainerContextValue } from './TrainerLayout';
 
 export default function TrainerCoursesPage() {
   const { t } = useTranslation();
+  const { user } = useAuth();
   const { data, courses } = useOutletContext<TrainerContextValue>();
 
   return (
@@ -28,6 +31,15 @@ export default function TrainerCoursesPage() {
               <div key={course.id} className="rounded-xl border border-gray-100 p-4 dark:border-gray-800">
                 <p className="font-medium text-gray-800 dark:text-gray-100">{course.name}</p>
                 <p className="mt-0.5 text-xs text-gray-400">{course.code}</p>
+                {canViewExams(user) && (
+                  <Link
+                    to={`${course.id}/examens`}
+                    className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:border-brand-300 hover:text-brand-600 dark:border-gray-700 dark:text-gray-300"
+                  >
+                    <ClipboardList className="h-3.5 w-3.5" />
+                    {t('examsPage.title')}
+                  </Link>
+                )}
               </div>
             ))}
           </div>

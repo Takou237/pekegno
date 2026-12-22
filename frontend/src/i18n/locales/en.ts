@@ -2911,6 +2911,7 @@ export default {
     noCourseProgress: 'No courses in progress.',
     observations: 'Observations',
     noObservations: 'No observations.',
+    trainerObservations: 'Staff observations',
     addObservationPlaceholder: 'Add an observation…',
     trainersUnique: 'Distinct trainers',
     learner: 'Learner',

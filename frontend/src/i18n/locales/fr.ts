@@ -2922,6 +2922,7 @@ export default {
     noCourseProgress: 'Aucune formation en cours.',
     observations: 'Observations',
     noObservations: 'Aucune observation.',
+    trainerObservations: 'Observations de l’équipe',
     addObservationPlaceholder: 'Ajouter une observation…',
     trainersUnique: 'Formateurs distincts',
     learner: 'Apprenant',

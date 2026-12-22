@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Check, ClipboardList, Pencil, Plus, Send, Trash2 } from 'lucide-react';
 import {
@@ -69,6 +69,7 @@ export default function CourseExamsPage() {
   const { user } = useAuth();
   const { showToast } = useToast();
   const { departmentId, courseId } = useParams<{ departmentId: string; courseId: string }>();
+  const { pathname } = useLocation();
   const canManage = canManageExams(user);
 
   const [course, setCourse] = useState<Course | null>(null);
@@ -350,7 +351,9 @@ export default function CourseExamsPage() {
 
   if (isLoading && !course) return <SkeletonTable rows={5} />;
 
-  const backLink = `/departments/${departmentId}/courses/${courseId}`;
+  const backLink = departmentId
+    ? `/departments/${departmentId}/courses/${courseId}`
+    : pathname.replace(/\/[^/]+\/examens\/?$/, '');
 
   return (
     <div className="flex flex-col gap-6">

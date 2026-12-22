@@ -248,6 +248,7 @@ export const router = createBrowserRouter([
             children: [
               { index: true, element: page(<TrainerOverviewPage />, dashboard) },
               { path: 'formations', element: page(<TrainerCoursesPage />, cards) },
+              { path: 'formations/:courseId/examens', element: page(<CourseExamsPage />, table) },
               { path: 'apprenants', element: page(<TrainerLearnersPage />, table) },
               { path: 'apprenants/:learnerId', element: page(<AcademyLearnerDetailPage asTrainer />, detail) },
               { path: 'sessions', element: page(<TrainerSessionsPage />, table) },
@@ -266,6 +267,7 @@ export const router = createBrowserRouter([
             children: [
               { index: true, element: page(<TrainerOverviewPage />, dashboard) },
               { path: 'formations', element: page(<TrainerCoursesPage />, cards) },
+              { path: 'formations/:courseId/examens', element: page(<CourseExamsPage />, table) },
               { path: 'apprenants', element: page(<TrainerLearnersPage />, table) },
               { path: 'apprenants/:learnerId', element: page(<AcademyLearnerDetailPage asTrainer />, detail) },
               { path: 'sessions', element: page(<TrainerSessionsPage />, table) },
