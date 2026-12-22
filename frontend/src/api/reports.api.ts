@@ -65,6 +65,7 @@ export interface SubscriptionsReportResponse {
   totals: {
     subscriptions: number;
     active: number;
+    active_contracts: number;
     renewed: number;
     cancelled: number;
     expired: number;
@@ -88,6 +89,8 @@ export interface CustomersReportResponse {
   by_city: Array<{ city: string; count: number }>;
   top_clients: Array<{ client_id: string; client: string; turnover: number; orders: number }>;
   by_commercial: Array<{ commercial_id: string; commercial: string; turnover: number; orders: number }>;
+  /** Pays et villes des fiches clients, pour les filtres. */
+  place_options?: { countries: string[]; cities: string[] };
 }
 
 export type ComparisonDimension = 'country' | 'city' | 'agency';
@@ -184,7 +187,8 @@ export interface CommercialMonthlyResponse {
   };
 }
 
-export type SalesTrackingType = 'academy' | 'agency';
+/** Branche de la ligne (règle commune SaleBranch côté serveur). */
+export type SalesTrackingType = 'academy' | 'agency' | 'store' | 'studio' | 'other';
 
 export type SalesTrackingStatus = 'unpaid' | 'partial' | 'paid';
 
@@ -198,11 +202,14 @@ export interface SalesTrackingLine {
   city: string;
   activity: string;
   type: SalesTrackingType;
+  branch?: 'academy' | 'agency' | 'store' | 'studio' | null;
   quantity: number;
   billed: number;
   paid: number;
   balance: number;
   status: SalesTrackingStatus;
+  /** B14 : devise de l'agence de la facture. */
+  currency_code?: string;
 }
 
 export interface SalesTrackingTotals {
@@ -211,6 +218,8 @@ export interface SalesTrackingTotals {
   received: number;
   balance_due: number;
   collection_rate: number;
+  /** B14 : devise des totaux (celle du groupe si plusieurs devises). */
+  currency_code?: string;
 }
 
 export interface SalesTrackingResponse {
@@ -233,6 +242,23 @@ export interface SalesTrackingParams {
   search?: string;
   page?: number;
   per_page?: number;
+}
+
+export interface EventProfitabilityRow {
+  service_id: string;
+  name: string | null;
+  agency: string | null;
+  tickets: number;
+  revenue: number;
+  expenses: number;
+  margin: number;
+  margin_rate: number | null;
+}
+
+export interface EventProfitabilityResponse {
+  period: { from: string; to: string };
+  rows: EventProfitabilityRow[];
+  totals: { revenue: number; expenses: number; margin: number };
 }
 
 export const reportsApi = {
@@ -265,13 +291,19 @@ export const reportsApi = {
     return data;
   },
 
-  async customers(params: ReportDateParams & { agency_id?: string; country_id?: string; limit?: number } = {}): Promise<CustomersReportResponse> {
+  async customers(params: ReportDateParams & { agency_id?: string; country_id?: string; country?: string; city?: string; limit?: number } = {}): Promise<CustomersReportResponse> {
     const { data } = await client.get<CustomersReportResponse>('/reports/customers', { params });
     return data;
   },
 
   async comparison(params: ReportDateParams & { dimension?: ComparisonDimension; agency_id?: string; country_id?: string } = {}): Promise<ComparisonReportResponse> {
     const { data } = await client.get<ComparisonReportResponse>('/reports/comparison', { params });
+    return data;
+  },
+
+  /** T3.14 — rentabilité des événements (séminaires vendus). */
+  async events(params: ReportDateParams & { agency_id?: string } = {}): Promise<EventProfitabilityResponse> {
+    const { data } = await client.get<EventProfitabilityResponse>('/reports/events', { params });
     return data;
   },
 };

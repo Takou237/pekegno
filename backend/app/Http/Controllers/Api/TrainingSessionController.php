@@ -13,6 +13,7 @@ use App\Models\FormationEnrollment;
 use App\Models\TrainingSession;
 use App\Services\ScopeService;
 use App\Services\TrainerAssignmentService;
+use App\Support\AttendanceStats;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -31,6 +32,14 @@ class TrainingSessionController extends Controller
     /** Réduit la requête au périmètre organisationnel : sessions des agences autorisées (une session hérite de l'agence de son cours sinon de la sienne). */
     private function scopeQuery(Request $request, $query)
     {
+        // Formateur : seulement ses sessions (animées, ou d'une formation dont
+        // un module lui est confié), quelle que soit l'agence.
+        if ($request->user()?->role?->name === 'formateur') {
+            $trainer = \App\Models\Trainer::forUser($request->user());
+
+            return $query->whereIn('training_sessions.id', $trainer ? $trainer->accessibleSessionIds() : []);
+        }
+
         // Les sessions sont demandées pour une formation précise (course_id) :
         // le périmètre est déjà porté par ce choix, on n'applique pas le scope
         // d'agence (indispensable pour une formation d'un autre pays).
@@ -74,7 +83,7 @@ class TrainingSessionController extends Controller
             ->withCount(['participants as enrollments_count' => fn ($q) => $q->whereNot('status', 'cancelled')])
             ->when($request->course_id, fn ($q, $v) => $q->where('course_id', $v))
             ->when($request->agency_id, fn ($q, $v) => $q->where('agency_id', $v))
-            ->when($request->status, fn ($q, $v) => $q->where('status', $v))
+            ->when($request->status, fn ($q, $v) => $q->withEffectiveStatus($v))
             ->when($request->from, fn ($q, $v) => $q->where('start_at', '>=', $v))
             ->when($request->to, fn ($q, $v) => $q->where('start_at', '<=', $v.' 23:59:59'));
 
@@ -163,8 +172,13 @@ class TrainingSessionController extends Controller
             new OA\Response(response: 404, description: 'Session non trouvée'),
         ]
     )]
-    public function show(TrainingSession $trainingSession): TrainingSessionResource
+    public function show(Request $request, TrainingSession $trainingSession): TrainingSessionResource
     {
+        if ($request->user()?->role?->name === 'formateur') {
+            $trainer = \App\Models\Trainer::forUser($request->user());
+            abort_unless($trainer && in_array($trainingSession->id, $trainer->accessibleSessionIds(), true), 404);
+        }
+
         return new TrainingSessionResource(
             $trainingSession
                 ->load(['course', 'trainer', 'agency'])
@@ -269,15 +283,19 @@ class TrainingSessionController extends Controller
             ->orderBy('name')
             ->get();
 
-        $courses->each(function (Course $course) use ($from, $to) {
+        // Cumul du taux de présence du périmètre (B22) : le front affiche la valeur
+        // du serveur au lieu de recalculer présents / pointages de son côté.
+        $attendancePresent = 0;
+        $attendanceExpected = 0;
+
+        $courses->each(function (Course $course) use ($from, $to, &$attendancePresent, &$attendanceExpected) {
             $sessions = $course->sessions()->withTrashed()
                 ->when($from, fn ($q, $v) => $q->where('start_at', '>=', $v))
                 ->when($to, fn ($q, $v) => $q->where('start_at', '<=', $v.' 23:59:59'))
                 ->get();
-            $sessionIds = $sessions->pluck('id');
-
             $activeEnrollments = FormationEnrollment::where('course_id', $course->id)
                 ->active()
+                ->with('invoice:id,total_amount,cancelled_at')
                 ->when($from, fn ($q, $v) => $q->whereDate('enrolled_at', '>=', $v))
                 ->when($to, fn ($q, $v) => $q->whereDate('enrolled_at', '<=', $v))
                 ->get();
@@ -285,18 +303,14 @@ class TrainingSessionController extends Controller
             $enrolled = $activeEnrollments->count();
             $completed = $activeEnrollments->where('status', 'completed')->count();
 
-            $attendanceStatuses = $sessionIds->isNotEmpty()
-                ? Attendance::whereIn('training_session_id', $sessionIds)->pluck('status')
-                : collect();
+            // B22 : présents / attendus sur les séances passées, formule et
+            // attendus uniques (AttendanceStats), comme les deux autres écrans.
+            $attendance = AttendanceStats::compute($sessions);
 
-            $present = $attendanceStatuses->filter(fn ($status) => $status === Attendance::STATUS_PRESENT)->count();
-            $marked = $attendanceStatuses->count();
+            $attendancePresent += $attendance['present'];
+            $attendanceExpected += $attendance['expected'];
 
-            $revenue = $sessions->sum(function ($session) use ($enrolled, $course) {
-                $price = $session->price !== null ? (float) $session->price : (float) ($course->price ?? 0);
-
-                return $enrolled * $price;
-            });
+            $revenue = \App\Services\AcademyReportService::enrollmentsRevenue($activeEnrollments, $course);
 
             $course->training_report = [
                 'sessions_count' => $sessions->count(),
@@ -305,9 +319,10 @@ class TrainingSessionController extends Controller
                 'enrollments_total' => $enrolled,
                 'enrollments_enrolled' => $enrolled,
                 'enrollments_completed' => $completed,
-                'attendance_count' => $present,
-                'attendance_marked' => $marked,
-                'attendance_rate' => $marked > 0 ? round($present / $marked * 100, 1) : 0,
+                'attendance_count' => $attendance['present'],
+                'attendance_expected' => $attendance['expected'],
+                'attendance_marked' => $attendance['marked'],
+                'attendance_rate' => $attendance['rate'],
                 'potential_revenue' => round($revenue, 2),
             ];
         });
@@ -330,6 +345,11 @@ class TrainingSessionController extends Controller
                 'sessions' => $courses->sum(fn ($c) => $c->training_report['sessions_count']),
                 'enrollments' => $courses->sum(fn ($c) => $c->training_report['enrollments_total']),
                 'potential_revenue' => round($courses->sum(fn ($c) => $c->training_report['potential_revenue']), 2),
+                // null = aucune séance passée à attendre (« pas de donnée »).
+                'attendance_expected' => $attendanceExpected,
+                'attendance_rate' => $attendanceExpected > 0
+                    ? min(100.0, round($attendancePresent / $attendanceExpected * 100, 1))
+                    : null,
             ],
         ]);
     }

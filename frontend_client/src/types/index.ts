@@ -450,3 +450,95 @@ export interface PublicPackage {
   agencies: PublicPackageAgency[];
   agency_count: number;
 }
+
+/** Reponse de la verification publique d'un certificat. */
+export interface CertificateVerification {
+  valid: boolean;
+  status?: 'issued' | 'revoked';
+  /** Statut calcule : valide, expire (au-dela de 3 ans) ou revoque. */
+  validity_status?: 'issued' | 'expired' | 'revoked';
+  number?: string;
+  issued_on?: string | null;
+  expires_on?: string | null;
+  mention?: string | null;
+  revoked_reason?: string | null;
+  learner?: string | null;
+  course?: string | null;
+  period?: { from: string | null; to: string | null };
+  site?: string | null;
+  verification_url?: string;
+  /** QR code (SVG en data URI) qui mene a cette page de verification. */
+  qr?: string;
+  message?: string;
+}
+
+export interface SessionValidation {
+  id: string;
+  content: string;
+  satisfaction: number;
+  validated_at: string | null;
+}
+
+export interface SessionValidationItem {
+  session_id: string;
+  course_name: string | null;
+  start_at: string | null;
+  end_at: string | null;
+  validation: SessionValidation | null;
+}
+
+export interface ExamOpenAttempt {
+  id: string;
+  attempt_number: number;
+  started_at: string | null;
+  deadline_at: string | null;
+}
+
+export interface Exam {
+  id: string;
+  course_id: string;
+  course_name: string | null;
+  title: string;
+  duration_minutes: number;
+  pass_score: number;
+  max_attempts: number;
+  questions_count: number;
+  attempts_used: number;
+  best_score: number | null;
+  passed: boolean;
+  open_attempt: ExamOpenAttempt | null;
+}
+
+export interface ExamAttemptChoice {
+  id: string;
+  position: number;
+  label: string;
+}
+
+export interface ExamAttemptQuestion {
+  id: string;
+  position: number;
+  prompt: string;
+  type: 'single' | 'multiple';
+  points: number;
+  choices: ExamAttemptChoice[];
+}
+
+export interface ExamAttempt {
+  id: string;
+  exam_id: string;
+  title: string;
+  attempt_number: number;
+  started_at: string | null;
+  deadline_at: string | null;
+  duration_minutes: number;
+  pass_score: number;
+  questions: ExamAttemptQuestion[];
+}
+
+export interface ExamSubmitResult {
+  id: string;
+  score: number;
+  passed: boolean;
+  submitted_at: string | null;
+}

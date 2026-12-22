@@ -17,11 +17,12 @@ import { CountryDeployPicker } from '@/components/countries/CountryDeployPicker'
 import type { Category } from '@/types/category';
 import type { Agency } from '@/types/agency';
 import type { CountryStat } from '@/types/stats';
-import type { Service, ServicePayload, ServiceCommissionType } from '@/types/service';
+import type { Service, ServicePayload, ServiceCommissionType, Branch } from '@/types/service';
 
 interface ServiceFormState {
   name: string;
   category_id: string;
+  branch: Branch | '';
   agency_id: string;
   price: string;
   bonus_fixed: string;
@@ -39,6 +40,7 @@ function emptyForm(categoryId: string, agencyId = ''): ServiceFormState {
   return {
     name: '',
     category_id: categoryId,
+    branch: '',
     agency_id: agencyId,
     price: '',
     bonus_fixed: '',
@@ -136,6 +138,7 @@ export function ServiceFormModal({
           ? {
               name: source.name,
               category_id: source.category_id,
+              branch: (source.branch as Branch | null) ?? '',
               agency_id: source.agency_id,
               price: source.price,
               bonus_fixed: source.bonus_fixed ?? '',
@@ -185,6 +188,7 @@ export function ServiceFormModal({
     return {
       name: form.name.trim(),
       category_id: form.category_id,
+      // branch non envoyé : le serveur garde la branche par défaut (Store).
       // En création, pas de choix d'agence : seule l'agence de la page (si on
       // est sur une agence) est ajoutée aux agences des pays cochés.
       agency_id: isEditing ? form.agency_id : agencyId || undefined,
@@ -272,6 +276,9 @@ export function ServiceFormModal({
               </option>
             ))}
           </Select>
+          {/* Champ « Branche » retiré (11/11) : tout service créé ici relève du
+              Store ; sa catégorie est sa rubrique. Le serveur applique la branche
+              par défaut. */}
         </div>
 
         {isEditing && (

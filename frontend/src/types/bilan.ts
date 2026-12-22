@@ -15,6 +15,26 @@ export interface BilanExpenseLine {
   total: number;
 }
 
+/** Caisse d'une agence sur la journée (cahier §2) : calculée depuis ses mouvements. */
+export interface BilanTreasuryAccount {
+  id: string;
+  agency_id: string;
+  code: string | null;
+  name: string;
+  type: string;
+  opening: number;
+  in: number;
+  out: number;
+  transfer_in: number;
+  transfer_out: number;
+  /** Solde théorique : opening + in − out + transfer_in − transfer_out. */
+  closing: number;
+  /** Clôture du jour, si elle a été faite. */
+  closing_status: 'closed' | 'validated' | null;
+  counted: number | null;
+  difference: number | null;
+}
+
 export interface BilanAgency {
   date: string;
   agency_id: string | null;
@@ -36,11 +56,17 @@ export interface BilanAgency {
   momo_total: number;
   mobile_total: number;
   bank_total: number;
+  /** Une ligne par moyen de paiement (= par caisse). */
+  by_method?: { key: string; label: string; total: number }[];
   total_received: number;
   expense_total: number;
   expenses_by_category: BilanExpenseLine[];
+  /** Agence / groupe : total des caisses en début et fin de journée. Département : encaissé − dépenses cumulés. */
   solde_initial: number;
   solde_final: number;
+  treasury_accounts?: BilanTreasuryAccount[];
+  /** B14 : devise des montants (agence, ou groupe en vue multi-agences). */
+  currency_code?: string;
 }
 
 export interface DailyBilan extends BilanAgency {
@@ -56,6 +82,7 @@ export interface DailyBilan extends BilanAgency {
     total_mobile: number;
     total_bank: number;
     total_depenses: number;
+    total_solde_initial: number;
     total_solde_final: number;
   };
 }
@@ -67,6 +94,9 @@ export interface BilanPeriod {
   agency: { id: string; name: string } | null;
   sale_categories?: string[];
   days: BilanAgency[];
+  currency_code?: string;
+  /** B5 : flux additionnés ; soldes = premier solde initial et dernier solde final. */
+  totals?: { total_ventes_amount: number; total_received: number; expense_total: number; solde_initial: number; solde_final: number };
 }
 
 export type BilanParams = {

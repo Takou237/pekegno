@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Search, Pencil, Eye, Trash2, UserPlus, Download, KeyRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { usersApi } from '@/api/users.api';
 import { agenciesApi } from '@/api/agencies.api';
 import { departmentsApi } from '@/api/departments.api';
@@ -60,6 +60,7 @@ export default function UserListPage() {
 
   const [editUser, setEditUser] = useState<UserListItem | null>(null);
   const [editForm, setEditForm] = useState({
+    username: '',
     first_name: '',
     last_name: '',
     email: '',
@@ -111,11 +112,11 @@ export default function UserListPage() {
   const [createErrors, setCreateErrors] = useState<Record<string, string>>({});
   const [createSubmitting, setCreateSubmitting] = useState(false);
 
-  const canManageUsers = ['super-admin', 'direction-generale', 'responsable-agence', 'responsable-departement'].includes(
+  const canManageUsers = ['super-admin', 'direction-generale', 'directeur', 'responsable-agence', 'responsable-departement'].includes(
     currentUser?.role?.name ?? ''
   );
 
-  const canCreateUsers = ['super-admin', 'direction-generale', 'responsable-agence', 'responsable-departement'].includes(
+  const canCreateUsers = ['super-admin', 'direction-generale', 'directeur', 'responsable-agence', 'responsable-departement'].includes(
     currentUser?.role?.name ?? ''
   );
 
@@ -127,7 +128,7 @@ export default function UserListPage() {
     if (!canManageUsers || user.id === currentUser?.id) return false;
     const role = currentUser?.role?.name ?? '';
     if (['responsable-agence', 'responsable-departement'].includes(role)) {
-      return !['super-admin', 'direction-generale'].includes(user.role?.name ?? '');
+      return !['super-admin', 'direction-generale', 'directeur'].includes(user.role?.name ?? '');
     }
 
     return user.role?.name !== 'super-admin' || role === 'super-admin';
@@ -185,9 +186,9 @@ export default function UserListPage() {
     usersApi.listRoles().then(setRoles).catch(() => {});
   }, []);
 
-  // Directeur général : son espace commence au pays qui lui est attribué.
+  // Directeur : son espace commence au pays qui lui est attribué.
   const isDirectorRoleId = (roleId: string | null | undefined) =>
-    roles.find((r) => r.id === roleId)?.name === 'direction-generale';
+    roles.find((r) => r.id === roleId)?.name === 'directeur';
 
   const assignableRoles = roles.filter((r) =>
     isRoleAssignableToForm(r.name, currentUser?.role?.name)
@@ -267,7 +268,8 @@ export default function UserListPage() {
   // Agence obligatoire à la création, sauf pour les rôles globaux (le
   // directeur général est rattaché à un pays, pas à une agence).
   const createRoleName = roles.find((r) => r.id === createForm.role_id)?.name ?? '';
-  const createAgencyRequired = !['super-admin', 'direction-generale'].includes(createRoleName);
+  const createAgencyRequired = !['super-admin', 'direction-generale', 'directeur'].includes(createRoleName);
+  const createDepartmentRequired = createRoleName === 'responsable-departement';
   const createDepartmentOptions = useMemo(
     () =>
       (agencies.find((a) => a.id === createForm.agency_id)?.departments ?? [])
@@ -301,6 +303,7 @@ export default function UserListPage() {
     setEditUser(user);
     setEditInitialAssignment(initialAssignment);
     setEditForm({
+      username: user.username ?? '',
       first_name: user.first_name ?? '',
       last_name: user.last_name ?? '',
       email: user.email,
@@ -352,7 +355,7 @@ export default function UserListPage() {
     }
   }
 
-  const NON_ASSIGNABLE_ROLES = new Set(['super-admin', 'direction-generale']);
+  const NON_ASSIGNABLE_ROLES = new Set(['super-admin', 'direction-generale', 'directeur']);
 
   function openAssignModal(type: 'agency' | 'department') {
     setAssignTargetType(type);
@@ -553,6 +556,8 @@ export default function UserListPage() {
         return <Badge variant="error">{t('roles.super-admin')}</Badge>;
       case 'direction-generale':
         return <Badge variant="brand">{t('roles.direction-generale')}</Badge>;
+      case 'directeur':
+        return <Badge variant="brand">{t('roles.directeur')}</Badge>;
       case 'responsable-agence':
         return <Badge variant="warning">{t('roles.responsable-agence')}</Badge>;
       case 'responsable-departement':
@@ -626,7 +631,7 @@ export default function UserListPage() {
               .filter((r) => r.name !== 'client')
               .map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.name}
+                  {t(`roles.${r.name}`, { defaultValue: r.name })}
                 </option>
               ))}
           </Select>
@@ -713,7 +718,13 @@ export default function UserListPage() {
                 {users.map((u) => (
                   <tr key={u.id} className="hover:bg-gray-50 dark:hover:bg-gray-800/50">
                     <td className="px-5 py-3 font-medium text-gray-800 dark:text-gray-100">
-                      {u.name}
+                      {canManageUsers ? (
+                        <Link to={`/users/${u.id}`} className="hover:text-brand-600 hover:underline" title={t('userRecord.open')}>
+                          {u.name}
+                        </Link>
+                      ) : (
+                        u.name
+                      )}
                     </td>
                     <td className="px-5 py-3 text-gray-600 dark:text-gray-300">{u.email}</td>
                     <td className="px-5 py-3 text-gray-600 dark:text-gray-300">
@@ -842,6 +853,12 @@ export default function UserListPage() {
           )}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Input
+              label={t('users.username')}
+              value={editForm.username}
+              onChange={(e) => setEditForm((p) => ({ ...p, username: e.target.value }))}
+              error={editErrors.username}
+            />
+            <Input
               label={t('users.firstName')}
               value={editForm.first_name}
               onChange={(e) => setEditForm((p) => ({ ...p, first_name: e.target.value }))}
@@ -875,7 +892,7 @@ export default function UserListPage() {
             <option value="">{t('users.selectRole')}</option>
             {assignableRoles.map((r) => (
               <option key={r.id} value={r.id}>
-                {r.name}
+                {t(`roles.${r.name}`, { defaultValue: r.name })}
               </option>
             ))}
             {editUser?.role &&
@@ -1117,7 +1134,7 @@ export default function UserListPage() {
             <option value="">{t('users.selectRole')}</option>
             {assignableRoles.map((r) => (
               <option key={r.id} value={r.id}>
-                {r.name}
+                {t(`roles.${r.name}`, { defaultValue: r.name })}
               </option>
             ))}
           </Select>
@@ -1157,8 +1174,9 @@ export default function UserListPage() {
           </Select>
 
           <Select
-            label={t('users.optionalDepartment')}
+            label={createDepartmentRequired ? t('users.department') : t('users.optionalDepartment')}
             value={createForm.department_id ?? ''}
+            required={createDepartmentRequired}
             onChange={(e) => setCreateForm((p) => ({ ...p, department_id: e.target.value }))}
             disabled={!createForm.agency_id}
             error={createErrors.department_id}

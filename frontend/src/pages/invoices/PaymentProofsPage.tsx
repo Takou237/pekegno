@@ -12,6 +12,7 @@ import { SkeletonTable } from '@/components/ui/Skeleton';
 import { Pagination } from '@/components/ui/Pagination';
 import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
 import { Alert } from '@/components/ui/Alert';
 import { PrintPortal } from '@/components/invoices/InvoicePrint';
 import { PaymentReceiptPrint } from '@/components/invoices/PaymentReceiptPrint';
@@ -19,6 +20,13 @@ import type { Invoice, InvoicePayment, PaymentProof } from '@/types/invoice';
 import type { PaginationMeta } from '@/types/agency';
 import { useAuth } from '@/hooks/useAuth';
 import { canValidateInvoices } from '@/utils/invoicePermissions';
+import { paymentMethodName } from '@/components/ui/PaymentMethodOptions';
+import {
+  PROOF_REJECTION_CODES,
+  PROOF_REJECTION_LABEL_KEY,
+  PROOF_REJECTION_OTHER,
+  type ProofRejectionCode,
+} from '@/data/proofRejectionReasons';
 
 /**
  * File de validation des paiements (super-admin / caissier) : les preuves de
@@ -58,6 +66,7 @@ export default function PaymentProofsPage({
   const [proofError, setProofError] = useState<string | null>(null);
 
   const [rejectTarget, setRejectTarget] = useState<PaymentProof | null>(null);
+  const [rejectCode, setRejectCode] = useState<ProofRejectionCode | ''>('');
   const [rejectReason, setRejectReason] = useState('');
   const [rejectSubmitting, setRejectSubmitting] = useState(false);
 
@@ -128,21 +137,33 @@ export default function PaymentProofsPage({
 
   function openReject(proof: PaymentProof) {
     setRejectTarget(proof);
+    setRejectCode('');
     setRejectReason('');
     setProofError(null);
   }
 
+  // B25 : motif obligatoire ; « Autre » exige une précision écrite.
+  const rejectNeedsDetails = rejectCode === PROOF_REJECTION_OTHER;
+  const canSubmitReject = rejectCode !== '' && (!rejectNeedsDetails || rejectReason.trim() !== '');
+
   async function handleReject(event: FormEvent) {
     event.preventDefault();
     if (!rejectTarget) return;
-    if (!rejectReason.trim()) {
-      setProofError(t('invoices.proofRejectReasonRequired'));
+    if (rejectCode === '') {
+      setProofError(t('invoices.proofRejectCodeRequired'));
+      return;
+    }
+    if (rejectNeedsDetails && !rejectReason.trim()) {
+      setProofError(t('invoices.proofRejectDetailsRequired'));
       return;
     }
     setRejectSubmitting(true);
     setProofError(null);
     try {
-      await invoicesApi.rejectProof(rejectTarget.id, rejectReason.trim());
+      await invoicesApi.rejectProof(rejectTarget.id, {
+        rejection_code: rejectCode,
+        notes: rejectReason.trim() || undefined,
+      });
       showToast(t('invoices.proofRejectedToast'), 'success');
       setRejectTarget(null);
       setViewProof(null);
@@ -160,7 +181,7 @@ export default function PaymentProofsPage({
     if (method === 'wave') return t('invoices.paymentWave');
     if (method === 'mobile') return t('invoices.paymentMobile');
     if (method === 'cash') return t('invoices.paymentCash');
-    return method;
+    return paymentMethodName(method);
   }
 
   return (
@@ -186,6 +207,7 @@ export default function PaymentProofsPage({
                 <tr>
                   <th className="px-5 py-3 font-medium">{t('invoices.colNumber')}</th>
                   <th className="px-5 py-3 font-medium">{t('invoices.colClient')}</th>
+                  <th className="px-5 py-3 font-medium">{t('invoices.colItems')}</th>
                   <th className="px-5 py-3 font-medium">{t('invoices.proofSubmittedBy')}</th>
                   <th className="px-5 py-3 font-medium">{t('invoices.paymentMethod')}</th>
                   <th className="px-5 py-3 text-right font-medium">{t('invoices.proofAmount')}</th>
@@ -213,11 +235,26 @@ export default function PaymentProofsPage({
                           {proof.invoice?.number ?? '—'}
                         </button>
                       </td>
-                      <td className="px-5 py-3 text-gray-600 dark:text-gray-300">{proof.invoice?.client_name ?? '—'}</td>
+                      <td className="px-5 py-3 text-gray-600 dark:text-gray-300">{proof.invoice?.client_label ?? proof.invoice?.client_name ?? '—'}</td>
+                      <td className="px-5 py-3 text-xs text-gray-600 dark:text-gray-300">
+                      {(proof.invoice?.items ?? []).length > 0
+                        ? (proof.invoice?.items ?? []).map((it) => `${it.label ?? ''}${it.pass_label ? ` (${it.pass_label})` : ''} × ${Number(it.quantity)}`).join(', ')
+                        : '—'}
+                    </td>
                       <td className="px-5 py-3 text-gray-600 dark:text-gray-300">{submitter}</td>
                       <td className="px-5 py-3 text-gray-600 dark:text-gray-300">{methodLabel(proof.payment_method)}</td>
                       <td className="px-5 py-3 text-right font-medium text-gray-800 dark:text-gray-100">
-                        {Number(proof.amount ?? 0) > 0 ? formatCurrency(proof.amount) : '—'}
+                        {Number(proof.amount ?? 0) > 0 ? (
+                          formatCurrency(proof.amount, proof.invoice?.currency_code)
+                        ) : Number(proof.invoice?.declared_advance ?? 0) > 0 ? (
+                          // Preuve jointe à la vente : le montant annoncé est l'avance déclarée.
+                          <span title={t('invoices.declaredAdvanceHint')}>
+                            {formatCurrency(proof.invoice?.declared_advance ?? 0, proof.invoice?.currency_code)}
+                            <span className="ml-1 text-xs font-normal text-amber-600 dark:text-amber-400">({t('invoices.declaredAdvance')})</span>
+                          </span>
+                        ) : (
+                          '—'
+                        )}
                       </td>
                       <td className="px-5 py-3 text-gray-600 dark:text-gray-300">{formatDateTimeFr(proof.created_at)}</td>
                       <td className="px-5 py-3">
@@ -231,7 +268,7 @@ export default function PaymentProofsPage({
                             disabled={submitting}
                           >
                             <ImageIcon className="h-4 w-4" />
-                            {t('invoices.proofExamine')}
+                            {t('invoices.proofCollect')}
                           </Button>
                         </div>
                       </td>
@@ -328,11 +365,11 @@ export default function PaymentProofsPage({
               <div className="flex justify-end gap-3">
                 <Button type="button" variant="danger" onClick={() => openReject(viewProof)} disabled={submitting}>
                   <XCircle className="h-4 w-4" />
-                  {t('invoices.proofReject')}
+                  {t('invoices.proofCancel')}
                 </Button>
                 <Button type="button" onClick={() => handleApprove(viewProof)} isLoading={submitting}>
                   <Check className="h-4 w-4" />
-                  {t('invoices.proofApprove')}
+                  {t('invoices.proofCollect')}
                 </Button>
               </div>
             )}
@@ -349,8 +386,20 @@ export default function PaymentProofsPage({
         {rejectTarget && (
           <form onSubmit={handleReject} className="flex flex-col gap-4">
             {proofError && <Alert variant="error">{proofError}</Alert>}
-            <Input
+            <Select
               label={t('invoices.proofRejectReason')}
+              value={rejectCode}
+              onChange={(e) => setRejectCode(e.target.value as ProofRejectionCode | '')}
+            >
+              <option value="">{t('invoices.proofRejectCodePlaceholder')}</option>
+              {PROOF_REJECTION_CODES.map((code) => (
+                <option key={code} value={code}>
+                  {t(PROOF_REJECTION_LABEL_KEY[code])}
+                </option>
+              ))}
+            </Select>
+            <Input
+              label={t('invoices.proofRejectDetails')}
               value={rejectReason}
               onChange={(e) => setRejectReason(e.target.value)}
               placeholder={t('invoices.proofRejectReasonPlaceholder')}
@@ -359,7 +408,7 @@ export default function PaymentProofsPage({
               <Button type="button" variant="outline" onClick={() => setRejectTarget(null)} disabled={rejectSubmitting}>
                 {t('common.cancel')}
               </Button>
-              <Button type="submit" variant="danger" isLoading={rejectSubmitting} disabled={!rejectReason.trim()}>
+              <Button type="submit" variant="danger" isLoading={rejectSubmitting} disabled={!canSubmitReject}>
                 {t('invoices.proofReject')}
               </Button>
             </div>

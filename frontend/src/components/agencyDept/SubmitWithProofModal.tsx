@@ -13,6 +13,8 @@ import { Modal } from '@/components/ui/Modal';
 import { Alert } from '@/components/ui/Alert';
 import type { Prestation } from '@/types/agencyDepartment';
 import type { TreasuryAccount } from '@/types/treasury';
+import { PaymentMethodOptions } from '@/components/ui/PaymentMethodOptions';
+import { TransactionReferenceField, transactionReferenceFor } from '@/components/invoices/TransactionReferenceField';
 
 interface SubmitWithProofModalProps {
   prestation: Prestation;
@@ -31,7 +33,8 @@ export function SubmitWithProofModal({ prestation, onClose, onDone }: SubmitWith
   const { showToast } = useToast();
 
   const [amount, setAmount] = useState('');
-  const [paymentType, setPaymentType] = useState<'cash' | 'om' | 'momo' | 'mobile' | 'wave'>('cash');
+  const [paymentType, setPaymentType] = useState<string>('cash');
+  const [transactionReference, setTransactionReference] = useState('');
   const [treasuryAccountId, setTreasuryAccountId] = useState('');
   const [accounts, setAccounts] = useState<TreasuryAccount[]>([]);
   const [proofFile, setProofFile] = useState<File | null>(null);
@@ -85,6 +88,7 @@ export function SubmitWithProofModal({ prestation, onClose, onDone }: SubmitWith
       await agencyDeptApi.submitWithProof(prestation.id, {
         amount_paid: amountValue,
         payment_type: paymentType,
+        transaction_reference: amountValue > 0 ? transactionReferenceFor(paymentType, transactionReference) : undefined,
         treasury_account_id: treasuryAccountId || undefined,
         proof: proofFile,
       });
@@ -118,12 +122,11 @@ export function SubmitWithProofModal({ prestation, onClose, onDone }: SubmitWith
             value={paymentType}
             onChange={(e) => setPaymentType(e.target.value as typeof paymentType)}
           >
-            <option value="cash">Cash</option>
-            <option value="om">Orange Money</option>
-            <option value="momo">MTN MoMo</option>
-            <option value="mobile">Mobile</option>
-            <option value="wave">Wave</option>
+            <PaymentMethodOptions agencyId={prestation.agency_id} />
           </Select>
+          {amountValue > 0 && (
+            <TransactionReferenceField method={paymentType} value={transactionReference} onChange={setTransactionReference} />
+          )}
           {accounts.length > 0 && (
             <Select
               label={t('agencyDept.submitProof.treasuryAccount')}

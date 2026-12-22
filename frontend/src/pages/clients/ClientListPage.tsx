@@ -36,6 +36,31 @@ interface ClientForm {
   is_active: boolean;
 }
 
+interface DuplicateClient {
+  id: string;
+  client_number: string | null;
+  first_name: string | null;
+  last_name: string | null;
+  phone: string | null;
+  email: string;
+}
+
+function extractDuplicateClients(error: unknown): DuplicateClient[] | null {
+  const response = (error as { response?: { status?: number; data?: { duplicate?: boolean; clients?: DuplicateClient[] } } })
+    .response;
+  if (response?.status === 409 && response.data?.duplicate) {
+    return response.data.clients ?? [];
+  }
+  return null;
+}
+
+/** L3/L4 : le message liste le numéro client, le téléphone et l'email. */
+function duplicateClientLabel(client: DuplicateClient): string {
+  const name = `${client.first_name ?? ''} ${client.last_name ?? ''}`.trim() || '—';
+  const details = [client.client_number, client.phone, client.email].filter(Boolean).join(' — ');
+  return details ? `${name} (${details})` : name;
+}
+
 const EMPTY_FORM: ClientForm = {
   first_name: '',
   last_name: '',
@@ -63,6 +88,8 @@ export default function ClientListPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [search, setSearch] = useState('');
+  const [cityFilter, setCityFilter] = useState('');
+  const [cities, setCities] = useState<{ name: string; count: number }[]>([]);
   const [page, setPage] = useState(1);
 
   const [viewClient, setViewClient] = useState<ClientListItem | null>(null);
@@ -75,20 +102,26 @@ export default function ClientListPage() {
 
   const [deleteTarget, setDeleteTarget] = useState<ClientListItem | null>(null);
   const [deleteSubmitting, setDeleteSubmitting] = useState(false);
+  const [duplicateClients, setDuplicateClients] = useState<DuplicateClient[] | null>(null);
+  const [duplicateSubmitting, setDuplicateSubmitting] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
 
   // Actions visibles pour tous les rôles : « Voir » pour tous, les autres
   // selon les droits réels du rôle (sinon l'API répondrait 403).
   const can = (permission: string) =>
-    currentUser?.role?.name === 'super-admin' || Boolean(currentUser?.permissions?.includes(permission));
+    ['super-admin', 'direction-generale'].includes(currentUser?.role?.name ?? '') || Boolean(currentUser?.permissions?.includes(permission));
   const canCreate = can('clients.creer');
   const canEdit = can('clients.modifier');
   const canDelete = can('clients.supprimer');
 
   const fetchParams = useMemo(
-    () => ({ search: search || undefined, page }),
-    [search, page]
+    () => ({ search: search || undefined, city: cityFilter || undefined, page }),
+    [search, cityFilter, page]
   );
+
+  useEffect(() => {
+    clientsApi.cities().then(setCities).catch(() => setCities([]));
+  }, []);
 
   async function fetchClients() {
     setIsLoading(true);
@@ -185,11 +218,50 @@ export default function ClientListPage() {
       setFormOpen(false);
       fetchClients();
     } catch (error) {
+      const duplicates = extractDuplicateClients(error);
+      if (duplicates) {
+        setDuplicateClients(duplicates);
+        return;
+      }
       setFormErrors(extractFieldErrors(error));
       const msg = extractErrorMessage(error, t('clients.saveFailed'));
       if (msg) showToast(msg, 'error');
     } finally {
       setFormSubmitting(false);
+    }
+  }
+
+  async function handleCreateAnyway() {
+    setDuplicateSubmitting(true);
+    try {
+      const pwd = form.password || '12345678';
+      await clientsApi.create(
+        {
+          first_name: form.first_name,
+          last_name: form.last_name,
+          email: form.email,
+          phone: form.phone,
+          city: form.city,
+          country: form.country,
+          address: form.address,
+          nationality: form.nationality,
+          quartier: form.quartier,
+          occupation: form.occupation,
+          password: pwd,
+          password_confirmation: pwd,
+          is_active: form.is_active,
+        },
+        { allowDuplicate: true }
+      );
+      setDuplicateClients(null);
+      setFormOpen(false);
+      showToast(t('clients.created'), 'success');
+      fetchClients();
+    } catch (error) {
+      setDuplicateClients(null);
+      showToast(extractErrorMessage(error, t('clients.saveFailed')), 'error');
+    } finally {
+      setDuplicateSubmitting(false);
     }
   }
 
@@ -254,6 +326,17 @@ export default function ClientListPage() {
             className="w-full rounded-lg border border-gray-300 py-2.5 pl-10 pr-4 text-sm text-gray-800 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100"
           />
         </div>
+        <select
+          value={cityFilter}
+          onChange={(e) => { setCityFilter(e.target.value); setPage(1); }}
+          aria-label={t('clients.filterCity')}
+          className="rounded-lg border border-gray-300 px-3 py-2.5 text-sm text-gray-800 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 sm:w-56"
+        >
+          <option value="">{t('clients.allCities')}</option>
+          {cities.map((c) => (
+            <option key={c.name} value={c.name}>{c.name} ({c.count})</option>
+          ))}
+        </select>
       </div>
 
       <div className="rounded-2xl border border-gray-100 bg-white dark:border-gray-800 dark:bg-gray-900">
@@ -549,6 +632,23 @@ export default function ClientListPage() {
         isLoading={deleteSubmitting}
         onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(duplicateClients)}
+        title={t('clients.duplicateTitle')}
+        message={
+          duplicateClients
+            ? t('clients.duplicateMessage', {
+                clients: duplicateClients.map(duplicateClientLabel).join(', '),
+              })
+            : ''
+        }
+        confirmLabel={t('clients.duplicateConfirm')}
+        variant="primary"
+        isLoading={duplicateSubmitting}
+        onConfirm={handleCreateAnyway}
+        onCancel={() => setDuplicateClients(null)}
       />
     </div>
   );

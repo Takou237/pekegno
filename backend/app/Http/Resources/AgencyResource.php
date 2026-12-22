@@ -21,6 +21,8 @@ class AgencyResource extends JsonResource
             'full_address' => $this->full_address,
             'phone' => $this->phone,
             'email' => $this->email,
+            'stamp_url' => $this->stamp_url,
+            'signature_url' => $this->signature_url,
             'type' => $this->type,
             'revenue' => (float) ($this->revenue ?? 0),
             'expenses' => (float) ($this->expenses ?? 0),

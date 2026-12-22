@@ -4,7 +4,8 @@ import type { CommissionPayment } from './commercial';
 export type InvoiceStatus = 'unpaid' | 'partial' | 'paid' | 'cancelled';
 export type InvoiceValidationStatus = 'pending' | 'validated' | 'rejected';
 export type InvoiceSource = 'in_person' | 'commercial_online' | 'client_self';
-export type PaymentMethod = 'cash' | 'om' | 'momo' | 'mobile' | 'wave';
+// Une caisse = un moyen de paiement : cash, om, momo, wave, moov, bank ou la clé d'une caisse créée.
+export type PaymentMethod = string;
 
 export interface AgencySnapshot {
   name: string;
@@ -35,9 +36,15 @@ export interface InvoicePayment {
   payment_method: PaymentMethod;
   is_advance: boolean;
   paid_at: string;
+  /** Jour où l'argent a été reçu : la date qui compte (Bilan, caisses, Comptabilité). */
+  received_at?: string | null;
+  /** Jour où le paiement a été validé. */
+  validated_at?: string | null;
   received_by: string | null;
   comment: string | null;
   treasury_account_id: string | null;
+  /** P11 : numéro de transaction mobile money. */
+  reference?: string | null;
   /** REC-AAAAMMJJ-NNN : numéro du reçu imprimable de ce versement. */
   receipt_number: string | null;
   receiver?: { id: string; first_name: string | null; last_name: string | null; email: string } | null;
@@ -57,6 +64,9 @@ export interface InvoicePrintData {
     header_lines: string | null;
     footer_lines: string | null;
     stamp_url: string | null;
+    /** P10 : résolus département → agence → pays → groupe. */
+    signature_url?: string | null;
+    signatory?: string;
     payment_accounts: InvoicePaymentAccount[];
   };
   recipient: { name: string | null; country: string | null; phone: string | null; email: string | null };
@@ -88,6 +98,7 @@ export interface Invoice {
   validation_status: InvoiceValidationStatus;
   validated_by: string | null;
   validated_at: string | null;
+  validator?: { id: string; first_name: string | null; last_name: string | null; email: string } | null;
   rejection_reason: string | null;
   source: InvoiceSource | null;
   commission_amount: string | null;
@@ -108,8 +119,10 @@ export interface Invoice {
   payment_proofs?: PaymentProof[];
   payment_proofs_count?: number;
   commission_payments?: CommissionPayment[];
-  /** Date du dernier versement (présent avec sort=last_activity). */
+  /** Date du dernier versement (prǸsent avec sort=last_activity). */
   last_payment_at?: string | null;
+  /** T8.2 : facture similaire (même client, même montant) sur les 7 derniers jours. */
+  duplicate_warning?: { number: string; invoice_date: string | null; total_amount: number } | null;
 }
 
 export interface InvoiceTotals {
@@ -159,8 +172,11 @@ export interface CreateInvoicePayload {
   commercial_id?: string;
   seller_user_id?: string;
   invoice_date?: string;
+  date_override_reason?: string;
   payment_type?: PaymentMethod;
   payer_phone?: string;
+  /** P11 : numéro de transaction mobile money. */
+  transaction_reference?: string;
   comment?: string;
   advance?: number;
   discount?: number;
@@ -176,6 +192,7 @@ export interface UpdateInvoicePayload {
   payment_type?: PaymentMethod | null;
   payer_phone?: string | null;
   invoice_date?: string;
+  date_override_reason?: string;
   comment?: string | null;
   advance?: number | null;
   discount?: number;
@@ -188,8 +205,11 @@ export interface PayInvoicePayload {
   payment_method: PaymentMethod;
   is_advance?: boolean;
   paid_at?: string;
+  date_override_reason?: string;
   comment?: string;
   treasury_account_id?: string;
+  /** P11 : numéro de transaction mobile money. */
+  transaction_reference?: string;
 }
 
 export interface RejectInvoicePayload {
@@ -202,6 +222,13 @@ export interface PaymentProofInvoiceRef {
   id: string;
   number: string;
   client_name: string | null;
+  /** Nom du client : fiche liée, sinon nom saisi (B19). */
+  client_label?: string | null;
+  /** Avance annoncée par le commercial à la création (B19). */
+  declared_advance?: string | number | null;
+  /** Articles de la facture (affichés dans « Paiements à valider »). */
+  items?: { id: string; label: string | null; quantity: string | number; line_total?: string | number; pass_label?: string | null }[];
+  currency_code?: string;
   total_amount: string | number;
   validation_status: string;
   status: string;
@@ -221,6 +248,8 @@ export interface PaymentProof {
   status: PaymentProofStatus;
   reviewed_by: string | null;
   reviewed_at: string | null;
+  /** B25 : motif de rejet choisi dans la liste (null si acceptée). */
+  rejection_code?: string | null;
   notes: string | null;
   created_at: string;
   updated_at: string;

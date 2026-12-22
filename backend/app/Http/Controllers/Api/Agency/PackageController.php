@@ -361,7 +361,9 @@ class PackageController extends Controller
             'periods' => ['required', 'integer', 'min:1', 'max:60'],
             'auto_renew' => ['sometimes', 'boolean'],
             'advance' => ['nullable', 'numeric', 'min:0'],
-            'payment_type' => ['nullable', 'in:cash,om,momo,mobile,wave'],
+            // P9 : mode de paiement obligatoire dès qu'une avance est encaissée.
+            'payment_type' => [\Illuminate\Validation\Rule::requiredIf(fn () => (float) $request->input('advance', 0) > 0), 'nullable', 'string', \App\Support\PaymentMethods::rule()],
+            'transaction_reference' => \App\Support\TransactionReference::rules(fn () => $request->input('payment_type'), fn () => (float) $request->input('advance', 0) > 0),
             // Preuve de paiement (photo) : examinée par le caissier avant validation.
             'proof_file' => ['nullable', 'file', 'image', 'mimes:jpeg,png,gif,webp', 'max:5120'],
             'discount_type' => ['nullable', 'required_with:discount_value', 'in:amount,percent'],
@@ -370,7 +372,7 @@ class PackageController extends Controller
         ]);
 
         // Super-admin : avance obligatoire (preuve retirée de l'écran).
-        if ($request->user()?->role?->name === 'super-admin' && empty($data['advance'])) {
+        if ($request->user()?->hasFullAccess() && empty($data['advance'])) {
             throw ValidationException::withMessages([
                 'advance' => "L'avance est obligatoire.",
             ]);
@@ -421,8 +423,9 @@ class PackageController extends Controller
                 'file_path' => $proofPath,
                 'payment_method' => $data['payment_type'] ?? 'cash',
                 'phone_number_used' => null,
-                'reference' => null,
+                'reference' => $data['transaction_reference'] ?? null,
             ] : null,
+            transactionReference: $data['transaction_reference'] ?? null,
             discountType: $data['discount_type'] ?? null,
             discountValue: isset($data['discount_value']) ? (float) $data['discount_value'] : null,
             clientWasCreated: (bool) ($data['client_was_created'] ?? false),

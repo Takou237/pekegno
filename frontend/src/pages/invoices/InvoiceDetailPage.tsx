@@ -4,8 +4,6 @@ import { ArrowLeft, Printer, XCircle, Wallet, Pencil, ImageIcon, ThumbsUp, Thumb
 import { useTranslation } from 'react-i18next';
 import { invoicesApi } from '@/api/invoices.api';
 import { clientsApi } from '@/api/clients.api';
-import { commercialsApi } from '@/api/commercials.api';
-import { usersApi } from '@/api/users.api';
 import { servicesApi } from '@/api/services.api';
 import { productsApi, type ProductSearchItem } from '@/api/products.api';
 import { extractErrorMessage, extractFieldErrors } from '@/api/errors';
@@ -22,16 +20,24 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Autocomplete, FREE_TEXT_PREFIX } from '@/components/ui/Autocomplete';
 import { Alert } from '@/components/ui/Alert';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { InvoicePrint, InvoicePrintPortal, PrintPortal } from '@/components/invoices/InvoicePrint';
 import { PaymentReceiptPrint } from '@/components/invoices/PaymentReceiptPrint';
 import { InvoiceStatusBadge } from '@/pages/invoices/InvoiceListPage';
 import { ValidationBadge } from '@/pages/invoices/PendingInvoicesPage';
 import type { Invoice, PaymentMethod, PaymentProof } from '@/types/invoice';
-import { canValidateInvoices } from '@/utils/invoicePermissions';
+import {
+  PROOF_REJECTION_CODES,
+  PROOF_REJECTION_LABEL_KEY,
+  PROOF_REJECTION_OTHER,
+  type ProofRejectionCode,
+} from '@/data/proofRejectionReasons';
+import { canCancelInvoice, canCancelInvoices, canValidateInvoices } from '@/utils/invoicePermissions';
 import { useAgencyCurrency } from '@/hooks/useAgencyCurrency';
 import type { ServiceSearchItem } from '@/types/service';
 import { actsAsCommercial } from '@/utils/commercialRoles';
+import { PaymentMethodOptions, requiresPayerPhone, paymentMethodName } from '@/components/ui/PaymentMethodOptions';
+import { TransactionReferenceField, transactionReferenceFor } from '@/components/invoices/TransactionReferenceField';
+import { fetchSellerOptions } from '@/components/invoices/sellerOptions';
 
 interface EditInvoiceLine {
   key: string;
@@ -97,14 +103,17 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
 
   const [proofPreview, setProofPreview] = useState<PaymentProof | null>(null);
   const [rejectProofTarget, setRejectProofTarget] = useState<PaymentProof | null>(null);
+  const [rejectProofCode, setRejectProofCode] = useState<ProofRejectionCode | ''>('');
   const [rejectProofNotes, setRejectProofNotes] = useState('');
   const [proofSubmitting, setProofSubmitting] = useState(false);
   const [proofError, setProofError] = useState<string | null>(null);
 
   const [payAmount, setPayAmount] = useState('');
   const [payMethod, setPayMethod] = useState<PaymentMethod>('cash');
+  const [payReference, setPayReference] = useState('');
   const [payComment, setPayComment] = useState('');
   const [payPaidAt, setPayPaidAt] = useState('');
+  const [payDateOverrideReason, setPayDateOverrideReason] = useState('');
   const [payErrors, setPayErrors] = useState<Record<string, string>>({});
   const [paySubmitting, setPaySubmitting] = useState(false);
 
@@ -127,6 +136,10 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
   const [editSellerUserId, setEditSellerUserId] = useState('');
   const [editPaymentType, setEditPaymentType] = useState<'' | PaymentMethod>('');
   const [editInvoiceDate, setEditInvoiceDate] = useState('');
+  const [editDateOverrideReason, setEditDateOverrideReason] = useState('');
+  const canOverrideDate = ['super-admin', 'direction-generale', 'directeur'].includes(
+    currentUser?.role?.name ?? ''
+  );
   const [editPayerPhone, setEditPayerPhone] = useState('');
   const [editAdvance, setEditAdvance] = useState('');
   const [editDiscount, setEditDiscount] = useState('');
@@ -140,8 +153,11 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
   const [editSubmitting, setEditSubmitting] = useState(false);
 
   const [cancelSubmitting, setCancelSubmitting] = useState(false);
+  // B8 : l'annulation exige un motif, journalisé côté serveur.
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelError, setCancelError] = useState<string | null>(null);
 
-  const canCollect = ['super-admin', 'direction-generale', 'caissier'].includes(
+  const canCollect = ['super-admin', 'direction-generale', 'directeur', 'caissier'].includes(
     currentUser?.role?.name ?? ''
   );
   const canReviewPaymentProofs = canValidateInvoices(currentUser?.role?.name);
@@ -155,6 +171,13 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
   );
 
   const isCommercial = actsAsCommercial(currentUser?.role?.name);
+  // Point 7 : le bouton reste visible pour qui a la permission, mais il est
+  // désactivé quand les règles métier interdisent l'annulation (déjà annulée,
+  // déjà encaissée pour un commercial…).
+  const showCancelButton = canCancelInvoices(currentUser);
+  const canCancel = invoice ? canCancelInvoice(currentUser, invoice) : false;
+  // Point 9 : un commercial annule sa facture sans motif tant que rien n'est encaissé.
+  const cancelReasonOptional = isCommercial && Number(invoice?.amount_paid ?? 0) <= 0;
   const editCurrency = useAgencyCurrency(invoice?.agency_id);
   const editTotals = useMemo(() => {
     const subtotal = editLines.reduce(
@@ -223,7 +246,10 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
       }
       return inv;
     } catch (error) {
-      setLoadError(extractErrorMessage(error, t('invoices.loadFailed')));
+      // Hors périmètre (autre agence) ou facture supprimée : le serveur répond
+      // 404, on affiche « introuvable » plutôt qu'une erreur de chargement.
+      const status = (error as { response?: { status?: number } })?.response?.status;
+      setLoadError(status === 404 ? t('invoices.notFound') : extractErrorMessage(error, t('invoices.loadFailed')));
       return null;
     } finally {
       setIsLoading(false);
@@ -245,9 +271,11 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
   }, [remFile]);
 
   function resetPayForm() {
+    setPayReference('');
     setPayAmount('');
     setPayComment('');
     setPayPaidAt(todayLocal());
+    setPayDateOverrideReason('');
     setPayErrors({});
   }
 
@@ -267,6 +295,7 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
     setEditPaymentType(invoice.payment_type ?? '');
     setEditComment(invoice.comment ?? '');
     setEditInvoiceDate(String(invoice.invoice_date ?? '').slice(0, 10));
+    setEditDateOverrideReason('');
     setEditPayerPhone(invoice.payer_phone ?? '');
     setEditAdvance(invoice.declared_advance ?? '');
     setEditDiscount(invoice.discount ?? '0');
@@ -310,10 +339,13 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
     setPayErrors({});
     try {
       const knownIds = new Set((invoice.payments ?? []).map((p) => p.id));
+      const isPayDateOverridden = canOverrideDate && payPaidAt !== todayLocal();
       const updated = await invoicesApi.pay(invoice.id, {
         amount,
         payment_method: payMethod,
-        paid_at: payPaidAt ? businessInstantForDay(payPaidAt) : undefined,
+        transaction_reference: transactionReferenceFor(payMethod, payReference),
+        paid_at: canOverrideDate && payPaidAt ? businessInstantForDay(payPaidAt) : undefined,
+        date_override_reason: isPayDateOverridden ? payDateOverrideReason.trim() : undefined,
         comment: payComment || undefined,
       });
       showToast(t('invoices.paid'), 'success');
@@ -386,13 +418,21 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
     }
   }
 
-  async function handleCancel() {
-    if (!invoice) return;
+  function closeCancel() {
+    setCancelTarget(false);
+    setCancelError(null);
+    setCancelReason('');
+  }
+
+  async function handleCancel(e: FormEvent) {
+    e.preventDefault();
+    if (!invoice || (!cancelReason.trim() && !cancelReasonOptional)) return;
     setCancelSubmitting(true);
+    setCancelError(null);
     try {
-      await invoicesApi.cancel(invoice.id);
+      await invoicesApi.cancel(invoice.id, cancelReason.trim());
       showToast(t('invoices.cancelled'), 'success');
-      setCancelTarget(false);
+      closeCancel();
       // Une facture annulée n'est plus modifiable ni encaissable : on referme
       // les formulaires ouverts et on repart d'un état propre, sans quitter
       // la page (le lien de retour ci-dessus ramène à la liste d'origine).
@@ -407,7 +447,9 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
       resetEditForm();
       fetchInvoice();
     } catch (error) {
-      showToast(extractErrorMessage(error, t('invoices.cancelFailed')), 'error');
+      const message = extractErrorMessage(error, t('invoices.cancelFailed'));
+      setCancelError(message);
+      showToast(message, 'error');
     } finally {
       setCancelSubmitting(false);
     }
@@ -480,7 +522,7 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
       setEditErrors({ client_id: t('invoices.colClient') });
       return;
     }
-    if ((editPaymentType === 'om' || editPaymentType === 'momo') && !editPayerPhone.trim()) {
+    if (requiresPayerPhone(editPaymentType) && !editPayerPhone.trim()) {
       setEditErrors({ payer_phone: t('invoices.payerPhoneRequired') });
       return;
     }
@@ -492,14 +534,16 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
     setEditErrors({});
     try {
       const freeClientName = editClientId.startsWith(FREE_TEXT_PREFIX) ? editClientId.slice(FREE_TEXT_PREFIX.length) : '';
+      const isEditDateOverridden = canOverrideDate && editInvoiceDate !== String(invoice.invoice_date ?? '').slice(0, 10);
       const updated = await invoicesApi.update(invoice.id, {
         client_id: freeClientName ? null : editClientId || null,
         client_name: freeClientName || null,
         commercial_id: editSellerIsTrainer ? null : editCommercialId || null,
         seller_user_id: editSellerUserId || null,
-        invoice_date: editInvoiceDate,
+        invoice_date: canOverrideDate ? editInvoiceDate : undefined,
+        date_override_reason: isEditDateOverridden ? editDateOverrideReason.trim() : undefined,
         payment_type: editPaymentType || null,
-        payer_phone: editPaymentType === 'om' || editPaymentType === 'momo' ? editPayerPhone.trim() : null,
+        payer_phone: requiresPayerPhone(editPaymentType) ? editPayerPhone.trim() : null,
         comment: editComment || null,
         advance: Number(editAdvance) || 0,
         discount: Number(editDiscount) || 0,
@@ -574,20 +618,33 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
 
   function openRejectProof(proof: PaymentProof) {
     setRejectProofTarget(proof);
+    setRejectProofCode('');
     setRejectProofNotes('');
     setProofError(null);
   }
 
+  // B25 : motif obligatoire ; « Autre » exige une précision écrite.
+  const rejectProofNeedsDetails = rejectProofCode === PROOF_REJECTION_OTHER;
+  const canSubmitRejectProof =
+    rejectProofCode !== '' && (!rejectProofNeedsDetails || rejectProofNotes.trim() !== '');
+
   async function handleRejectProof() {
     if (!rejectProofTarget) return;
-    if (!rejectProofNotes.trim()) {
-      setProofError(t('invoices.proofRejectReasonRequired'));
+    if (rejectProofCode === '') {
+      setProofError(t('invoices.proofRejectCodeRequired'));
+      return;
+    }
+    if (rejectProofNeedsDetails && !rejectProofNotes.trim()) {
+      setProofError(t('invoices.proofRejectDetailsRequired'));
       return;
     }
     setProofSubmitting(true);
     setProofError(null);
     try {
-      const result = await invoicesApi.rejectProof(rejectProofTarget.id, rejectProofNotes.trim());
+      const result = await invoicesApi.rejectProof(rejectProofTarget.id, {
+        rejection_code: rejectProofCode,
+        notes: rejectProofNotes.trim() || undefined,
+      });
       if (result.invoice?.validation_status === 'rejected') {
         showToast(t('invoices.rejected', { number: result.invoice.number }), 'success');
       } else {
@@ -626,7 +683,7 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
 
   // Super-admin et caissier peuvent imprimer une facture impayée ou partielle ;
   // les autres profils gardent l'impression réservée aux factures soldées.
-  const canPrintUnpaid = ['super-admin', 'caissier'].includes(currentUser?.role?.name ?? '');
+  const canPrintUnpaid = ['super-admin', 'direction-generale', 'caissier'].includes(currentUser?.role?.name ?? '');
   const canPrint = invoice.status === 'paid' || canPrintUnpaid;
 
   // « Payer le reste » : le commercial (ou le vendeur) règle le solde d'une
@@ -644,7 +701,7 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
   // (séquentiel) plutôt que par l'id (UUID aléatoire) — sinon l'ordre et la
   // numérotation changent à chaque rechargement.
   const sortedPayments = [...(invoice.payments ?? [])].sort((a, b) => {
-    const byDate = new Date(a.paid_at ?? 0).getTime() - new Date(b.paid_at ?? 0).getTime();
+    const byDate = new Date(a.received_at ?? a.paid_at ?? 0).getTime() - new Date(b.received_at ?? b.paid_at ?? 0).getTime();
     if (byDate !== 0) return byDate;
     return (a.receipt_number ?? '').localeCompare(b.receipt_number ?? '');
   });
@@ -665,7 +722,7 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
             <h1 className="text-xl font-semibold text-gray-900 dark:text-white">
               {t('invoices.detailTitle', { number: invoice.number })}
             </h1>
-            <InvoiceStatusBadge status={invoice.status} />
+            <InvoiceStatusBadge status={invoice.is_cancelled ? 'cancelled' : invoice.status} />
             {invoice.validation_status !== 'validated' && (
               <ValidationBadge status={invoice.validation_status} />
             )}
@@ -698,8 +755,19 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
                 {t('invoices.payRemaining')}
               </Button>
             )}
-            {!invoice.is_cancelled && (!isCommercial || invoice.validation_status !== 'validated') && (
-              <Button variant="danger" onClick={() => setCancelTarget(true)} disabled={cancelSubmitting}>
+            {showCancelButton && (
+              <Button
+                variant="danger"
+                onClick={() => setCancelTarget(true)}
+                disabled={cancelSubmitting || !canCancel}
+                title={
+                  invoice.is_cancelled
+                    ? t('invoices.alreadyCancelled')
+                    : !canCancel
+                      ? t('invoices.cancelNotAllowed')
+                      : undefined
+                }
+              >
                 <XCircle className="h-4 w-4" />
                 {t('invoices.cancelInvoice')}
               </Button>
@@ -707,6 +775,14 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
           </div>
         </div>
       </div>
+
+      {/* Point 6 : le motif de rejet de la facture est visible dans le détail. */}
+      {invoice.validation_status === 'rejected' && invoice.rejection_reason && (
+        <Alert variant="error">
+          <span className="font-medium">{t('invoices.rejectReason')} : </span>
+          {invoice.rejection_reason}
+        </Alert>
+      )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-gray-100 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
@@ -745,6 +821,25 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
           <p className="text-xs text-gray-400">
             {new Date(invoice.invoice_date).toLocaleString(currentLocale())}
           </p>
+          {/* Point 5 : une facture annulée n'affiche plus « Validée par … » mais sa date d'annulation. */}
+          {invoice.is_cancelled ? (
+            <p className="mt-2 text-xs font-medium text-error-600 dark:text-error-400">
+              {t('invoices.cancelledOn', { date: formatDateTimeFr(invoice.cancelled_at ?? invoice.updated_at) })}
+            </p>
+          ) : (
+            <p className={`mt-2 text-xs ${invoice.validated_at ? 'text-success-600' : 'text-gray-400'}`}>
+              {invoice.validated_at ? (
+                <>
+                  {t('invoices.validatedOn', { date: formatDateTimeFr(invoice.validated_at) })}
+                  {invoice.validator && (
+                    <> {t('invoices.validatedBy', { name: [invoice.validator.first_name, invoice.validator.last_name].filter(Boolean).join(' ') || invoice.validator.email })}</>
+                  )}
+                </>
+              ) : (
+                t('invoices.notValidatedYet')
+              )}
+            </p>
+          )}
         </div>
         <div className="rounded-2xl border border-gray-100 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
           <p className="text-sm text-gray-500 dark:text-gray-400">{t('invoices.clientLabel')}</p>
@@ -798,7 +893,7 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
                     ? t('invoices.paymentMomo')
                     : invoice.payment_type === 'wave'
                     ? t('invoices.paymentWave')
-                    : t('invoices.paymentMobile')}
+                    : paymentMethodName(invoice.payment_type)}
                 </p>
               )}
             </div>
@@ -818,7 +913,8 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
               <thead className="border-b border-gray-100 text-xs uppercase text-gray-400 dark:border-gray-800">
                 <tr>
                   <th className="py-2 pr-3 font-medium">{t('invoices.paymentOrder')}</th>
-                  <th className="py-2 pr-3 font-medium">{t('invoices.paymentDate')}</th>
+                  <th className="py-2 pr-3 font-medium">{t('invoices.paymentReceivedAt')}</th>
+                  <th className="py-2 pr-3 font-medium">{t('invoices.paymentValidatedAt')}</th>
                   <th className="py-2 pr-3 font-medium">{t('invoices.paymentMethod')}</th>
                   <th className="py-2 pr-3 font-medium">{t('invoices.treasuryAccount')}</th>
                   <th className="py-2 pr-3 text-right font-medium">{t('invoices.paymentAmount')}</th>
@@ -831,10 +927,13 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
                   <tr key={p.id}>
                     <td className="py-2 pr-3 font-medium text-gray-800 dark:text-gray-100">#{index + 1}</td>
                     <td className="py-2 pr-3 text-gray-600 dark:text-gray-300">
-                      {formatDateTimeFr(p.paid_at)}
+                      {formatDateTimeFr(p.received_at ?? p.paid_at)}
                     </td>
                     <td className="py-2 pr-3 text-gray-600 dark:text-gray-300">
-                      {p.payment_method === 'cash' ? t('invoices.paymentCash') : p.payment_method === 'om' ? t('invoices.paymentOm') : p.payment_method === 'momo' ? t('invoices.paymentMomo') : p.payment_method === 'wave' ? t('invoices.paymentWave') : t('invoices.paymentMobile')}
+                      {p.validated_at ? formatDateTimeFr(p.validated_at) : '—'}
+                    </td>
+                    <td className="py-2 pr-3 text-gray-600 dark:text-gray-300">
+                      {p.payment_method === 'cash' ? t('invoices.paymentCash') : p.payment_method === 'om' ? t('invoices.paymentOm') : p.payment_method === 'momo' ? t('invoices.paymentMomo') : p.payment_method === 'wave' ? t('invoices.paymentWave') : paymentMethodName(p.payment_method)}
                     </td>
                     <td className="py-2 pr-3 text-gray-600 dark:text-gray-300">
                       {p.treasury_account?.name ?? '—'}
@@ -898,7 +997,7 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
                         ? t('invoices.paymentMomo')
                         : proof.payment_method === 'wave'
                         ? t('invoices.paymentWave')
-                        : proof.payment_method}
+                        : paymentMethodName(proof.payment_method)}
                       {Number(proof.amount ?? 0) > 0 && (
                         <span className="ml-2 rounded-full bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">
                           {formatCurrency(proof.amount, invoice.currency_code)}
@@ -918,24 +1017,26 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
                         {t('invoices.proofReference')}: {proof.reference}
                       </p>
                     )}
+                    {proof.status === 'rejected' && proof.rejection_code && (
+                      <p className="text-xs font-medium text-error-500 dark:text-error-400">
+                        {t('invoices.rejectReason')}:{' '}
+                        {PROOF_REJECTION_LABEL_KEY[proof.rejection_code as ProofRejectionCode]
+                          ? t(PROOF_REJECTION_LABEL_KEY[proof.rejection_code as ProofRejectionCode])
+                          : proof.rejection_code}
+                      </p>
+                    )}
                     {proof.notes && (
                       <p className="text-xs text-error-500 dark:text-error-400">{proof.notes}</p>
                     )}
                   </div>
                 </div>
+                {/* Point 8 : un seul bouton « Encaisser », qui ouvre la preuve ;
+                    l'acceptation et l'annulation (motif) se décident dans la preuve. */}
                 {proof.status === 'pending' && canReviewPaymentProofs && (
                   <div className="flex items-center gap-2">
-                    <Button size="sm" variant="outline" onClick={() => setProofPreview(proof)}>
-                      <ImageIcon className="h-4 w-4" />
-                      {t('invoices.proofView')}
-                    </Button>
-                    <Button size="sm" onClick={() => handleApproveProof(proof)} isLoading={proofSubmitting}>
-                      <ThumbsUp className="h-4 w-4" />
-                      {t('invoices.proofApprove')}
-                    </Button>
-                    <Button size="sm" variant="danger" onClick={() => openRejectProof(proof)}>
-                      <ThumbsDown className="h-4 w-4" />
-                      {t('invoices.proofReject')}
+                    <Button size="sm" onClick={() => { setProofError(null); setProofPreview(proof); }}>
+                      <Wallet className="h-4 w-4" />
+                      {t('invoices.proofCollect')}
                     </Button>
                   </div>
                 )}
@@ -1112,18 +1213,28 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
               value={payMethod}
               onChange={(e) => setPayMethod(e.target.value as PaymentMethod)}
             >
-              <option value="cash">{t('invoices.paymentCash')}</option>
-              <option value="om">{t('invoices.paymentOm')}</option>
-              <option value="momo">{t('invoices.paymentMomo')}</option>
-              <option value="wave">{t('invoices.paymentWave')}</option>
+              <PaymentMethodOptions agencyId={invoice?.agency_id} />
             </Select>
             <Input
               label={t('invoices.payDate')}
               type="date"
               value={payPaidAt}
               onChange={(e) => setPayPaidAt(e.target.value)}
+              disabled={!canOverrideDate}
             />
           </div>
+          <TransactionReferenceField method={payMethod} value={payReference} onChange={setPayReference} error={payErrors.transaction_reference} />
+          {canOverrideDate && payPaidAt !== todayLocal() && (
+            <Input
+              label={t('invoices.dateOverrideReason')}
+              value={payDateOverrideReason}
+              onChange={(e) => setPayDateOverrideReason(e.target.value)}
+              placeholder={t('invoices.dateOverrideReasonPlaceholder')}
+              required
+              minLength={10}
+              error={payErrors.date_override_reason}
+            />
+          )}
           <Input
             label={t('invoices.payComment')}
             value={payComment}
@@ -1170,10 +1281,7 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
               value={remMethod}
               onChange={(e) => setRemMethod(e.target.value as PaymentMethod)}
             >
-              <option value="cash">{t('invoices.paymentCash')}</option>
-              <option value="om">{t('invoices.paymentOm')}</option>
-              <option value="momo">{t('invoices.paymentMomo')}</option>
-              <option value="wave">{t('invoices.paymentWave')}</option>
+              <PaymentMethodOptions agencyId={invoice?.agency_id} />
             </Select>
             <Input
               label={t('invoices.proofPhone')}
@@ -1182,9 +1290,11 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
             />
           </div>
           <Input
-            label={t('invoices.proofReference')}
+            label={requiresPayerPhone(remMethod) ? `${t('invoices.transactionReference')} *` : t('invoices.proofReference')}
             value={remReference}
             onChange={(e) => setRemReference(e.target.value)}
+            error={remErrors.reference}
+            hint={requiresPayerPhone(remMethod) ? t('invoices.transactionReferenceHint') : undefined}
           />
           <div className="flex flex-col gap-2">
             <p className="text-xs text-gray-500 dark:text-gray-400">{t('invoices.payRemainingProofHint')}</p>
@@ -1275,29 +1385,7 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
                   id: editCommercialId,
                   label: editSellerLabel,
                 } : null}
-                fetchOptions={async (query) => {
-                  // Liste de tous les comptes du staff (clients exclus) : un
-                  // vendeur est attribuable même s'il n'a pas encore de fiche.
-                  const [usersRes, comsRes] = await Promise.all([
-                    usersApi.list({ search: query.trim() || undefined, per_page: 100 }).catch(() => ({ data: [] })),
-                    commercialsApi.list({ include_trainers: true, per_page: 100 }).catch(() => ({ data: [] })),
-                  ]);
-                  // Fiches formateurs : la vente est rattachée via le compte
-                  // utilisateur (seller_user_id), comme avant.
-                  const trainerProfileByUserId = new Map<string, string>();
-                  for (const c of comsRes.data) {
-                    if (c.is_trainer && c.user_id) trainerProfileByUserId.set(c.user_id, c.id);
-                  }
-                  return usersRes.data
-                    .filter((u) => u.role?.name !== 'client')
-                    .map((u) => {
-                      const trainerProfileId = trainerProfileByUserId.get(u.id);
-                      const label = u.name || [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || u.email;
-                      return trainerProfileId
-                        ? { id: trainerProfileId, userId: u.id, isTrainer: true, label, subtitle: u.email }
-                        : { id: u.id, label, subtitle: u.role?.name ?? u.email };
-                    });
-                }}
+                fetchOptions={(query) => fetchSellerOptions(query, t)}
               />
               <Input label={t('invoices.headerAgency')} value={invoice?.agency?.name ?? ''} disabled />
               <Input
@@ -1305,8 +1393,20 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
                 type="date"
                 value={editInvoiceDate}
                 onChange={(event) => setEditInvoiceDate(event.target.value)}
+                disabled={!canOverrideDate}
                 error={editErrors.invoice_date}
               />
+              {canOverrideDate && editInvoiceDate !== String(invoice?.invoice_date ?? '').slice(0, 10) && (
+                <Input
+                  label={t('invoices.dateOverrideReason')}
+                  value={editDateOverrideReason}
+                  onChange={(event) => setEditDateOverrideReason(event.target.value)}
+                  placeholder={t('invoices.dateOverrideReasonPlaceholder')}
+                  required
+                  minLength={10}
+                  error={editErrors.date_override_reason}
+                />
+              )}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Select
                   label={t('invoices.headerPaymentType')}
@@ -1315,13 +1415,9 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
                   error={editErrors.payment_type}
                 >
                   <option value="">—</option>
-                  <option value="cash">{t('invoices.paymentCash')}</option>
-                  <option value="om">{t('invoices.paymentOm')}</option>
-                  <option value="momo">{t('invoices.paymentMomo')}</option>
-                  <option value="mobile">{t('invoices.paymentMobile')}</option>
-                  <option value="wave">{t('invoices.paymentWave')}</option>
+                  <PaymentMethodOptions agencyId={invoice?.agency_id} />
                 </Select>
-                {(editPaymentType === 'om' || editPaymentType === 'momo' || editPaymentType === 'wave') && (
+                {requiresPayerPhone(editPaymentType) && (
                   <Input
                     label={`${t('invoices.payerPhone')} *`}
                     value={editPayerPhone}
@@ -1531,16 +1627,41 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
         </form>
       </Modal>
 
-      <ConfirmDialog
+      <Modal
         isOpen={cancelTarget}
+        onClose={closeCancel}
         title={t('invoices.cancelTitle')}
-        message={t('invoices.cancelMessage', { number: invoice.number })}
-        confirmLabel={t('invoices.cancelInvoice')}
-        variant="danger"
-        isLoading={cancelSubmitting}
-        onConfirm={handleCancel}
-        onCancel={() => setCancelTarget(false)}
-      />
+        maxWidth="max-w-md"
+      >
+        <form onSubmit={handleCancel} className="flex flex-col gap-4">
+          <p className="text-sm text-gray-600 dark:text-gray-300">
+            {t('invoices.cancelMessage', { number: invoice.number })}
+          </p>
+          {cancelError && <Alert variant="error">{cancelError}</Alert>}
+          <Input
+            label={cancelReasonOptional ? t('invoices.cancelReasonOptional') : t('invoices.cancelReason')}
+            value={cancelReason}
+            onChange={(e) => setCancelReason(e.target.value)}
+            placeholder={t('invoices.cancelReasonPlaceholder')}
+          />
+          <p className="text-xs text-gray-500 dark:text-gray-400">
+            {cancelReasonOptional ? t('invoices.cancelReasonOptionalHint') : t('invoices.cancelReasonHint')}
+          </p>
+          <div className="flex justify-end gap-3">
+            <Button type="button" variant="outline" onClick={closeCancel} disabled={cancelSubmitting}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              type="submit"
+              variant="danger"
+              isLoading={cancelSubmitting}
+              disabled={!cancelReason.trim() && !cancelReasonOptional}
+            >
+              {t('invoices.cancelInvoice')}
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       <Modal
         isOpen={proofPreview !== null}
@@ -1574,15 +1695,28 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
                 </p>
               )}
             </div>
+            {proofPreview.status === 'rejected' && (proofPreview.rejection_code || proofPreview.notes) && (
+              <Alert variant="error">
+                {proofPreview.rejection_code && (
+                  <>
+                    {PROOF_REJECTION_LABEL_KEY[proofPreview.rejection_code as ProofRejectionCode]
+                      ? t(PROOF_REJECTION_LABEL_KEY[proofPreview.rejection_code as ProofRejectionCode])
+                      : proofPreview.rejection_code}
+                    {proofPreview.notes ? ' — ' : ''}
+                  </>
+                )}
+                {proofPreview.notes}
+              </Alert>
+            )}
             {proofPreview.status === 'pending' && canReviewPaymentProofs && (
               <div className="flex justify-end gap-3">
                 <Button variant="outline" onClick={() => openRejectProof(proofPreview)} disabled={proofSubmitting}>
                   <ThumbsDown className="h-4 w-4" />
-                  {t('invoices.proofReject')}
+                  {t('invoices.proofCancel')}
                 </Button>
                 <Button onClick={() => handleApproveProof(proofPreview)} isLoading={proofSubmitting}>
                   <ThumbsUp className="h-4 w-4" />
-                  {t('invoices.proofApprove')}
+                  {t('invoices.proofCollect')}
                 </Button>
               </div>
             )}
@@ -1599,18 +1733,29 @@ export default function InvoiceDetailPage({ fixedAgencyId }: { fixedAgencyId?: s
         {rejectProofTarget && (
           <form onSubmit={(e) => { e.preventDefault(); handleRejectProof(); }} className="flex flex-col gap-4">
             {proofError && <Alert variant="error">{proofError}</Alert>}
-            <Input
+            <Select
               label={t('invoices.proofRejectReason')}
+              value={rejectProofCode}
+              onChange={(e) => setRejectProofCode(e.target.value as ProofRejectionCode | '')}
+            >
+              <option value="">{t('invoices.proofRejectCodePlaceholder')}</option>
+              {PROOF_REJECTION_CODES.map((code) => (
+                <option key={code} value={code}>
+                  {t(PROOF_REJECTION_LABEL_KEY[code])}
+                </option>
+              ))}
+            </Select>
+            <Input
+              label={t('invoices.proofRejectDetails')}
               value={rejectProofNotes}
               onChange={(e) => setRejectProofNotes(e.target.value)}
-              error={proofError ?? undefined}
               placeholder={t('invoices.proofRejectReasonPlaceholder')}
             />
             <div className="flex justify-end gap-3">
               <Button type="button" variant="outline" onClick={() => setRejectProofTarget(null)} disabled={proofSubmitting}>
                 {t('common.cancel')}
               </Button>
-              <Button type="submit" variant="danger" isLoading={proofSubmitting} disabled={!rejectProofNotes.trim()}>
+              <Button type="submit" variant="danger" isLoading={proofSubmitting} disabled={!canSubmitRejectProof}>
                 {t('invoices.proofReject')}
               </Button>
             </div>

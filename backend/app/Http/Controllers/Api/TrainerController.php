@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\StoreTrainerRequest;
 use App\Http\Requests\Api\UpdateTrainerRequest;
-use App\Models\Attendance;
 use App\Models\CommissionEntry;
 use App\Models\CommissionPayment;
 use App\Models\CourseModule;
@@ -17,6 +16,7 @@ use App\Models\Trainer;
 use App\Models\User;
 use App\Services\ScopeService;
 use App\Services\TrainerAssignmentService;
+use App\Support\AttendanceStats;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -127,16 +127,36 @@ class TrainerController extends Controller
             ->pluck('user_id');
 
         $query = User::query()
-            ->whereHas('role', fn ($q) => $q->where('name', 'formateur'))
+            ->with('role:id,name')
+            // Point 10 : n'importe quel compte interne de l'agence peut devenir
+            // formateur — pas seulement les comptes déjà au rôle « formateur ».
+            ->whereHas('role', fn ($q) => $q->where('name', '!=', TrainerAssignmentService::CLIENT_ROLE))
             ->when($linkedIds->isNotEmpty(), fn ($q) => $q->whereNotIn('id', $linkedIds))
-            ->when($request->agency_id, fn ($q, $v) => $q->whereHas(
-                'assignments',
-                fn ($aq) => $aq->where('agency_id', $v),
-            ))
-            ->orderBy('first_name')
-            ->get(['id', 'first_name', 'last_name', 'email', 'is_active']);
+            ->when($request->agency_id, fn ($q, $v) => $q->where(function ($sq) use ($v) {
+                $sq->whereHas('assignments', fn ($aq) => $aq->where('agency_id', $v))
+                    ->orWhereHas('commercialProfile', fn ($cq) => $cq->where('agency_id', $v));
+            }))
+            ->when(! $request->agency_id, function ($q) use ($request) {
+                $agencyIds = $this->scopeService->agencyIds($request->user());
 
-        return response()->json($query);
+                if ($agencyIds !== null) {
+                    $q->where(function ($sq) use ($agencyIds) {
+                        $sq->whereHas('assignments', fn ($aq) => $aq->whereIn('agency_id', $agencyIds))
+                            ->orWhereHas('commercialProfile', fn ($cq) => $cq->whereIn('agency_id', $agencyIds));
+                    });
+                }
+            })
+            ->orderBy('first_name')
+            ->get(['id', 'first_name', 'last_name', 'email', 'is_active', 'role_id']);
+
+        return response()->json($query->map(fn (User $user) => [
+            'id' => $user->id,
+            'first_name' => $user->first_name,
+            'last_name' => $user->last_name,
+            'email' => $user->email,
+            'is_active' => (bool) $user->is_active,
+            'role' => $user->role?->name,
+        ])->values());
     }
 
     #[OA\Get(
@@ -190,9 +210,10 @@ class TrainerController extends Controller
 
         $user = User::findOrFail($validated['user_id']);
 
-        if ($user->role?->name !== 'formateur') {
+        // Point 10 : tout compte interne peut animer ; seuls les clients sont exclus.
+        if (! $user->role || $user->role->name === TrainerAssignmentService::CLIENT_ROLE) {
             return response()->json([
-                'message' => 'L\'utilisateur doit avoir le rôle « formateur ».',
+                'message' => 'Un compte client ne peut pas être lié à un profil formateur.',
             ], 422);
         }
 
@@ -339,7 +360,9 @@ class TrainerController extends Controller
         // sessions peuvent être rattachées à une autre agence (ou à aucune),
         // et le filtre d'agence les masquait alors toutes.
         if ($user && $trainer->user_id && $user->id === $trainer->user_id) {
-            return $query;
+            // Son espace : les sessions qu'il anime et celles des formations dont
+            // un module lui est confié (il n'y voit que son module).
+            return \App\Models\TrainingSession::query()->whereIn('id', $trainer->accessibleSessionIds());
         }
 
         $agencyIds = $this->scopeService->agencyIds($user);
@@ -437,18 +460,16 @@ class TrainerController extends Controller
         $enrolled = $enrollments->filter($notCancelled)->count();
         $completed = $enrollments->where('status', 'completed')->count();
         $cancelled = $enrollments->where('status', 'cancelled')->count();
-        // La présence est enregistrée par (session, module) : le dénominateur du taux doit
-        // être le nombre de pointages réellement effectués (present + absent), pas le
-        // nombre d'inscrits attendus par session, sous peine de taux > 100 % dès qu'un
-        // cours a plusieurs modules pointés par session.
-        $attendanceStatuses = $sessionIds->isNotEmpty()
-            ? Attendance::whereIn('training_session_id', $sessionIds)->pluck('status')
-            : collect();
-        $present = $attendanceStatuses->filter(fn ($status) => $status === Attendance::STATUS_PRESENT)->count();
-        $expectedPresences = $attendanceStatuses->count();
+
+        // B22 : présents / attendus sur les séances passées (formule unique dans
+        // App\Support\AttendanceStats, identique aux deux autres écrans).
+        // « Attendus » d'une séance = ses participants non annulés ; à défaut, les
+        // inscrits actifs de sa formation (session sans participants explicites).
+        $attendance = AttendanceStats::compute($sessions);
 
         // Revenus potentiels : participants (non annulés) de chaque session × son prix effectif.
-        $revenue = $sessions->sum(function ($session) use ($participants) {
+        // Revenus : seulement les sessions qu'il anime (pas celles où il n'a qu'un module).
+        $revenue = $sessions->where('trainer_id', $trainer->id)->sum(function ($session) use ($participants) {
             return $participants->where('training_session_id', $session->id)->count() * $session->effective_price;
         });
 
@@ -488,7 +509,7 @@ class TrainerController extends Controller
             ->orderByDesc('start_at')
             ->get();
 
-        $assignedModules = CourseModule::where('trainer_id', $trainer->id)
+        $assignedModules = CourseModule::whereIn('id', \App\Models\SessionModuleTrainer::where('trainer_id', $trainer->id)->select('course_module_id'))
             ->with('course:id,name,code')
             ->orderBy('course_id')
             ->orderBy('order_index')
@@ -618,10 +639,9 @@ class TrainerController extends Controller
                 'enrollments_completed' => $completed,
                 'enrollments_cancelled' => $cancelled,
                 'learners_unique' => $enrollments->filter($notCancelled)->pluck('learner_user_id')->unique()->count(),
-                'attendance_count' => $present,
-                'attendance_rate' => $expectedPresences > 0
-                    ? min(100, round($present / $expectedPresences * 100, 1))
-                    : 0.0,
+                'attendance_count' => $attendance['present'],
+                'attendance_expected' => $attendance['expected'],
+                'attendance_rate' => $attendance['rate'],
                 'completion_rate' => $enrolled > 0
                     ? round($completed / $enrolled * 100, 1)
                     : 0.0,
@@ -682,10 +702,10 @@ class TrainerController extends Controller
                     'status' => $invoice->status,
                 ])
                 ->all(),
-            'recent_sessions' => $recentSessions->map(fn ($s) => $this->formatSession($s))->values(),
-            'upcoming_sessions' => $upcomingSessions->map(fn ($s) => $this->formatSession($s))->values(),
-            'all_sessions' => $allSessions->map(fn ($s) => $this->formatSession($s))->values(),
-            'all_upcoming_sessions' => $allUpcomingSessions->map(fn ($s) => $this->formatSession($s))->values(),
+            'recent_sessions' => $recentSessions->map(fn ($s) => $this->formatSession($s, $trainer))->values(),
+            'upcoming_sessions' => $upcomingSessions->map(fn ($s) => $this->formatSession($s, $trainer))->values(),
+            'all_sessions' => $allSessions->map(fn ($s) => $this->formatSession($s, $trainer))->values(),
+            'all_upcoming_sessions' => $allUpcomingSessions->map(fn ($s) => $this->formatSession($s, $trainer))->values(),
             'assigned_modules' => $assignedModules->map(fn ($m) => [
                 'id' => $m->id,
                 'name' => $m->name,
@@ -695,9 +715,20 @@ class TrainerController extends Controller
         ]);
     }
 
-    private function formatSession(\App\Models\TrainingSession $session): array
+    private function formatSession(\App\Models\TrainingSession $session, ?Trainer $trainer = null): array
     {
+        $isMain = $trainer === null || $session->trainer_id === $trainer->id;
+
         return [
+            // Formateur principal : toute la session ; sinon seulement ses modules.
+            'is_main_trainer' => $isMain,
+            'my_modules' => $isMain || ! $trainer ? [] : CourseModule::whereIn('id', \App\Models\SessionModuleTrainer::where('trainer_id', $trainer->id)
+                    ->where('training_session_id', $session->id)
+                    ->select('course_module_id'))
+                ->orderBy('order_index')
+                ->get(['id', 'name'])
+                ->map(fn ($m) => ['id' => $m->id, 'name' => $m->name])
+                ->all(),
             'id' => $session->id,
             'course' => [
                 'id' => $session->course?->id,
@@ -709,6 +740,7 @@ class TrainerController extends Controller
                 'name' => $session->agency?->name,
             ],
             'start_at' => $session->start_at?->toISOString(),
+            'end_at' => $session->end_at?->toISOString(),
             'status' => $session->status,
             'enrollments_count' => $session->enrollments_count ?? $session->enrollments()->count(),
         ];

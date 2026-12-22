@@ -7,7 +7,6 @@ import { servicesApi } from '@/api/services.api';
 import { productsApi } from '@/api/products.api';
 import { commercialsApi } from '@/api/commercials.api';
 import { employeesApi } from '@/api/employees.api';
-import { usersApi } from '@/api/users.api';
 import { extractErrorMessage, extractFieldErrors } from '@/api/errors';
 import { useToast } from '@/hooks/useToast';
 import { useAuth } from '@/hooks/useAuth';
@@ -25,6 +24,9 @@ import type { SeminarTier, Service } from '@/types/service';
 import type { Commercial } from '@/types/commercial';
 import { useAgencyCurrency } from '@/hooks/useAgencyCurrency';
 import { actsAsCommercial } from '@/utils/commercialRoles';
+import { PaymentMethodOptions, requiresPayerPhone as methodNeedsPhone } from '@/components/ui/PaymentMethodOptions';
+import { TransactionReferenceField, transactionReferenceFor } from '@/components/invoices/TransactionReferenceField';
+import { fetchSellerOptions } from '@/components/invoices/sellerOptions';
 
 interface InvoiceLineDraft {
   key: string;
@@ -75,7 +77,7 @@ export default function QuickSaleModal({ isOpen, onClose, agencyId: agencyProp }
   const needsPaymentProof = isCommercial || isChief;
   // Le caissier et le super-admin valident directement leurs ventes de guichet.
   // La direction garde son vendeur par défaut mais ses ventes restent en attente.
-  const isSelfSellerRole = ['caissier', 'super-admin', 'direction-generale'].includes(
+  const isSelfSellerRole = ['caissier', 'super-admin', 'direction-generale', 'directeur'].includes(
     currentUser?.role?.name ?? ''
   );
 
@@ -87,6 +89,8 @@ export default function QuickSaleModal({ isOpen, onClose, agencyId: agencyProp }
   const [myCommercial, setMyCommercial] = useState<Commercial | null>(null);
   const [paymentType, setPaymentType] = useState<'' | PaymentMethod>('cash');
   const [payerPhone, setPayerPhone] = useState('');
+  // P11 : numéro de transaction mobile money.
+  const [transactionReference, setTransactionReference] = useState('');
   const [advance, setAdvance] = useState('');
   const [discount, setDiscount] = useState('');
   const [vatRate, setVatRate] = useState('');
@@ -100,7 +104,7 @@ export default function QuickSaleModal({ isOpen, onClose, agencyId: agencyProp }
 
   // Un règlement mobile money sans numéro payeur est inexploitable (traçabilité
   // de la transaction) : le champ apparaît et devient obligatoire pour OM / MoMo.
-  const requiresPayerPhone = paymentType === 'om' || paymentType === 'momo' || paymentType === 'wave';
+  const requiresPayerPhone = methodNeedsPhone(paymentType);
 
   // Les formations se vendent par une inscription (module Academy), pas par
   // une vente de guichet : la liste propose les services ET les produits du
@@ -163,6 +167,7 @@ export default function QuickSaleModal({ isOpen, onClose, agencyId: agencyProp }
     setSellerIsTrainer(false);
     setPaymentType('cash');
     setPayerPhone('');
+    setTransactionReference('');
     setAdvance('');
     setDiscount('');
     setVatRate('');
@@ -263,6 +268,11 @@ export default function QuickSaleModal({ isOpen, onClose, agencyId: agencyProp }
     setLines((prev) => (prev.length > 1 ? prev.filter((l) => l.key !== key) : prev));
   }
 
+  /** Niveaux d'un séminaire déjà pris par les autres lignes de la facture. */
+  function usedTiers(serviceId: string, exceptKey: string): Set<string> {
+    return new Set(lines.filter((l) => l.key !== exceptKey && l.service_id === serviceId && l.pass_tier).map((l) => l.pass_tier));
+  }
+
   function handleProductSelect(key: string, value: string) {
     if (!value) {
       updateLine(key, { service_id: '', product_id: '', kind: '', label: '', unit_price: '', pass_tier: '' });
@@ -278,18 +288,22 @@ export default function QuickSaleModal({ isOpen, onClose, agencyId: agencyProp }
     const alreadyUsed = lines.some(
       (l) => l.key !== key && ((option.kind === 'service' && l.service_id === rawId) || (option.kind === 'product' && l.product_id === rawId)),
     );
-    if (alreadyUsed) {
-      showToast(t('invoices.duplicateService'), 'error');
+    // Séminaire : le même service peut revenir sur une autre ligne pour un
+    // autre niveau (2 Classique + 1 VIP), jamais deux fois le même niveau.
+    const tiers = option.tiers;
+    const taken = option.kind === 'service' ? usedTiers(rawId, key) : new Set<string>();
+    const freeTier = tiers.find((tier) => !taken.has(tier.tier));
+    if (alreadyUsed && (tiers.length === 0 || !freeTier)) {
+      showToast(t(tiers.length > 0 ? 'invoices.duplicateSeminarTier' : 'invoices.duplicateService'), 'error');
       return;
     }
-    const tiers = option.tiers;
     updateLine(key, {
       service_id: option.kind === 'service' ? rawId : '',
       product_id: option.kind === 'product' ? rawId : '',
       kind: option.kind,
       label: option.label,
-      unit_price: String(tiers[0]?.price ?? option.price),
-      pass_tier: tiers[0]?.tier ?? '',
+      unit_price: String(freeTier?.price ?? option.price),
+      pass_tier: freeTier?.tier ?? '',
     });
   }
 
@@ -312,6 +326,10 @@ export default function QuickSaleModal({ isOpen, onClose, agencyId: agencyProp }
     }
     if (requiresPayerPhone && !payerPhone.trim()) {
       setErrors({ payer_phone: t('invoices.payerPhoneRequired') });
+      return;
+    }
+    if (requiresPayerPhone && !transactionReference.trim()) {
+      setErrors({ transaction_reference: t('invoices.transactionReferenceRequired') });
       return;
     }
     if (Number(advance) > totals.total) {
@@ -355,6 +373,7 @@ export default function QuickSaleModal({ isOpen, onClose, agencyId: agencyProp }
         agency_id: agencyId || undefined,
         payment_type: paymentType || undefined,
         payer_phone: requiresPayerPhone ? payerPhone.trim() : undefined,
+        transaction_reference: transactionReferenceFor(paymentType, transactionReference),
         comment: comment || undefined,
         advance: Number(advance) || undefined,
         discount: Number(discount) || undefined,
@@ -368,10 +387,17 @@ export default function QuickSaleModal({ isOpen, onClose, agencyId: agencyProp }
           pass_tier: l.kind === 'service' ? l.pass_tier || undefined : undefined,
         })),
       };
-      if (proofFile) {
-        await invoicesApi.createWithProof(payload, proofFile);
-      } else {
-        await invoicesApi.create(payload);
+      const created = proofFile
+        ? await invoicesApi.createWithProof(payload, proofFile)
+        : await invoicesApi.create(payload);
+      if (created.duplicate_warning) {
+        showToast(
+          t('invoices.duplicateWarning', {
+            number: created.duplicate_warning.number,
+            amount: formatCurrency(created.duplicate_warning.total_amount, currency),
+          }),
+          'warning'
+        );
       }
       showToast(t('invoices.created'), 'success');
       handleClose();
@@ -383,6 +409,22 @@ export default function QuickSaleModal({ isOpen, onClose, agencyId: agencyProp }
       setSubmitting(false);
     }
   }
+
+  // P15 : vendeur par défaut = la personne connectée, modifiable par tout le monde.
+  const selfSellerOption =
+    sellerId && (sellerId === currentUser?.id || sellerId === myCommercial?.id)
+      ? {
+          id: sellerId,
+          label:
+            (myCommercial
+              ? myCommercial.full_name || [myCommercial.first_name, myCommercial.last_name].filter(Boolean).join(' ')
+              : '') ||
+            currentUser?.name?.trim() ||
+            [currentUser?.first_name, currentUser?.last_name].filter(Boolean).join(' ') ||
+            currentUser?.email ||
+            '',
+        }
+      : null;
 
   return (
     <Modal isOpen={isOpen} onClose={handleClose} title={t('invoices.newSale')} maxWidth="max-w-2xl">
@@ -407,75 +449,29 @@ export default function QuickSaleModal({ isOpen, onClose, agencyId: agencyProp }
           error={errors.client_id}
         />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          {/* Un commercial vend toujours pour lui-même : la facture lui est
-              rattachée côté serveur, le champ « Vendeur » n'a rien à lui apprendre. */}
-          {isCommercial ? null : isSelfSellerRole ? (
-            <Input
-              label={t('invoices.seller')}
-              value={
-                myCommercial
-                  ? myCommercial.full_name || [myCommercial.first_name, myCommercial.last_name].filter(Boolean).join(' ')
-                  : currentUser?.name?.trim() ||
-                    [currentUser?.first_name, currentUser?.last_name].filter(Boolean).join(' ') ||
-                    currentUser?.email ||
-                    ''
+          {/* P15 : tout le monde peut choisir le vendeur (soi-même par défaut). */}
+          <Autocomplete
+            label={t('invoices.seller')}
+            placeholder={t('invoices.headerCommercialPlaceholder')}
+            value={sellerId}
+            onChange={(id) => {
+              if (!id) {
+                setSellerId('');
+                setSellerIsTrainer(false);
               }
-              disabled
-            />
-          ) : (
-            <Autocomplete
-              label={t('invoices.seller')}
-              placeholder={t('invoices.headerCommercialPlaceholder')}
-              value={sellerId}
-              onChange={(id) => {
-                if (!id) {
-                  setSellerId('');
-                  setSellerIsTrainer(false);
-                }
-              }}
-              onPick={(option) => {
-                if (option.isTrainer) {
-                  setSellerIsTrainer(true);
-                  setSellerId(option.userId ?? option.id);
-                } else {
-                  setSellerIsTrainer(false);
-                  setSellerId(option.id);
-                }
-              }}
-              fetchOptions={async (query) => {
-                // Liste de tous les comptes du staff (clients exclus) : un
-                // vendeur est attribuable même s'il n'a pas encore de fiche.
-                const [usersRes, comsRes] = await Promise.all([
-                  usersApi.list({ search: query.trim() || undefined, per_page: 100 }).catch(() => ({ data: [] })),
-                  commercialsApi.list({ include_trainers: true, per_page: 100 }).catch(() => ({ data: [] })),
-                ]);
-                // Fiches formateurs : la vente est attributable via le compte
-                // utilisateur (seller_user_id), comme avant.
-                const trainerProfileByUserId = new Map<string, string>();
-                for (const c of comsRes.data) {
-                  if (c.is_trainer && c.user_id) trainerProfileByUserId.set(c.user_id, c.id);
-                }
-                return usersRes.data
-                  .filter((u) => u.role?.name !== 'client')
-                  .map((u) => {
-                    const trainerProfileId = trainerProfileByUserId.get(u.id);
-                    return trainerProfileId
-                      ? {
-                          id: trainerProfileId,
-                          userId: u.id,
-                          isTrainer: true,
-                          label: u.name || [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || u.email,
-                          subtitle: u.email,
-                        }
-                      : {
-                          id: u.id,
-                          label: u.name || [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || u.email,
-                          subtitle: u.role?.name ?? u.email,
-                        };
-                  });
-              }}
-            />
-          )}
+            }}
+            onPick={(option) => {
+              if (option.isTrainer) {
+                setSellerIsTrainer(true);
+                setSellerId(option.userId ?? option.id);
+              } else {
+                setSellerIsTrainer(false);
+                setSellerId(option.id);
+              }
+            }}
+            selectedOption={selfSellerOption}
+            fetchOptions={(query) => fetchSellerOptions(query, t)}
+          />
         </div>
 
         <div>
@@ -533,7 +529,7 @@ export default function QuickSaleModal({ isOpen, onClose, agencyId: agencyProp }
                         }}
                       >
                         {tiers.map((t) => (
-                          <option key={t.tier} value={t.tier}>
+                          <option key={t.tier} value={t.tier} disabled={usedTiers(line.service_id, line.key).has(t.tier)}>
                             {t.label} — {formatCurrency(Number(t.price), currency)}
                           </option>
                         ))}
@@ -604,10 +600,7 @@ export default function QuickSaleModal({ isOpen, onClose, agencyId: agencyProp }
               value={paymentType}
               onChange={(e) => setPaymentType(e.target.value as '' | PaymentMethod)}
             >
-              <option value="cash">{t('invoices.paymentCash')}</option>
-              <option value="om">{t('invoices.paymentOm')}</option>
-              <option value="momo">{t('invoices.paymentMomo')}</option>
-              <option value="wave">{t('invoices.paymentWave')}</option>
+              <PaymentMethodOptions agencyId={agencyId} />
             </Select>
           </div>
           {requiresPayerPhone && (
@@ -620,6 +613,7 @@ export default function QuickSaleModal({ isOpen, onClose, agencyId: agencyProp }
               placeholder="+237 6XX XXX XXX"
             />
           )}
+          <TransactionReferenceField method={paymentType} value={transactionReference} onChange={setTransactionReference} error={errors.transaction_reference} />
           <Input
             label={`${t('invoices.advance')}${totals.total > 0 ? ' *' : ''}`}
             type="number"

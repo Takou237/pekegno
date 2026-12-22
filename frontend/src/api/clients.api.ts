@@ -8,8 +8,17 @@ export const clientsApi = {
     return data;
   },
 
-  async create(payload: ClientPayload): Promise<ClientListItem> {
-    const { data } = await client.post<ClientListItem>('/clients', payload);
+  /** Villes des clients visibles, graphies regroupées, avec leur nombre. */
+  async cities(): Promise<{ name: string; count: number }[]> {
+    const { data } = await client.get<{ name: string; count: number }[]>('/clients/cities');
+    return data;
+  },
+
+  async create(payload: ClientPayload, options: { allowDuplicate?: boolean } = {}): Promise<ClientListItem> {
+    const { data } = await client.post<ClientListItem>('/clients', {
+      ...payload,
+      ...(options.allowDuplicate ? { allow_duplicate: true } : {}),
+    });
     return data;
   },
 

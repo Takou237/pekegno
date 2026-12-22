@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Agency;
 use App\Models\Contract;
 use App\Models\Prestation;
 use App\Models\PrestationAction;
@@ -16,7 +17,10 @@ use Illuminate\Support\Facades\DB;
  */
 class AgencyReportService
 {
-    public function __construct(private readonly PrestationReviewService $reviews) {}
+    public function __construct(
+        private readonly PrestationReviewService $reviews,
+        private readonly ?AdCampaignService $adCampaigns = null
+    ) {}
 
     public function report(?string $departmentId, ?string $agencyId, Carbon $from, Carbon $to, ?array $agencyIds = null): array
     {
@@ -81,27 +85,41 @@ class AgencyReportService
             ->whereNotIn('status', PrestationAction::FINISHED_STATUSES)
             ->count();
 
+        // T3.12 — appariement du budget pub client : ce qui a été encaissé pour
+        // le compte du client face à ce qui a été réellement dépensé en publicité.
+        $passThroughSpent = (float) DB::table('accounting_transactions')
+            ->where('type', 'expense')
+            ->where('is_pass_through', true)
+            ->whereBetween('transacted_at', [$start, $end])
+            ->when($departmentId, fn ($q) => $q->where('department_id', $departmentId))
+            ->when($agencyId, fn ($q) => $q->where('agency_id', $agencyId))
+            ->when($agencyIds !== null, fn ($q) => $q->whereIn('agency_id', $agencyIds))
+            ->sum('amount');
+
         $budget = [
             'total' => round((float) (clone $prestations())->whereNotIn('status', [Prestation::STATUS_CANCELLED, Prestation::STATUS_REJECTED])->sum('budget'), 2),
             'allocated' => round((float) PrestationAction::whereIn('prestation_id', $prestationIds)->where('status', '!=', PrestationAction::STATUS_CANCELLED)->sum('budget'), 2),
             'spent' => round((float) PrestationAction::whereIn('prestation_id', $prestationIds)->where('status', '!=', PrestationAction::STATUS_CANCELLED)->sum('actual_cost'), 2),
         ];
 
-        $topCommercials = (clone $contracts())
-            ->join('commercials', 'commercials.id', '=', 'contracts.commercial_id')
-            ->whereBetween('contracts.created_at', [$start, $end])
-            ->selectRaw("commercials.id, commercials.first_name || ' ' || commercials.last_name as name, count(*) as contracts, sum(contracts.amount) as amount")
+        // Classements sur les FACTURES validées de la période (montant facturé,
+        // remise déduite), comme les cartes du cahier — et non sur le montant
+        // des contrats (897 000 au lieu des 750 000 facturés après remise).
+        $topCommercials = (clone $invoices())
+            ->join('commercials', 'commercials.id', '=', 'invoices.commercial_id')
+            ->whereBetween('invoices.invoice_date', [$start, $end])
+            ->selectRaw("commercials.id, commercials.first_name || ' ' || commercials.last_name as name, count(distinct invoices.contract_id) as contracts, sum(invoices.total_amount) as amount")
             ->groupBy('commercials.id', 'commercials.first_name', 'commercials.last_name')
             ->orderByDesc('amount')
             ->limit(5)
             ->get()
             ->map(fn ($r) => ['id' => $r->id, 'name' => $r->name, 'contracts' => (int) $r->contracts, 'amount' => round((float) $r->amount, 2)]);
 
-        $topPackages = (clone $contracts())
+        $topPackages = (clone $invoices())
             ->join('subscription_packs', 'subscription_packs.id', '=', 'contracts.pack_id')
             ->where('contracts.origin', Contract::ORIGIN_PACKAGE)
-            ->whereBetween('contracts.created_at', [$start, $end])
-            ->selectRaw('subscription_packs.id, subscription_packs.name, count(*) as contracts, sum(contracts.amount) as amount')
+            ->whereBetween('invoices.invoice_date', [$start, $end])
+            ->selectRaw('subscription_packs.id, subscription_packs.name, count(distinct invoices.contract_id) as contracts, sum(invoices.total_amount) as amount')
             ->groupBy('subscription_packs.id', 'subscription_packs.name')
             ->orderByDesc('amount')
             ->limit(5)
@@ -110,14 +128,32 @@ class AgencyReportService
 
         $revenueByCategory = $this->revenueByCategory($invoices(), $start, $end);
 
+        // T3.11 — résultat par agence sur 2 lignes : « avant pub » / « après pub »
+        $adCosts = ['local_ads' => 0.0, 'national_ads' => 0.0, 'total_ads' => 0.0, 'details' => []];
+        if ($agencyId && $this->adCampaigns) {
+            $agency = Agency::find($agencyId);
+            if ($agency) {
+                // Rapport du département Agency : les campagnes de la branche Agency.
+                $adCosts = $this->adCampaigns->getAgencyAdCosts($agency, $from, $to, \App\Models\Department::TYPE_AGENCY);
+            }
+        }
+
+        $operatingResultBeforeAds = round($collected['fees'] - $budget['spent'], 2);
+        $operatingResultAfterAds = round($operatingResultBeforeAds - $adCosts['total_ads'], 2);
+
         return [
             'period' => ['from' => $from->toDateString(), 'to' => $to->toDateString()],
             'kpis' => [
                 'revenue' => $collected['fees'],
                 'collected' => $collected['total'],
                 'pass_through_collected' => $collected['pass_through'],
+                'pass_through_spent' => round($passThroughSpent, 2),
+                'pass_through_remaining' => round($collected['pass_through'] - $passThroughSpent, 2),
                 'receivables' => round($receivables, 2),
                 'mrr' => $mrr,
+                'operating_result_before_ads' => $operatingResultBeforeAds,
+                'ad_costs' => $adCosts,
+                'operating_result_after_ads' => $operatingResultAfterAds,
                 'active_contracts' => (int) (($statusCounts[Contract::STATUS_ACTIVE] ?? 0) + ($statusCounts[Contract::STATUS_DUE_SOON] ?? 0)),
                 'contracts_to_renew' => $dueSoonCount,
                 'prestations_in_progress' => (int) ($prestationStatus[Prestation::STATUS_IN_PROGRESS] ?? 0),

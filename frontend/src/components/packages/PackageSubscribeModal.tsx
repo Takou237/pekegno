@@ -17,6 +17,8 @@ import { EnrollmentLearnerField, emptyNewLearnerForm, isNewLearnerComplete, type
 import { clientsApi } from '@/api/clients.api';
 import type { AgencyPackage } from '@/types/agencyDepartment';
 import { actsAsCommercial } from '@/utils/commercialRoles';
+import { PaymentMethodOptions } from '@/components/ui/PaymentMethodOptions';
+import { TransactionReferenceField, transactionReferenceFor } from '@/components/invoices/TransactionReferenceField';
 
 interface PackageSubscribeModalProps {
   pkg: AgencyPackage;
@@ -38,7 +40,7 @@ export function PackageSubscribeModal({ pkg, departmentId, onClose, onDone }: Pa
 
     const isCommercial = actsAsCommercial(user?.role?.name);
     const isCaissier = user?.role?.name === 'caissier';
-    const isSuperAdmin = user?.role?.name === 'super-admin';
+    const isSuperAdmin = ['super-admin', 'direction-generale'].includes(user?.role?.name ?? '');
     // Commercial et chefs d'agence / de département : la souscription part en
     // validation, la preuve de paiement est obligatoire.
     const isChief = ['responsable-agence', 'responsable-departement'].includes(user?.role?.name ?? '');
@@ -52,7 +54,8 @@ export function PackageSubscribeModal({ pkg, departmentId, onClose, onDone }: Pa
   const [start, setStart] = useState(todayLocal());
   const [periods, setPeriods] = useState('1');
   const [advance, setAdvance] = useState('');
-  const [paymentType, setPaymentType] = useState<'cash' | 'om' | 'momo' | 'wave'>('cash');
+  const [paymentType, setPaymentType] = useState<string>('cash');
+  const [transactionReference, setTransactionReference] = useState('');
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [proofPreview, setProofPreview] = useState<string | null>(null);
   const [autoRenew, setAutoRenew] = useState(false);
@@ -159,6 +162,7 @@ export function PackageSubscribeModal({ pkg, departmentId, onClose, onDone }: Pa
         auto_renew: autoRenew,
         advance: advanceValue > 0 ? advanceValue : undefined,
         payment_type: paymentType,
+        transaction_reference: advanceValue > 0 ? transactionReferenceFor(paymentType, transactionReference) : undefined,
         proof_file: proofFile ?? undefined,
         discount_type: discountType || undefined,
         discount_value: discountType && discountValue ? Number(discountValue) : undefined,
@@ -237,11 +241,13 @@ export function PackageSubscribeModal({ pkg, departmentId, onClose, onDone }: Pa
             value={paymentType}
             onChange={(e) => setPaymentType(e.target.value as typeof paymentType)}
           >
-            <option value="cash">Cash</option>
-            <option value="om">Orange Money</option>
-            <option value="momo">MTN MoMo</option>
-            <option value="wave">Wave</option>
+            <PaymentMethodOptions agencyId={pkg.agency_id} />
           </Select>
+          {advanceValue > 0 && (
+            <div className="sm:col-span-2">
+              <TransactionReferenceField method={paymentType} value={transactionReference} onChange={setTransactionReference} />
+            </div>
+          )}
         </div>
 
         <div className="grid gap-3 rounded-xl border border-gray-100 p-3 sm:grid-cols-2 dark:border-gray-800">

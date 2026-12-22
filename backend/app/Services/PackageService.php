@@ -54,6 +54,8 @@ class PackageService
         ?string $discountType = null,
         ?float $discountValue = null,
         bool $clientWasCreated = false,
+        // P11 : numéro de transaction mobile money (repris sur le versement).
+        ?string $transactionReference = null,
     ): array {
         if (! $package->is_active) {
             throw ValidationException::withMessages(['package' => 'Ce package est inactif.']);
@@ -93,8 +95,11 @@ class PackageService
         }
         $total = round(max(0, $subtotal - $discountAmount), 2);
 
+        // Une avance supérieure au total est refusée (jamais plafonnée en silence).
         if ($advance !== null && $advance > $total) {
-            $advance = $total;
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'advance' => "L'avance ne peut pas dépasser le total ({$total}).",
+            ]);
         }
 
         return DB::transaction(function () use (
@@ -143,7 +148,9 @@ class PackageService
                     'phone_number_used' => $paymentProof['phone_number_used'] ?? null,
                     'reference' => $paymentProof['reference'] ?? null,
                     'file_path' => $paymentProof['file_path'],
-                    'status' => PaymentProof::STATUS_PENDING,
+                    'status' => $needsValidation ? PaymentProof::STATUS_PENDING : PaymentProof::STATUS_ACCEPTED,
+                    'reviewed_by' => $needsValidation ? null : $actorUserId,
+                    'reviewed_at' => $needsValidation ? null : now(),
                 ]);
             }
 
@@ -151,7 +158,7 @@ class PackageService
             // en attente de validation garde l'avance en « declared_advance » : elle sera
             // encaissée par PaymentProofController quand le caissier acceptera la preuve.
             if (! $needsValidation && $advance !== null && $advance > 0) {
-                $this->payments->applyPayment($invoice, $advance, $paymentType ?? 'cash', true, $actorUserId);
+                $this->payments->applyPayment($invoice, $advance, $paymentType ?? 'cash', true, $actorUserId, reference: $transactionReference ?? ($paymentProof['reference'] ?? null));
             }
 
             return [

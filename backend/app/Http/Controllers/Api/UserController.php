@@ -13,6 +13,7 @@ use App\Models\Department;
 use App\Models\Trainer;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Services\ChiefAssignmentService;
 use App\Services\CommercialProfileService;
 use App\Services\WelcomeEmailService;
 use Illuminate\Http\JsonResponse;
@@ -38,6 +39,7 @@ class UserController extends Controller
         private readonly ActivityLogger $logger,
         private readonly WelcomeEmailService $welcomeEmailService,
         private readonly CommercialProfileService $commercialProfileService,
+        private readonly ChiefAssignmentService $chiefAssignments,
     ) {}
 
     private function parseWith(Request $request): array
@@ -180,7 +182,7 @@ class UserController extends Controller
     )]
     public function suggestUsername(Request $request): JsonResponse
     {
-        abort_unless(in_array($request->user()?->role?->name, ['super-admin', 'direction-generale', 'responsable-agence', 'responsable-departement'], true), 403);
+        abort_unless(in_array($request->user()?->role?->name, ['super-admin', 'direction-generale', 'directeur', 'responsable-agence', 'responsable-departement'], true), 403);
 
         $data = $request->validate([
             'first_name' => ['nullable', 'string', 'max:100'],
@@ -204,6 +206,49 @@ class UserController extends Controller
         }
 
         return response()->json(['username' => $candidate]);
+    }
+
+    /**
+     * P15 (retour client du 01/12) : « tout le monde doit pouvoir vendre ». Liste
+     * des vendeurs possibles pour les sélecteurs « Vendeur » (vente, vente rapide,
+     * inscription, souscription, package…) : tous les comptes actifs du staff,
+     * toutes agences confondues, sauf le super-admin et les clients. Champs
+     * minimaux (pas de périmètre : un chef d'agence voit aussi un vendeur venu
+     * d'une autre agence, la vente inter-agences étant autorisée).
+     */
+    public function sellers(Request $request): JsonResponse
+    {
+        $search = mb_strtolower(trim((string) $request->input('search', '')));
+        $limit = min(max((int) $request->input('per_page', 30), 1), 100);
+
+        $users = User::query()
+            ->with(['role:id,name', 'primaryAgency:id,name'])
+            ->where('is_active', true)
+            ->whereHas('role', fn ($q) => $q->whereNotIn('name', ['super-admin', 'client']))
+            ->when($search !== '', function ($q) use ($search) {
+                $like = '%'.$search.'%';
+                $q->where(fn ($w) => $w
+                    ->whereRaw("LOWER(COALESCE(first_name, '') || ' ' || COALESCE(last_name, '')) LIKE ?", [$like])
+                    ->orWhereRaw("LOWER(COALESCE(last_name, '') || ' ' || COALESCE(first_name, '')) LIKE ?", [$like])
+                    ->orWhereRaw('LOWER(email) LIKE ?', [$like])
+                    ->orWhereRaw('LOWER(username) LIKE ?', [$like]));
+            })
+            ->orderBy('first_name')
+            ->orderBy('last_name')
+            ->limit($limit)
+            ->get();
+
+        return response()->json([
+            'data' => $users->map(fn (User $u) => [
+                'id' => $u->id,
+                'first_name' => $u->first_name,
+                'last_name' => $u->last_name,
+                'username' => $u->username,
+                'email' => $u->email,
+                'role' => $u->role ? ['name' => $u->role->name] : null,
+                'agency' => $u->primaryAgency->first()?->name,
+            ])->values(),
+        ]);
     }
 
     #[OA\Get(
@@ -230,6 +275,9 @@ class UserController extends Controller
         $user = $request->user();
         $users = User::with($with)
             ->whereHas('role', fn ($q) => $q->where('name', '!=', 'client'))
+            // Les comptes super-admin ne sont visibles que d'un super-admin
+            // (le directeur général ne voit pas le super-admin).
+            ->when(! $user?->isSuperAdmin(), fn ($q) => $q->whereDoesntHave('role', fn ($r) => $r->where('name', 'super-admin')))
             ->when($request->search, function ($q, $search) {
                 $q->where(function ($q) use ($search) {
                     $q->where('first_name', 'like', "%{$search}%")
@@ -255,15 +303,15 @@ class UserController extends Controller
             ->when($request->department_id, function ($q, $departmentId) {
                 $q->whereHas('assignments', fn ($q) => $q->where('department_id', $departmentId));
             })
-            // Vue d'un pays : comptes rattachés à une de ses agences, plus la
-            // direction générale de ce pays (rattachée au pays, pas à une agence).
+            // Vue d'un pays : comptes rattachés à une de ses agences, plus le
+            // directeur de ce pays (rattaché au pays, pas à une agence).
             ->when($request->country_id, function ($q, $countryId) {
                 $agencyIds = \App\Models\Agency::idsForCountry($countryId);
                 $q->where(function ($q) use ($agencyIds, $countryId) {
                     $q->whereHas('assignments', fn ($q) => $q->whereIn('agency_id', $agencyIds))
                         ->orWhere(function ($q) use ($countryId) {
                             $q->where('country_id', $countryId)
-                                ->whereHas('role', fn ($rq) => $rq->where('name', 'direction-generale'));
+                                ->whereHas('role', fn ($rq) => $rq->whereIn('name', ['direction-generale', 'directeur']));
                         });
                 });
             })
@@ -293,6 +341,7 @@ class UserController extends Controller
         // l'administrateur ne le saisit pas dans le formulaire de création.
         $plainPassword = (string) ($data['password'] ?? self::DEFAULT_PASSWORD);
         $data['password'] = Hash::make($plainPassword);
+        $data['is_password_change_required'] = true;
 
         $creator = $request->user();
 
@@ -370,6 +419,13 @@ class UserController extends Controller
                 ]);
             }
 
+            $roleName = $user->role?->name;
+            if ($roleName === 'responsable-agence' && $agencyId) {
+                $this->chiefAssignments->promoteToAgencyChief($user, $agencyId);
+            } elseif ($roleName === 'responsable-departement' && $departmentId) {
+                $this->chiefAssignments->promoteToDepartmentChief($user, $departmentId);
+            }
+
             return $user;
         });
 
@@ -409,9 +465,141 @@ class UserController extends Controller
     )]
     public function show(Request $request, User $user)
     {
+        abort_if($user->role?->name === 'super-admin' && ! $request->user()?->isSuperAdmin(), 404);
+
         $with = array_unique(array_merge(['role', 'assignments.agency'], $this->parseWith($request)));
 
         return new UserResource($user->load($with));
+    }
+
+    /**
+     * Fiche d'un utilisateur (retour du 03/12) : identité, ventes de la période
+     * (factures dont il est le vendeur), factures qu'il a saisies pour d'autres,
+     * et ses commissions. Même périmètre que la modification d'un compte.
+     */
+    public function overview(Request $request, User $user): JsonResponse
+    {
+        abort_if($user->role?->name === 'super-admin' && ! $request->user()?->isSuperAdmin(), 404);
+        $this->assertInScope($request->user(), $user);
+
+        // Sans période demandée : tout l'historique (comme la fiche commerciale).
+        $hasPeriod = $request->filled('from') || $request->filled('to');
+        $from = $hasPeriod ? \App\Support\Period::from($request, \App\Support\Period::businessToday()->startOfMonth()) : null;
+        $to = $hasPeriod ? \App\Support\Period::to($request) : null;
+        $inPeriod = fn ($q, string $column) => $hasPeriod ? $q->whereBetween($column, [$from, $to]) : $q;
+
+        $user->load(['role', 'assignments']);
+        $commercialProfiles = \App\Models\Commercial::withTrashed()->with('agency:id,name')->where('user_id', $user->id)->get();
+        $commercialIds = $commercialProfiles->pluck('id')->all();
+        $profile = $commercialProfiles->firstWhere('deleted_at', null) ?? $commercialProfiles->first();
+        $sellerProfileIds = \App\Models\SellerProfile::where('user_id', $user->id)->pluck('id')->all();
+
+        // Ventes : il est le vendeur (fiche commerciale ou compte désigné).
+        $sales = fn () => \App\Models\Invoice::query()->where(function ($q) use ($user, $commercialIds) {
+            $q->where('seller_user_id', $user->id)
+                ->when($commercialIds !== [], fn ($w) => $w->orWhereIn('commercial_id', $commercialIds));
+        });
+        $periodSales = $inPeriod($sales(), 'invoice_date');
+
+        $validated = (clone $periodSales)->whereNull('cancelled_at')->where('validation_status', \App\Models\Invoice::VALIDATION_VALIDATED);
+        $invoiceRow = fn (\App\Models\Invoice $i) => [
+            'id' => $i->id,
+            'number' => $i->number,
+            'invoice_date' => $i->invoice_date?->toDateString(),
+            'client' => $i->client_label,
+            'agency' => $i->agency?->name,
+            'total_amount' => (float) $i->total_amount,
+            'amount_paid' => (float) $i->amount_paid,
+            'status' => $i->status,
+            'validation_status' => $i->validation_status,
+            'cancelled' => $i->cancelled_at !== null,
+            'currency_code' => $i->currency_code,
+        ];
+
+        $commissions = \App\Models\CommissionEntry::query()->where(function ($q) use ($user, $commercialIds, $sellerProfileIds) {
+            $q->where('beneficiary_user_id', $user->id)
+                ->when($commercialIds !== [], fn ($w) => $w->orWhereIn('beneficiary_commercial_id', $commercialIds))
+                ->when($sellerProfileIds !== [], fn ($w) => $w->orWhereIn('seller_profile_id', $sellerProfileIds));
+        });
+        $commissions = $inPeriod($commissions, 'created_at');
+
+        // Listes paginées (10 par page), chacune avec son numéro de page.
+        $page = fn ($query, string $param, callable $row) => (function () use ($query, $param, $row, $request) {
+            $p = $query->paginate(10, ['*'], $param, max(1, (int) $request->query($param, 1)));
+
+            return [
+                'data' => collect($p->items())->map($row)->values(),
+                'meta' => ['current_page' => $p->currentPage(), 'last_page' => $p->lastPage(), 'per_page' => $p->perPage(), 'total' => $p->total()],
+            ];
+        })();
+        $commissionRow = fn ($c) => [
+            'id' => $c->id,
+            'date' => $c->created_at?->toDateString(),
+            'invoice' => $c->invoice?->number,
+            'category' => $c->category,
+            'base_amount' => (float) $c->base_amount,
+            'amount' => (float) $c->amount,
+            'status' => $c->status,
+        ];
+
+        $validatedIds = (clone $validated)->select('id');
+        $servicesSold = \Illuminate\Support\Facades\DB::table('invoice_items')
+            ->whereIn('invoice_id', $validatedIds)
+            ->selectRaw("coalesce(label, '') as label, sum(quantity) as quantity, sum(line_total) as total")
+            ->groupBy('label')->orderByDesc('total')->limit(50)->get()
+            ->map(fn ($r) => ['label' => $r->label, 'quantity' => (float) $r->quantity, 'total' => (float) $r->total]);
+
+        $month = \Illuminate\Support\Facades\DB::getDriverName() === 'pgsql' ? "to_char(invoice_date, 'YYYY-MM')" : "strftime('%Y-%m', invoice_date)";
+        $monthly = (clone $validated)->toBase()->selectRaw("$month as month, count(*) as count, sum(total_amount) as total")
+            ->groupByRaw($month)->orderByRaw($month)->get()
+            ->map(fn ($r) => ['month' => $r->month, 'count' => (int) $r->count, 'total' => (float) $r->total]);
+
+        return response()->json([
+            'user' => [
+                'id' => $user->id,
+                'first_name' => $user->first_name,
+                'last_name' => $user->last_name,
+                'email' => $user->email,
+                'phone' => $user->phone,
+                'role' => $user->role?->name,
+                'agencies' => $user->assignments->pluck('name')
+                    ->merge($commercialProfiles->pluck('agency.name'))->filter()->unique()->values(),
+                'is_active' => (bool) $user->is_active,
+                'two_factor_enabled' => (bool) $user->two_factor_enabled,
+                'last_login_at' => $user->last_login_at?->toISOString(),
+                'created_at' => $user->created_at?->toISOString(),
+            ],
+            'period' => $hasPeriod ? ['from' => $from->toDateString(), 'to' => $to->toDateString()] : null,
+            // Fiche commerciale liée : prospects, points, réglage de commission.
+            'commercial' => $profile ? [
+                'id' => $profile->id,
+                'agency' => $profile->agency?->name,
+                'points_balance' => (int) $profile->points_balance,
+                'is_active' => (bool) $profile->is_active && $profile->deleted_at === null,
+            ] : null,
+            'services_sold' => $servicesSold->values(),
+            'monthly' => $monthly->values(),
+            'sales' => [
+                'count' => (clone $validated)->count(),
+                'revenue' => (float) (clone $validated)->sum('total_amount'),
+                'collected' => (float) (clone $validated)->sum('amount_paid'),
+                'pending_validation' => (clone $periodSales)->whereNull('cancelled_at')->where('validation_status', \App\Models\Invoice::VALIDATION_PENDING)->count(),
+                'cancelled' => (clone $periodSales)->whereNotNull('cancelled_at')->count(),
+            ],
+            'sales_invoices' => $page((clone $periodSales)->with('agency:id,name')->orderByDesc('invoice_date')->orderByDesc('created_at'), 'sales_page', $invoiceRow),
+            // Factures qu'il a saisies pour un autre vendeur (caissière, chef…).
+            'created_invoices' => $page(\App\Models\Invoice::query()->with('agency:id,name')
+                ->where('created_by', $user->id)
+                ->when($hasPeriod, fn ($q) => $q->whereBetween('invoice_date', [$from, $to]))
+                ->whereNotIn('id', (clone $periodSales)->select('id'))
+                ->orderByDesc('invoice_date')->orderByDesc('created_at'), 'created_page', $invoiceRow),
+            'commissions' => [
+                'total' => (float) (clone $commissions)->where('status', '!=', 'cancelled')->sum('amount'),
+                'by_status' => (clone $commissions)->selectRaw('status, count(*) as count, sum(amount) as amount')->groupBy('status')->get()
+                    ->mapWithKeys(fn ($r) => [$r->status => ['count' => (int) $r->count, 'amount' => (float) $r->amount]]),
+                'entries' => $page((clone $commissions)->with('invoice:id,number')->orderByDesc('created_at')->orderByDesc('id'), 'commissions_page', $commissionRow),
+            ],
+        ]);
     }
 
     #[OA\Put(
@@ -475,6 +663,23 @@ class UserController extends Controller
                 $this->syncAssignment($user, $newAgencyId, $newDepartmentId);
             }
 
+            $updatedRoleName = $user->fresh()?->role?->name;
+            if ($updatedRoleName === 'responsable-agence') {
+                $targetAgencyId = $assignmentChanged
+                    ? $newAgencyId
+                    : DB::table('user_assignments')->where('user_id', $user->id)->value('agency_id');
+                if ($targetAgencyId) {
+                    $this->chiefAssignments->promoteToAgencyChief($user, $targetAgencyId);
+                }
+            } elseif ($updatedRoleName === 'responsable-departement') {
+                $targetDeptId = $assignmentChanged
+                    ? $newDepartmentId
+                    : DB::table('user_assignments')->where('user_id', $user->id)->whereNotNull('department_id')->value('department_id');
+                if ($targetDeptId) {
+                    $this->chiefAssignments->promoteToDepartmentChief($user, $targetDeptId);
+                }
+            }
+
             $this->syncProfiles($user);
         });
 
@@ -524,12 +729,12 @@ class UserController extends Controller
         $actor = $request->user();
         $actorRole = $actor?->role?->name;
 
-        if (in_array($actorRole, ['super-admin', 'direction-generale'], true)) {
-            // La direction générale ne peut pas réinitialiser un super-administrateur.
+        if (in_array($actorRole, ['super-admin', 'direction-generale', 'directeur'], true)) {
+            // La direction ne peut pas réinitialiser un super-administrateur.
             abort_if($user->role?->name === 'super-admin' && $actorRole !== 'super-admin', 403, 'Vous ne pouvez pas réinitialiser le mot de passe d\'un super-administrateur.');
         } elseif (in_array($actorRole, ['responsable-agence', 'responsable-departement'], true)) {
             // Les chefs réinitialisent les comptes non-admin de leur périmètre.
-            abort_if(in_array($user->role?->name, ['super-admin', 'direction-generale'], true), 403, 'Vous ne pouvez pas réinitialiser le mot de passe de ce compte.');
+            abort_if(in_array($user->role?->name, ['super-admin', 'direction-generale', 'directeur'], true), 403, 'Vous ne pouvez pas réinitialiser le mot de passe de ce compte.');
             $this->assertInScope($actor, $user);
         } else {
             abort(403, 'Vous n\'êtes pas autorisé à réinitialiser un mot de passe.');
@@ -602,7 +807,7 @@ class UserController extends Controller
 
         // Les chefs ne suppriment ni la direction ni un super-admin.
         if (in_array($request->user()?->role?->name, ['responsable-agence', 'responsable-departement'], true)
-            && in_array($user->role?->name, ['super-admin', 'direction-generale'], true)) {
+            && in_array($user->role?->name, ['super-admin', 'direction-generale', 'directeur'], true)) {
             return response()->json([
                 'message' => 'Vous ne pouvez pas supprimer ce compte.',
             ], 403);

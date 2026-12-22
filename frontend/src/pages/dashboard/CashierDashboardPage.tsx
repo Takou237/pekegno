@@ -1,13 +1,15 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, ClipboardCheck, Receipt, ShoppingCart, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
+import { ArrowRight, ClipboardCheck, Receipt, ShoppingCart } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { statsApi } from '@/api/stats.api';
 import { invoicesApi, type InvoiceIndexResponse } from '@/api/invoices.api';
+import { FinancialKpiCards } from '@/components/dashboard/FinancialKpiCards';
 import { SkeletonTable } from '@/components/ui/Skeleton';
 import { Badge } from '@/components/ui/Badge';
 import { currentLocale } from '@/i18n';
-import { businessToday } from '@/utils/date';
+import { PeriodPicker } from '@/components/ui/PeriodPicker';
+import { presetPeriod, type Period } from '@/utils/period';
 import { formatCurrency } from '@/utils/number';
 import { ValidationBadge } from '@/pages/invoices/PendingInvoicesPage';
 import type { DashboardStats } from '@/types/stats';
@@ -54,7 +56,9 @@ function StatCard({
 
 export default function CashierDashboardPage() {
   const { t } = useTranslation();
-  const today = businessToday();
+  // Filtre de période, « Aujourd'hui » par défaut (journée de la caissière).
+  const [period, setPeriod] = useState<Period>(() => presetPeriod('today'));
+  const isToday = period.from === presetPeriod('today').from && period.to === presetPeriod('today').to;
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [recentInvoices, setRecentInvoices] = useState<Invoice[]>([]);
   const [pending, setPending] = useState<Invoice[]>([]);
@@ -65,7 +69,7 @@ export default function CashierDashboardPage() {
     let active = true;
     setLoading(true);
     const results = [
-      { key: 'stats', fn: () => statsApi.dashboard({ from: today, to: today }) },
+      { key: 'stats', fn: () => statsApi.dashboard({ from: period.from, to: period.to }) },
       { key: 'invoices', fn: () => invoicesApi.list({ per_page: 8 }) },
       { key: 'pending', fn: () => invoicesApi.list({ validation_status: 'pending', per_page: 5 }) },
     ];
@@ -97,9 +101,10 @@ export default function CashierDashboardPage() {
     return () => {
       active = false;
     };
-  }, [today]);
+  }, [period.from, period.to]);
 
-  if (loading) {
+  // Squelette au premier chargement seulement : changer de période garde la page.
+  if (loading && !stats) {
     return <SkeletonTable rows={3} />;
   }
 
@@ -112,36 +117,23 @@ export default function CashierDashboardPage() {
           {t('dashboard.cashier.title')}
         </h1>
         <span className="text-sm text-gray-400">
-          {new Date(today).toLocaleDateString(currentLocale())}
+          {isToday
+            ? new Date(period.from).toLocaleDateString(currentLocale())
+            : `${new Date(period.from).toLocaleDateString(currentLocale())} → ${new Date(period.to).toLocaleDateString(currentLocale())}`}
         </span>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
+      <PeriodPicker value={period} onChange={setPeriod} />
+
+      <FinancialKpiCards kpis={stats} currency={stats?.currency_code} detailsScope={{ from: period.from, to: period.to }} />
+
+      <div className="grid grid-cols-2 gap-3 sm:gap-4">
         <StatCard
-          label={t('dashboard.cashier.todayRevenue')}
-          value={formatCurrency(stats?.revenue ?? 0)}
-          icon={<TrendingUp className="h-5 w-5" />}
-          tone="bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-400"
-        />
-        <StatCard
-          label={t('dashboard.cashier.todayInvoices')}
+          label={isToday ? t('dashboard.cashier.todayInvoices') : t('dashboard.cashier.periodInvoices')}
           value={String(stats?.invoices_total ?? 0)}
           icon={<Receipt className="h-5 w-5" />}
           tone="bg-sky-50 text-sky-600 dark:bg-sky-500/10 dark:text-sky-400"
           sub={`${stats?.invoices_paid ?? 0} ${t('dashboard.cashier.todayPaid')} · ${unpaidCount} ${t('dashboard.cashier.todayUnpaid')}`}
-        />
-        <StatCard
-          label={t('dashboard.cashier.todayCollections')}
-          value={formatCurrency(stats?.payments_total ?? 0)}
-          icon={<Wallet className="h-5 w-5" />}
-          tone="bg-green-50 text-green-600 dark:bg-green-500/10 dark:text-green-400"
-        />
-        <StatCard
-          label={t('dashboard.expensesTotal')}
-          value={formatCurrency(stats?.expenses_total ?? 0)}
-          icon={<TrendingDown className="h-5 w-5" />}
-          tone="bg-rose-50 text-rose-600 dark:bg-rose-500/10 dark:text-rose-400"
-          sub={stats?.net_cash != null ? `${t('dashboard.netCash')} : ${formatCurrency(stats.net_cash)}` : undefined}
         />
         <StatCard
           label={t('dashboard.cashier.pendingTitle')}

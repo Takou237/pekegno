@@ -64,6 +64,7 @@ export interface ClientNotification {
   type: string;
   title: string;
   body: string | null;
+  data?: { number?: string } | null;
   read_at: string | null;
   created_at: string;
 }

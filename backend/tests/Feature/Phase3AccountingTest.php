@@ -15,7 +15,9 @@ use Tests\TestCase;
 
 class Phase3AccountingTest extends TestCase
 {
+    use \Tests\Concerns\LineCategory;
     use RefreshDatabase;
+    use \Tests\Concerns\ManualExpense;
 
     protected function setUp(): void
     {
@@ -43,9 +45,10 @@ class Phase3AccountingTest extends TestCase
             'role_id' => Role::where('name', 'caissier')->value('id'),
         ]));
         $invoice = $this->postJson('/api/invoices', array_merge([
+            'commercial_id' => auth()->id(),
             'advance' => 1,
             'items' => [
-                ['label' => 'Formation', 'unit_price' => 15000, 'quantity' => 1],
+                ['category_id' => $this->lineCategoryId(), 'label' => 'Formation', 'unit_price' => 15000, 'quantity' => 1],
             ],
         ], $attributes))->assertStatus(201)->json();
 
@@ -82,7 +85,8 @@ class Phase3AccountingTest extends TestCase
             'amount' => 5000.00,
             'client_id' => $client['id'],
             'invoice_id' => $invoice['id'],
-            'category_id' => AccountingCategory::where('name', 'Encaissement facture')->value('id'),
+            // B4 : le versement reprend la rubrique de la facture (ligne libre ici).
+            'category_id' => AccountingCategory::where('name', 'Sans catégorie')->where('type', 'income')->value('id'),
         ]);
     }
 
@@ -99,20 +103,23 @@ class Phase3AccountingTest extends TestCase
         ]);
     }
 
-    public function test_expense_store_records_beneficiary_and_justification(): void
+    public function test_store_records_beneficiary_and_justification(): void
     {
         $this->actingAsAdmin();
 
+        // Une sortie ne se saisit plus en écriture directe (circuit des dépenses, N25).
         $this->postJson('/api/accounting/transactions', [
             'type' => 'expense',
             'label' => 'Achat carburant',
             'amount' => 2000,
-        ])->assertStatus(201);
+            'treasury_account_id' => $this->cashBoxId(),
+        ])->assertStatus(422);
 
         $created = $this->postJson('/api/accounting/transactions', [
-            'type' => 'expense',
-            'label' => 'Achat carburant',
+            'type' => 'income',
+            'label' => 'Remboursement carburant',
             'amount' => 2000,
+            'treasury_account_id' => $this->cashBoxId(),
             'beneficiary' => 'Station Total',
             'justification' => 'Déplacement direction',
             'note' => 'Fait le 15/08',
@@ -120,11 +127,12 @@ class Phase3AccountingTest extends TestCase
 
         $this->assertDatabaseHas('accounting_transactions', [
             'id' => $created->json('id'),
-            'type' => 'expense',
+            'type' => 'income',
             'amount' => 2000.00,
             'beneficiary' => 'Station Total',
             'justification' => 'Déplacement direction',
         ]);
+        $this->assertDatabaseMissing('accounting_transactions', ['type' => 'expense']);
     }
 
     public function test_index_filters_and_totals(): void
@@ -137,13 +145,13 @@ class Phase3AccountingTest extends TestCase
             'amount' => 50000,
         ])->assertStatus(201);
 
-        $this->postJson('/api/accounting/transactions', [
-            'type' => 'expense',
+        $this->manualExpense([
             'label' => 'Loyer',
             'amount' => 20000,
+            'treasury_account_id' => $this->cashBoxId(),
             'beneficiary' => 'Propriétaire',
             'justification' => 'Loyer août',
-        ])->assertStatus(201);
+        ]);
 
         $res = $this->getJson('/api/accounting/transactions')
             ->assertOk()
@@ -238,9 +246,10 @@ class Phase3AccountingTest extends TestCase
 
         $this->assertDatabaseHas('accounting_categories', ['name' => 'Commissions', 'type' => 'expense', 'is_system' => true]);
 
+        // 8 catégories système + « Publicité Pekegno » (campagnes, 13/11) + Transport.
         $this->getJson('/api/accounting/categories?type=expense')
             ->assertOk()
-            ->assertJsonCount(9);
+            ->assertJsonCount(10);
     }
 
     public function test_accounting_export_downloads_csv(): void
@@ -256,5 +265,12 @@ class Phase3AccountingTest extends TestCase
         $this->getJson('/api/exports/accounting')
             ->assertOk()
             ->assertDownload('comptabilite-'.now()->format('Y-m-d').'.csv');
+    }
+
+    /** Caisse C d'une agence de test : une dépense sort toujours d'une caisse (T1.4). */
+    private function cashBoxId(): string
+    {
+        return app(\App\Services\TreasuryAccountProvisioner::class)
+            ->ensureAccount(\App\Models\Agency::first() ?? \App\Models\Agency::factory()->create(), 'C')->id;
     }
 }

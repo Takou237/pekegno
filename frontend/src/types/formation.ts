@@ -58,6 +58,8 @@ export interface FormationEnrollmentPayload {
   training_session_id?: string;
   amount_paid?: number;
   payment_type?: string;
+  /** P11 : numéro de transaction mobile money. */
+  transaction_reference?: string;
   status?: 'pending' | 'enrolled' | 'completed' | 'cancelled';
   notes?: string;
   discount_type?: EnrollmentDiscountType;
@@ -352,8 +354,12 @@ export interface TrainerSessionItem {
   course?: { id: string; name: string; code: string } | null;
   agency?: { id: string; name: string } | null;
   start_at: string;
+  end_at?: string | null;
   status: SessionStatus;
   enrollments_count: number;
+  /** Formateur principal (toute la session) ou seulement formateur de modules. */
+  is_main_trainer?: boolean;
+  my_modules?: { id: string; name: string }[];
 }
 
 export interface TrainerStats {
@@ -489,7 +495,6 @@ export interface CourseProgressItem {
   course_code: string;
   total_modules: number;
   total_sessions: number;
-  completed_sessions: number;
   total_slots: number;
   completed_slots: number;
   progress_percent: number;

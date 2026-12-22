@@ -15,7 +15,7 @@ class UpdateDepartmentRequest extends FormRequest
         // Ici : hors direction, on refuse seulement les départements et les
         // transferts d'agence hors périmètre.
         $user = $this->user();
-        if (in_array($user?->role?->name, ['super-admin', 'direction-generale'], true)) {
+        if (in_array($user?->role?->name, ['super-admin', 'direction-generale', 'directeur'], true)) {
             return true;
         }
         $agencyIds = app(\App\Services\ScopeService::class)->agencyIds($user) ?? [];
@@ -48,6 +48,9 @@ class UpdateDepartmentRequest extends FormRequest
             ],
             'type' => ['sometimes', 'string', Rule::in(Department::TYPES)],
             'description' => ['sometimes', 'nullable', 'string'],
+            // P10 : cachet et signature (PNG sans fond) imprimés sur les factures.
+            'stamp_url' => ['sometimes', 'nullable', 'string', 'max:500'],
+            'signature_url' => ['sometimes', 'nullable', 'string', 'max:500'],
         ];
     }
 

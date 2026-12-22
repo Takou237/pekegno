@@ -30,7 +30,7 @@ class ExportController extends Controller
     private function canExport(Request $request): bool
     {
         return in_array($request->user()?->role?->name, [
-            'super-admin', 'direction-generale', 'responsable-agence',
+            'super-admin', 'direction-generale', 'directeur', 'responsable-agence',
         ]);
     }
 
@@ -407,7 +407,7 @@ class ExportController extends Controller
             (float) $t->amount,
             $t->client_id ? trim(($t->client?->first_name ?? '').' '.($t->client?->last_name ?? '')) : '',
             $t->transacted_at?->format('Y-m-d H:i'),
-            $t->type === 'income' ? 'Entrée' : 'Sortie',
+            $t->type === 'income' ? ((float) $t->amount < 0 ? 'Annulation' : 'Entrée') : 'Sortie',
             $t->operator_id ? trim(($t->operator?->first_name ?? '').' '.($t->operator?->last_name ?? '')) : '',
             $t->note ?? '',
             $t->beneficiary ?? '',
@@ -477,7 +477,7 @@ class ExportController extends Controller
                 $rows->push([$p['category'], $p['label'], $p['count'], (float) $p['total']]);
             }
             if (($bilan['formation_count'] ?? 0) > 0) {
-                $rows->push(['Formations', 'Inscriptions formation', (int) $bilan['formation_count'], (float) $bilan['formation_total']]);
+                $rows->push(['Academy', 'Inscriptions formation', (int) $bilan['formation_count'], (float) $bilan['formation_total']]);
             }
             $rows->push(['', 'TOTAL VENTES', (int) $bilan['total_ventes'], '']);
             $rows->push(['']);
@@ -560,7 +560,7 @@ class ExportController extends Controller
     {
         abort_unless($this->canExport($request), 403);
 
-        $from = Period::from($request, Carbon::now()->startOfMonth());
+        $from = Period::from($request, Period::businessToday()->startOfMonth());
         $to = Period::to($request);
 
         $report = $this->commercialReportService->report(
@@ -603,7 +603,8 @@ class ExportController extends Controller
         ]);
 
         return $this->stream(
-            'reporting-commercial-'.$from->format('Y-m-d').'-'.$to->format('Y-m-d').'.csv',
+            // Dates du jour métier (bornes stockées en UTC, B29).
+            'reporting-commercial-'.$from->copy()->timezone(\App\Support\Period::businessTimezone())->format('Y-m-d').'-'.$to->copy()->timezone(\App\Support\Period::businessTimezone())->format('Y-m-d').'.csv',
             ['Commercial', 'Agence', 'Type', 'Ventes', 'CA facturé', 'CA encaissé', 'Tranches', 'Commissions', 'Points', 'Prospects', 'Clients convertis', 'Taux conversion %'],
             $rows
         );
@@ -626,6 +627,7 @@ class ExportController extends Controller
     public function activityLogs(Request $request): StreamedResponse
     {
         $query = ActivityLog::query()
+            ->hideSuperAdminFrom($request->user())
             ->with('user:id,first_name,last_name,email', 'agency:id,name,code');
 
         if ($request->from) {

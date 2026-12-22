@@ -203,7 +203,6 @@ export default function AcademyTrainerDetailPage() {
   const [ruleTrigger, setRuleTrigger] = useState('on_payment');
 
   // Recalcul idempotent des commissions sur les versements existants.
-  const [isRecalculating, setIsRecalculating] = useState(false);
 
   const sellerProfileId = data?.stats.seller_profile_id ?? null;
 
@@ -440,25 +439,6 @@ export default function AcademyTrainerDetailPage() {
     } catch (error) {
       const msg = extractErrorMessage(error, t('academy.saveFailed'));
       if (msg) showToast(msg, 'error');
-    }
-  }
-
-  async function handleRecalculate() {
-    if (!sellerProfileId) return;
-    setIsRecalculating(true);
-    try {
-      const result = await commissionsApi.recalculateSeller(sellerProfileId);
-      showToast(
-        t('academy.recalcDone', { created: result.created, payments: result.payments }),
-        'success',
-      );
-      await refreshStats();
-      await reloadEntries();
-    } catch (error) {
-      const msg = extractErrorMessage(error, t('academy.recalcFailed'));
-      if (msg) showToast(msg, 'error');
-    } finally {
-      setIsRecalculating(false);
     }
   }
 
@@ -813,18 +793,11 @@ export default function AcademyTrainerDetailPage() {
                   </h3>
                   <p className="mt-0.5 text-xs text-gray-400">{t('academy.sellerRulesHint')}</p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={handleRecalculate}
-                    disabled={isRecalculating}
-                    title={t('academy.recalcCommissionsHint')}
-                  >
-                    <RefreshCw className={`h-4 w-4 ${isRecalculating ? 'animate-spin' : ''}`} />
-                    {t('academy.recalcCommissions')}
-                  </Button>
-                </div>
+                {/* P19 : plus de bouton de recalcul (erreur / délai dépassé) : tâche planifiée chaque nuit. */}
+                <p className="flex items-center gap-1.5 text-xs text-gray-400">
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  {t('academy.recalcAutomatic')}
+                </p>
               </div>
 
               {addingRule ? (

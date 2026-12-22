@@ -13,6 +13,7 @@ use Tests\TestCase;
 
 class Phase8SeminarTest extends TestCase
 {
+    use \Tests\Concerns\LineCategory;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -121,6 +122,7 @@ class Phase8SeminarTest extends TestCase
             'role_id' => Role::where('name', 'caissier')->value('id'),
         ]));
         $invoice = $this->postJson('/api/invoices', [
+            'commercial_id' => auth()->id(),
             'items' => [
                 [
                     'service_id' => $service['id'],
@@ -139,6 +141,32 @@ class Phase8SeminarTest extends TestCase
         $this->assertSame('premium', $item['pass_tier']);
         $this->assertSame('Pass Premium', $item['pass_label']);
         $this->assertEquals(60000, $invoice['total_amount']);
+    }
+
+    public function test_same_seminar_on_two_lines_with_different_tiers(): void
+    {
+        $this->actingAsAdmin();
+        $service = $this->createSeminarService();
+
+        Sanctum::actingAs(User::factory()->create([
+            'role_id' => Role::where('name', 'caissier')->value('id'),
+        ]));
+        // 2 Classique + 1 VIP du même séminaire, sur deux lignes.
+        $invoice = $this->postJson('/api/invoices', [
+            'commercial_id' => auth()->id(),
+            'items' => [
+                ['service_id' => $service['id'], 'pass_tier' => 'classique', 'quantity' => 2],
+                ['service_id' => $service['id'], 'pass_tier' => 'vip', 'quantity' => 1],
+            ],
+            'advance' => 1,
+        ])->assertStatus(201)->json();
+        $this->actingAsAdmin();
+
+        $items = collect($invoice['items'])->keyBy('pass_tier');
+        $this->assertCount(2, $items);
+        $this->assertEquals(40000, $items['classique']['line_total']);
+        $this->assertEquals(50000, $items['vip']['line_total']);
+        $this->assertEquals(90000, $invoice['total_amount']);
     }
 
     public function test_invoice_pass_requires_seminar_service(): void

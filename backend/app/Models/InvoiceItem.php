@@ -13,6 +13,7 @@ class InvoiceItem extends Model
     protected $fillable = [
         'invoice_id',
         'service_id',
+        'category_id',
         'product_id',
         'package_id',
         'prestation_id',
@@ -35,6 +36,24 @@ class InvoiceItem extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        // B4 / T8.1 : toute ligne rattachée à un service ou à un produit hérite de
+        // sa catégorie, même lorsque l'appelant ne la renseigne pas (vente rapide,
+        // packages, inscriptions, commandes…).
+        static::creating(function (InvoiceItem $item) {
+            if ($item->category_id) {
+                return;
+            }
+
+            $item->category_id = match (true) {
+                $item->service_id !== null => Service::query()->whereKey($item->service_id)->value('category_id'),
+                $item->product_id !== null => Product::query()->whereKey($item->product_id)->value('category_id'),
+                default => null,
+            };
+        });
+    }
+
     public function invoice(): BelongsTo
     {
         return $this->belongsTo(Invoice::class);
@@ -43,6 +62,11 @@ class InvoiceItem extends Model
     public function service(): BelongsTo
     {
         return $this->belongsTo(Service::class);
+    }
+
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(Category::class);
     }
 
     public function package(): BelongsTo

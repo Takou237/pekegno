@@ -32,8 +32,11 @@ const TrainerOverviewPage = lazyWithRetry(() => import('@/pages/trainer/TrainerO
 const TrainerCoursesPage = lazyWithRetry(() => import('@/pages/trainer/TrainerCoursesPage'));
 const TrainerLearnersPage = lazyWithRetry(() => import('@/pages/trainer/TrainerLearnersPage'));
 const TrainerSessionsPage = lazyWithRetry(() => import('@/pages/trainer/TrainerSessionsPage'));
+const SessionSeancesPage = lazyWithRetry(() => import('@/pages/academy/SessionSeancesPage'));
+const SessionAdmissionsPage = lazyWithRetry(() => import('@/pages/academy/SessionAdmissionsPage'));
 const TrainerPlanningPage = lazyWithRetry(() => import('@/pages/trainer/TrainerPlanningPage'));
 const MyTrainingsLayout = lazyWithRetry(() => import('@/pages/trainer/MyTrainingsLayout'));
+const TrainerRealizationsPage = lazyWithRetry(() => import('@/pages/trainer/TrainerRealizationsPage'));
 const ProfilePage = lazyWithRetry(() => import('@/pages/profile/ProfilePage'));
 const ProfileSettingsPage = lazyWithRetry(() => import('@/pages/profile/ProfileSettingsPage'));
 const AgencyListPage = lazyWithRetry(() => import('@/pages/agencies/AgencyListPage'));
@@ -48,6 +51,7 @@ const AgencyPromotionsPage = lazyWithRetry(() => import('@/pages/agencies/Agency
 const AgencyServiceTrashPage = lazyWithRetry(() => import('@/pages/agencies/AgencyServiceTrashPage'));
 const AgencyDepartmentTrashPage = lazyWithRetry(() => import('@/pages/agencies/AgencyDepartmentTrashPage'));
 const UserListPage = lazyWithRetry(() => import('@/pages/users/UserListPage'));
+const UserRecordPage = lazyWithRetry(() => import('@/pages/users/UserRecordPage'));
 const DepartmentListPage = lazyWithRetry(() => import('@/pages/departments/DepartmentListPage'));
 const DepartmentTrashPage = lazyWithRetry(() => import('@/pages/departments/DepartmentTrashPage'));
 const DepartmentOverviewPage = lazyWithRetry(() => import('@/pages/departments/DepartmentOverviewPage'));
@@ -98,6 +102,7 @@ const SalesTrackingPage = lazyWithRetry(() => import('@/pages/commercials/SalesT
 const SubscriptionsReportPage = lazyWithRetry(() => import('@/pages/reports/SubscriptionsReportPage'));
 const CustomersReportPage = lazyWithRetry(() => import('@/pages/reports/CustomersReportPage'));
 const ComparisonReportPage = lazyWithRetry(() => import('@/pages/reports/ComparisonReportPage'));
+const EventProfitabilityPage = lazyWithRetry(() => import('@/pages/reports/EventProfitabilityPage'));
 const EmployeeListPage = lazyWithRetry(() => import('@/pages/employees/EmployeeListPage'));
 const EmployeeDetailPage = lazyWithRetry(() => import('@/pages/employees/EmployeeDetailPage'));
 const AgencyEmployeeListPage = lazyWithRetry(() => import('@/pages/employees/AgencyEmployeeListPage'));
@@ -105,6 +110,8 @@ const AgencyEmployeeDetailPage = lazyWithRetry(() => import('@/pages/employees/A
 const AgencyEmployeeReportPage = lazyWithRetry(() => import('@/pages/employees/AgencyEmployeeReportPage'));
 const CountryEmployeeListPage = lazyWithRetry(() => import('@/pages/employees/CountryEmployeeListPage'));
 const ActivityLogPage = lazyWithRetry(() => import('@/pages/audit/ActivityLogPage'));
+// Lot 9 désactivé le 11/11/2026 (décision Pekegno) — à réactiver plus tard : centre de sécurité.
+const SecurityCenterPage = lazyWithRetry(() => import('@/pages/security/SecurityCenterPage'));
 const SettingsPage = lazyWithRetry(() => import('@/pages/settings/SettingsPage'));
 const CountryListPage = lazyWithRetry(() => import('@/pages/CountryListPage'));
 const AcademyCoursesPage = lazyWithRetry(() => import('@/pages/academy/AcademyCoursesPage'));
@@ -115,7 +122,9 @@ const AcademyLearnersPage = lazyWithRetry(() => import('@/pages/academy/AcademyL
 const AcademyLearnerDetailPage = lazyWithRetry(() => import('@/pages/academy/AcademyLearnerDetailPage'));
 const ComingSoonPage = lazyWithRetry(() => import('@/pages/ComingSoonPage'));
 const TreasuryPage = lazyWithRetry(() => import('@/pages/treasury/TreasuryPage'));
+const CashClosingsPage = lazyWithRetry(() => import('@/pages/treasury/CashClosingsPage'));
 const ExpenseListPage = lazyWithRetry(() => import('@/pages/expenses/ExpenseListPage'));
+const AdCampaignsPage = lazyWithRetry(() => import('@/pages/ads/AdCampaignsPage'));
 const CommissionRulesPage = lazyWithRetry(() => import('@/pages/commissions/CommissionRulesPage'));
 const CommissionEntriesPage = lazyWithRetry(() => import('@/pages/commissions/CommissionEntriesPage'));
 const CashierCommissionsPage = lazyWithRetry(() => import('@/pages/commissions/CashierCommissionsPage'));
@@ -126,6 +135,8 @@ const AttendanceSheetPage = lazyWithRetry(() => import('@/pages/academy/Attendan
 const CertificateListPage = lazyWithRetry(() => import('@/pages/academy/CertificateListPage'));
 const CourseModulesPage = lazyWithRetry(() => import('@/pages/academy/CourseModulesPage'));
 const CourseDetailPage = lazyWithRetry(() => import('@/pages/academy/CourseDetailPage'));
+const CourseFeedbackPage = lazyWithRetry(() => import('@/pages/academy/CourseFeedbackPage'));
+const CourseExamsPage = lazyWithRetry(() => import('@/pages/academy/CourseExamsPage'));
 const FormationEnrollmentPage = lazyWithRetry(() => import('@/pages/academy/FormationEnrollmentPage'));
 const SellerProfilesPage = lazyWithRetry(() => import('@/pages/academy/SellerProfilesPage'));
 const AcademyProspectsPage = lazyWithRetry(() => import('@/pages/academy/AcademyProspectsPage'));
@@ -237,11 +248,15 @@ export const router = createBrowserRouter([
             children: [
               { index: true, element: page(<TrainerOverviewPage />, dashboard) },
               { path: 'formations', element: page(<TrainerCoursesPage />, cards) },
+              { path: 'formations/:courseId/examens', element: page(<CourseExamsPage />, table) },
               { path: 'apprenants', element: page(<TrainerLearnersPage />, table) },
               { path: 'apprenants/:learnerId', element: page(<AcademyLearnerDetailPage asTrainer />, detail) },
               { path: 'sessions', element: page(<TrainerSessionsPage />, table) },
               { path: 'sessions/:sessionId/attendances', element: page(<AttendanceSheetPage />, table) },
+              { path: 'sessions/:sessionId/admissions', element: page(<SessionAdmissionsPage />, table) },
               { path: 'planning', element: page(<TrainerPlanningPage />, table) },
+              { path: 'presences', element: page(<SessionSeancesPage />, table) },
+              { path: 'realisations', element: page(<TrainerRealizationsPage />, table) },
             ],
           },
           { path: '/formateur/dashboard', element: <Navigate to="/formateur" replace /> },
@@ -252,11 +267,14 @@ export const router = createBrowserRouter([
             children: [
               { index: true, element: page(<TrainerOverviewPage />, dashboard) },
               { path: 'formations', element: page(<TrainerCoursesPage />, cards) },
+              { path: 'formations/:courseId/examens', element: page(<CourseExamsPage />, table) },
               { path: 'apprenants', element: page(<TrainerLearnersPage />, table) },
               { path: 'apprenants/:learnerId', element: page(<AcademyLearnerDetailPage asTrainer />, detail) },
               { path: 'sessions', element: page(<TrainerSessionsPage />, table) },
               { path: 'sessions/:sessionId/attendances', element: page(<AttendanceSheetPage />, table) },
+              { path: 'sessions/:sessionId/admissions', element: page(<SessionAdmissionsPage />, table) },
               { path: 'planning', element: page(<TrainerPlanningPage />, table) },
+              { path: 'presences', element: page(<SessionSeancesPage />, table) },
             ],
           },
           { path: '/caissier/commissions', element: page(<CashierCommissionsPage />, table) },
@@ -266,6 +284,7 @@ export const router = createBrowserRouter([
           { path: '/agencies', element: page(<AgencyListPage />, cards) },
           { path: '/agencies/trash', element: page(<AgencyTrashPage />, table) },
           { path: '/users', element: page(<UserListPage />, table) },
+          { path: '/users/:id', element: page(<UserRecordPage />, detail) },
           { path: '/departments', element: page(<DepartmentListPage />, cards) },
           { path: '/departments/trash', element: page(<DepartmentTrashPage />, table) },
           { path: '/privileges', element: page(<RolesPrivilegesPage />, table) },
@@ -293,7 +312,9 @@ export const router = createBrowserRouter([
           { path: '/trainers/:trainerId', element: page(<AcademyTrainerDetailPage />, detail) },
           { path: '/accounting', element: page(<AccountingPage />, table) },
           { path: '/treasury', element: page(<TreasuryPage />, table) },
+          { path: '/treasury/closings', element: page(<CashClosingsPage />, table) },
           { path: '/expenses', element: page(<ExpenseListPage />, table) },
+          { path: '/ad-campaigns', element: page(<AdCampaignsPage />, table) },
           { path: '/commissions/rules', element: page(<CommissionRulesPage />, table) },
           { path: '/commissions/entries', element: page(<CommissionEntriesPage />, table) },
           { path: '/prospects', element: page(<ProspectsList hideCommercialField />, table) },
@@ -307,6 +328,7 @@ export const router = createBrowserRouter([
           { path: '/reports/subscriptions', element: page(<SubscriptionsReportPage />, table) },
           { path: '/reports/customers', element: page(<CustomersReportPage />, table) },
           { path: '/reports/comparison', element: page(<ComparisonReportPage />, table) },
+          { path: '/reports/events', element: page(<EventProfitabilityPage />, table) },
           { path: '/invoices', element: page(<InvoiceListPage />, table) },
           { path: '/invoices/pending', element: <Navigate to="/invoices/payment-proofs?tab=invoices" replace /> },
           { path: '/invoices/payment-proofs', element: page(<ValidationsPage />, table) },
@@ -315,6 +337,7 @@ export const router = createBrowserRouter([
           { path: '/invoices/quick', element: page(<QuickSalePage />, form) },
           { path: '/invoices/:id', element: page(<InvoiceDetailPage />, detail) },
           { path: '/audit', element: page(<ActivityLogPage />, table) },
+          { path: '/security', element: page(<SecurityCenterPage />, dashboard) },
           { path: '/academy', element: page(<AcademyDashboardPage />, dashboard) },
           { path: '/settings', element: page(<SettingsPage />, detail) },
           { path: '/catalog', element: <Navigate to="/catalog/services" replace /> },
@@ -416,11 +439,14 @@ export const router = createBrowserRouter([
           { path: 'courses', element: page(<AcademyCoursesPage />, cards) },
           { path: 'courses/:courseId', element: page(<CourseDetailPage />, detail) },
           { path: 'courses/:courseId/modules', element: page(<CourseModulesPage />, table) },
+          { path: 'courses/:courseId/feedback', element: page(<CourseFeedbackPage />, table) },
+          { path: 'courses/:courseId/exams', element: page(<CourseExamsPage />, table) },
           { path: 'sessions', element: page(<AcademySessionsPage />, table) },
           { path: 'sessions/:sessionId/attendances', element: page(<AttendanceSheetPage />, table) },
+          { path: 'sessions/:sessionId/admissions', element: page(<SessionAdmissionsPage />, table) },
           { path: 'trainers', element: page(<AcademyTrainersPage />, table) },
           { path: 'trainers/:trainerId', element: page(<AcademyTrainerDetailPage />, detail) },
-          { path: 'presences', element: page(<AcademySessionsPage />, table) },
+          { path: 'presences', element: page(<SessionSeancesPage />, table) },
           { path: 'invoices/new', element: page(<AcademyInvoiceFormPage />, form) },
           { path: 'payments', element: page(<SellerProfilesPage />, table) },
           { path: 'certificates', element: page(<CertificateListPage />, table) },

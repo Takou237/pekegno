@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { authApi } from '@/api/auth.api';
+import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
 import { extractErrorMessage, extractFieldErrors } from '@/api/errors';
 import { Input } from '@/components/ui/Input';
@@ -11,6 +12,7 @@ const initialState = { current_password: '', password: '', password_confirmation
 
 export function ChangePasswordForm() {
   const { t } = useTranslation();
+  const { refreshUser } = useAuth();
   const { showToast } = useToast();
   const [form, setForm] = useState(initialState);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -29,6 +31,7 @@ export function ChangePasswordForm() {
 
     try {
       await authApi.changePassword(form);
+      await refreshUser();
       showToast(t('profile.passwordChanged'), 'success');
       setForm(initialState);
     } catch (error) {

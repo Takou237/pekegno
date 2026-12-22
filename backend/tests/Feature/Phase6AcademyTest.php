@@ -28,7 +28,9 @@ use Tests\TestCase;
 
 class Phase6AcademyTest extends TestCase
 {
+    use \Tests\Concerns\LineCategory;
     use RefreshDatabase;
+    use \Tests\Concerns\InjectsSessionTrainer;
 
     protected function setUp(): void
     {
@@ -1373,7 +1375,7 @@ class Phase6AcademyTest extends TestCase
             'client_id' => $client->id,
             'seller_user_id' => $trainer->user_id,
             'items' => [
-                ['label' => 'Conseil en gestion', 'unit_price' => 10000, 'quantity' => 1],
+                ['category_id' => $this->lineCategoryId(), 'label' => 'Conseil en gestion', 'unit_price' => 10000, 'quantity' => 1],
             ],
             'advance' => 1,
         ])->assertStatus(201)->json();
@@ -1784,6 +1786,47 @@ class Phase6AcademyTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.created', 0);
 
+        $this->assertDatabaseCount('commission_entries', 1);
+    }
+
+    /** P19 (01/12) : la tâche planifiée remplace le bouton de recalcul (même résultat, rejouable). */
+    public function test_scheduled_recalculation_command_creates_missing_commissions_once(): void
+    {
+        $this->admin();
+        $agency = $this->agencyIn('CMR');
+        $course = $this->createCourse(['price' => 10000, 'agency_id' => $agency->id]);
+        $trainer = $this->createTrainer();
+        $trainer->update(['agency_id' => $agency->id]);
+        $client = $this->createClient();
+
+        $profile = SellerProfile::create([
+            'user_id' => $trainer->user_id,
+            'agency_id' => $agency->id,
+            'kind' => SellerProfile::KIND_EMPLOYEE,
+            'commission_type' => 'none',
+            'commission_value' => 0,
+            'is_active' => true,
+        ]);
+
+        $enrollment = $this->postEnrollment([
+            'course_id' => $course['id'],
+            'learner_user_id' => $client->id,
+            'seller_user_id' => $trainer->user_id,
+            'amount_paid' => 10000,
+        ])->assertStatus(201)->json();
+
+        $this->putJson('/api/seller-profiles/'.$profile->id, [
+            'commission_type' => 'percent',
+            'commission_value' => 10,
+        ])->assertOk();
+
+        $this->artisan('commissions:recalculate')->assertSuccessful();
+        $this->assertDatabaseHas('commission_entries', [
+            'invoice_id' => $enrollment['invoice_id'],
+            'seller_profile_id' => $profile->id,
+        ]);
+
+        $this->artisan('commissions:recalculate')->assertSuccessful();
         $this->assertDatabaseCount('commission_entries', 1);
     }
 }

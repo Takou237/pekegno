@@ -3,11 +3,14 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Contract;
+use App\Models\Agency;
 use App\Models\Invoice;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Services\ScopeService;
 use App\Support\Period;
+use App\Support\PlaceName;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -33,7 +36,7 @@ class ReportController extends Controller
     )]
     public function subscriptions(Request $request): JsonResponse
     {
-        $from = Period::from($request, Carbon::now()->startOfYear());
+        $from = Period::from($request, Period::businessToday()->startOfYear());
         $to = Period::to($request);
 
         $agencyIds = app(ScopeService::class)->agencyIds($request->user());
@@ -95,6 +98,16 @@ class ReportController extends Controller
                 'new_subscriptions' => (int) $row->total,
             ]);
 
+        // B21 : la carte « Actifs » compte les contrats ouverts, pas les
+        // anciennes subscriptions (legacy).
+        $activeContracts = Contract::query()
+            ->open()
+            ->whereBetween('contracts.start_date', [$from, $to])
+            ->when($request->agency_id, fn ($q, $agencyId) => $q->where('contracts.agency_id', $agencyId))
+            ->when($request->country_id, fn ($q, $countryId) => $q->whereHas('agency', fn ($inner) => $inner->where('country_id', $countryId)))
+            ->when($agencyIds !== null, fn ($q) => $q->whereIn('contracts.agency_id', $agencyIds))
+            ->count();
+
         return response()->json([
             'period' => [
                 'from' => $from->toISOString(),
@@ -103,6 +116,7 @@ class ReportController extends Controller
             'totals' => [
                 'subscriptions' => (int) $base->count(),
                 'active' => (int) (clone $base)->where('subscriptions.status', 'active')->count(),
+                'active_contracts' => $activeContracts,
                 'renewed' => (int) (clone $base)->where('subscriptions.status', 'renewed')->count(),
                 'cancelled' => (int) (clone $base)->where('subscriptions.status', 'cancelled')->count(),
                 'expired' => $expiredCount + (int) (clone $base)->where('subscriptions.status', 'expired')->count(),
@@ -131,9 +145,90 @@ class ReportController extends Controller
             new OA\Response(response: 200, description: 'Synthèse et top clients'),
         ]
     )]
+    /**
+     * T3.14 — rentabilité des événements.
+     *
+     * Décision client du 12/11 : un événement est le séminaire vendu au
+     * catalogue. Pour chaque séminaire : ventes de la période − dépenses qui lui
+     * sont rattachées = marge. Les séminaires sans vente ni dépense sur la
+     * période ne sont pas affichés.
+     */
+    public function eventProfitability(Request $request): JsonResponse
+    {
+        $from = Period::from($request, Period::businessToday()->startOfMonth());
+        $to = Period::to($request);
+        $agencyIds = app(ScopeService::class)->agencyIds($request->user());
+
+        $revenue = DB::table('invoice_items')
+            ->join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id')
+            ->whereNull('invoices.cancelled_at')
+            ->where('invoices.validation_status', Invoice::VALIDATION_VALIDATED)
+            ->whereBetween('invoices.invoice_date', [$from, $to])
+            ->whereNotNull('invoice_items.service_id')
+            // Un événement = un séminaire vendu au catalogue (pas les livres, Canva…).
+            ->whereIn('invoice_items.service_id', \App\Models\Service::where('is_seminar', true)->select('id'))
+            ->where(fn ($q) => $q->whereNull('invoice_items.is_pass_through')->orWhere('invoice_items.is_pass_through', false))
+            ->when($request->agency_id, fn ($q, $id) => $q->where('invoices.agency_id', $id))
+            ->when($agencyIds !== null, fn ($q) => $q->whereIn('invoices.agency_id', $agencyIds))
+            ->groupBy('invoice_items.service_id')
+            ->selectRaw('invoice_items.service_id, sum(invoice_items.line_total) as revenue, sum(invoice_items.quantity) as tickets')
+            ->get()
+            ->keyBy('service_id');
+
+        $spent = DB::table('expenses')
+            ->whereNull('expenses.deleted_at')
+            ->whereIn('expenses.status', ['paid', 'closed'])
+            ->where('expenses.is_pass_through', false)
+            ->whereNotNull('expenses.service_id')
+            ->whereIn('expenses.service_id', \App\Models\Service::where('is_seminar', true)->select('id'))
+            ->whereDate('expenses.expense_date', '>=', $from->toDateString())
+            ->whereDate('expenses.expense_date', '<=', $to->toDateString())
+            ->when($request->agency_id, fn ($q, $id) => $q->where('expenses.agency_id', $id))
+            ->when($agencyIds !== null, fn ($q) => $q->whereIn('expenses.agency_id', $agencyIds))
+            ->groupBy('expenses.service_id')
+            ->selectRaw('expenses.service_id, sum(expenses.amount) as spent')
+            ->get()
+            ->keyBy('service_id');
+
+        $serviceIds = $revenue->keys()->merge($spent->keys())->unique()->values();
+
+        $services = \App\Models\Service::query()
+            ->with('agency:id,name')
+            ->whereIn('id', $serviceIds)
+            ->get()
+            ->keyBy('id');
+
+        $rows = $serviceIds->map(function ($id) use ($services, $revenue, $spent) {
+            $service = $services[$id] ?? null;
+            $sold = round((float) ($revenue[$id]->revenue ?? 0), 2);
+            $cost = round((float) ($spent[$id]->spent ?? 0), 2);
+
+            return [
+                'service_id' => $id,
+                'name' => $service?->name,
+                'agency' => $service?->agency?->name,
+                'tickets' => (int) ($revenue[$id]->tickets ?? 0),
+                'revenue' => $sold,
+                'expenses' => $cost,
+                'margin' => round($sold - $cost, 2),
+                'margin_rate' => $sold > 0 ? round(($sold - $cost) / $sold * 100, 1) : null,
+            ];
+        })->sortByDesc('revenue')->values();
+
+        return response()->json([
+            'period' => ['from' => $from->toDateString(), 'to' => $to->toDateString()],
+            'rows' => $rows,
+            'totals' => [
+                'revenue' => round((float) $rows->sum('revenue'), 2),
+                'expenses' => round((float) $rows->sum('expenses'), 2),
+                'margin' => round((float) $rows->sum('margin'), 2),
+            ],
+        ]);
+    }
+
     public function customers(Request $request): JsonResponse
     {
-        $from = Period::from($request, Carbon::now()->startOfYear());
+        $from = Period::from($request, Period::businessToday()->startOfYear());
         $to = Period::to($request);
         $limit = min(max($request->integer('limit', 10), 1), 50);
 
@@ -141,35 +236,65 @@ class ReportController extends Controller
 
         $clients = User::whereHas('role', fn ($q) => $q->where('name', 'client'));
 
+        // Filtre pays / ville (texte libre des fiches, graphies regroupées) :
+        // tout le rapport se limite aux clients de ce lieu.
+        $country = PlaceName::countryResolver();
+        $allPlaces = (clone $clients)
+            ->leftJoin('countries', 'countries.id', '=', 'users.country_id')
+            ->leftJoin('cities', 'cities.id', '=', 'users.city_id')
+            ->get(['users.id', 'countries.name as country_ref', 'users.country as country_text', 'cities.name as city_ref', 'users.city as city_text'])
+            ->map(fn ($p) => [
+                'id' => $p->id,
+                'country' => $p->country_ref ?? $country($p->country_text),
+                'city' => $p->city_ref ?? $p->city_text,
+            ]);
+
+        $wantedCountry = $request->filled('country') ? PlaceName::key($country($request->input('country'))) : null;
+        $wantedCity = $request->filled('city') ? PlaceName::key($request->input('city')) : null;
+        $placeIds = null;
+        if ($wantedCountry !== null || $wantedCity !== null) {
+            $placeIds = $allPlaces
+                ->filter(fn ($p) => ($wantedCountry === null || PlaceName::key($p['country']) === $wantedCountry)
+                    && ($wantedCity === null || PlaceName::key($p['city']) === $wantedCity))
+                ->pluck('id')
+                ->all();
+            $clients->whereIn('users.id', $placeIds);
+        }
+
+        // Clients du périmètre : agence d'inscription (les clients n'ont pas
+        // d'affectation d'agence ; l'ancien filtre les excluait tous).
         $newClients = (clone $clients)
             ->whereBetween('users.created_at', [$from, $to])
-            ->when($request->agency_id, fn ($q, $agencyId) => $q->whereHas('assignments', fn ($inner) => $inner->where('agency_id', $agencyId)))
-            ->when($request->country_id, fn ($q, $countryId) => $q->whereHas('assignments', fn ($inner) => $inner->where('country_id', $countryId)))
-            ->when($agencyIds !== null, fn ($q) => $q->whereHas('assignments', fn ($inner) => $inner->whereIn('agency_id', $agencyIds)));
+            ->when($request->agency_id, fn ($q, $agencyId) => $q->where('users.registered_agency_id', $agencyId))
+            ->when($request->country_id, fn ($q, $countryId) => $q->where(fn ($q) => $q
+                ->where('users.country_id', $countryId)
+                ->orWhereIn('users.registered_agency_id', Agency::where('country_id', $countryId)->select('id'))))
+            ->when($agencyIds !== null, fn ($q) => $q->whereIn('users.registered_agency_id', $agencyIds));
 
-        $byCountry = (clone $newClients)
-            ->join('countries', 'countries.id', '=', 'users.country_id')
-            ->selectRaw('countries.name, count(*) as total')
-            ->groupBy('countries.name')
-            ->orderByDesc('total')
-            ->get()
-            ->map(fn ($row) => ['country' => $row->name, 'count' => (int) $row->total]);
+        // B27 : pays et ville sont saisis en texte libre (country_id / city_id
+        // jamais remplis) ; les variantes sont regroupées (Cameroun / Cameroon…).
+        $places = (clone $newClients)
+            ->leftJoin('countries', 'countries.id', '=', 'users.country_id')
+            ->leftJoin('cities', 'cities.id', '=', 'users.city_id')
+            ->get(['countries.name as country_ref', 'users.country as country_text', 'cities.name as city_ref', 'users.city as city_text']);
 
-        $byCity = (clone $newClients)
-            ->join('cities', 'cities.id', '=', 'users.city_id')
-            ->selectRaw('cities.name, count(*) as total')
-            ->groupBy('cities.name')
-            ->orderByDesc('total')
-            ->get()
-            ->map(fn ($row) => ['city' => $row->name, 'count' => (int) $row->total]);
+        $unknown = 'Non renseigné';
 
+        $byCountry = PlaceName::rank($places->map(fn ($p) => $p->country_ref ?? $country($p->country_text)), $unknown)
+            ->map(fn ($row) => ['country' => $row['name'], 'count' => $row['count']]);
+
+        $byCity = PlaceName::rank($places->map(fn ($p) => $p->city_ref ?? $p->city_text), $unknown)
+            ->map(fn ($row) => ['city' => $row['name'], 'count' => $row['count']]);
+
+        // CA = factures validées non annulées de la période, payées ou non
+        // (calcul unique, cf. FinancialMetricsService) — plus seulement les factures soldées.
         $invoices = Invoice::whereNull('invoices.cancelled_at')
-            ->where('invoices.status', 'paid')
             ->validated()
             ->whereBetween('invoices.invoice_date', [$from, $to])
             ->when($request->agency_id, fn ($q, $agencyId) => $q->where('invoices.agency_id', $agencyId))
             ->when($request->country_id, fn ($q, $countryId) => $q->whereHas('agency', fn ($inner) => $inner->where('country_id', $countryId)))
-            ->when($agencyIds !== null, fn ($q) => $q->whereIn('invoices.agency_id', $agencyIds));
+            ->when($agencyIds !== null, fn ($q) => $q->whereIn('invoices.agency_id', $agencyIds))
+            ->when($placeIds !== null, fn ($q) => $q->whereIn('invoices.client_id', $placeIds));
 
         $topClients = (clone $invoices)
             ->join('users', 'users.id', '=', 'invoices.client_id')
@@ -222,6 +347,12 @@ class ReportController extends Controller
             'by_city' => $byCity,
             'top_clients' => $topClients,
             'by_commercial' => $byCommercial,
+            // Choix des filtres : tous les pays et villes des fiches clients
+            // (avant filtre), pour que la liste ne rétrécisse pas.
+            'place_options' => [
+                'countries' => PlaceName::rank($allPlaces->pluck('country'), '')->pluck('name')->filter()->values(),
+                'cities' => PlaceName::rank($allPlaces->pluck('city'), '')->pluck('name')->filter()->values(),
+            ],
         ]);
     }
 
@@ -246,13 +377,14 @@ class ReportController extends Controller
         $dimension = $request->string('dimension', 'agency')->lower()->toString();
         abort_unless(in_array($dimension, ['country', 'city', 'agency'], true), 422, 'Dimension invalide.');
 
-        $from = Period::from($request, Carbon::now()->startOfYear());
+        $from = Period::from($request, Period::businessToday()->startOfYear());
         $to = Period::to($request);
 
         $agencyIds = app(ScopeService::class)->agencyIds($request->user());
 
+        // CA = factures validées non annulées de la période, payées ou non
+        // (calcul unique, cf. FinancialMetricsService) — plus seulement les factures soldées.
         $query = Invoice::whereNull('cancelled_at')
-            ->where('status', 'paid')
             ->validated()
             ->whereBetween('invoice_date', [$from, $to])
             ->when($request->agency_id, fn ($q, $agencyId) => $q->where('agency_id', $agencyId))
@@ -284,7 +416,7 @@ class ReportController extends Controller
             ->join('agencies', 'agencies.id', '=', 'invoices.agency_id')
             ->when($dimension === 'country', fn ($q) => $q->join('countries', 'countries.id', '=', 'agencies.country_id'))
             ->when($dimension === 'city', fn ($q) => $q->join('cities', 'cities.id', '=', 'agencies.city_id'))
-            ->select([...$select, DB::raw('sum(invoices.total_amount) as revenue'), DB::raw('count(*) as invoices')])
+            ->select([...$select, DB::raw('round(sum(invoices.total_amount * '.\App\Support\GroupCurrency::rateSql('invoices.agency_id').')) as revenue'), DB::raw('count(*) as invoices')])
             ->groupBy($groupBy)
             ->orderByDesc('revenue')
             ->get();

@@ -14,6 +14,7 @@ class SettingSeeder extends Seeder
         Setting::set('inactivity_penalty_points', 5, 'Points retirés en cas d\'inactivité');
         Setting::set('default_commission_type', 'percent', 'Type de commission par défaut (none, percent, fixed)');
         Setting::set('default_commission_value', 20, 'Valeur de commission par défaut');
+        Setting::set('default_employee_commission_value', 10, 'Commission par défaut des employés non commerciaux (%)');
         Setting::set('invoice_prefix', 'PK', 'Préfixe des numéros de facture');
         Setting::set('group_currency', 'XAF', 'Monnaie d\'affichage des agrégats PEKEGNO GROUP');
         Setting::set('prospect_points_per_add', 2, 'Points attribués par prospect ramené');

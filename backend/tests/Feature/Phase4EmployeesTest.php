@@ -90,18 +90,19 @@ class Phase4EmployeesTest extends TestCase
         ]);
     }
 
-    public function test_caissier_account_rejected_for_commercial(): void
+    /** P14 (02/12) : tout le personnel (hors clients) peut avoir sa fiche vendeur. */
+    public function test_caissier_account_can_get_a_seller_profile(): void
     {
         $this->actingAsAdmin();
         $caissier = $this->createUserWithRole('caissier');
 
         $this->postJson('/api/commercials', [
             'user_id' => $caissier->id,
-            'first_name' => 'Pas',
-            'last_name' => 'Autorisé',
-        ])
-            ->assertStatus(422)
-            ->assertJsonValidationErrors(['user_id']);
+            'first_name' => 'Caissière',
+            'last_name' => 'Vendeuse',
+        ])->assertCreated();
+
+        $this->assertDatabaseHas('commercials', ['user_id' => $caissier->id]);
     }
 
     public function test_index_filters_by_kind(): void

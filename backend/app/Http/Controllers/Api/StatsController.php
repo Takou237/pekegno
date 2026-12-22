@@ -6,15 +6,16 @@ use App\Http\Controllers\Controller;
 use App\Models\AccountingTransaction;
 use App\Models\Agency;
 use App\Models\Commercial;
+use App\Models\Contract;
 use App\Models\Country;
 use App\Models\Department;
 use App\Models\FormationEnrollment;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\InvoicePayment;
-use App\Models\Subscription;
 use App\Models\User;
 use App\Services\AcademyReportService;
+use App\Services\FinancialMetricsService;
 use App\Services\RevenueService;
 use App\Services\ScopeService;
 use App\Support\GroupCurrency;
@@ -27,6 +28,60 @@ use OpenApi\Attributes as OA;
 
 class StatsController extends Controller
 {
+    /**
+     * P17 (retour du 01/12) : classement des commerciaux. Le CA est celui des
+     * factures validées de la période, compté dans l'agence de la facture (B16),
+     * calculé en une requête groupée, trié PUIS limité (avant : 15 commerciaux
+     * pris au hasard puis triés, le meilleur pouvait manquer).
+     *
+     * @param  array<int, string>|null  $agencyIds  null = toutes les agences
+     * @return \Illuminate\Support\Collection<int, array{commercial: Commercial, revenue: float, invoices: int, sales_count: int}>
+     */
+    private function rankCommercials(\Illuminate\Support\Carbon $from, \Illuminate\Support\Carbon $to, ?array $agencyIds, int $limit, bool $convert = false): \Illuminate\Support\Collection
+    {
+        $rows = \App\Support\CommercialRevenue::byCommercial($from, $to, null, $agencyIds, $convert)
+            ->sortByDesc('revenue')
+            ->take($limit)
+            ->values();
+
+        $commercials = Commercial::with(['user:id,first_name,last_name,email', 'agency:id,name,code'])
+            ->whereIn('id', $rows->pluck('commercial_id')->all() ?: ['00000000-0000-0000-0000-000000000000'])
+            ->get()
+            ->keyBy('id');
+
+        return $rows
+            ->filter(fn ($row) => $commercials->has($row->commercial_id))
+            ->map(fn ($row) => [
+                'commercial' => $commercials[$row->commercial_id],
+                'revenue' => (float) $row->revenue,
+                'invoices' => (int) $row->invoices,
+                'sales_count' => (int) $row->sales_count,
+            ])
+            ->values();
+    }
+
+    /**
+     * Filtre agence / pays demandé, croisé avec le périmètre de l'utilisateur.
+     *
+     * @param  array<int, string>|null  $scope
+     * @return array<int, string>|null
+     */
+    private function requestedAgencyIds(Request $request, ?array $scope): ?array
+    {
+        $ids = null;
+        if ($request->filled('agency_id')) {
+            $ids = [(string) $request->input('agency_id')];
+        } elseif ($request->filled('country_id')) {
+            $ids = Agency::idsForCountry((string) $request->input('country_id'));
+        }
+
+        if ($ids === null) {
+            return $scope;
+        }
+
+        return $scope === null ? array_values($ids) : array_values(array_intersect($ids, $scope));
+    }
+
     #[OA\Get(
         path: '/api/stats/overview',
         summary: 'Indicateurs globaux du tableau de bord',
@@ -38,7 +93,7 @@ class StatsController extends Controller
     )]
     public function overview(Request $request): JsonResponse
     {
-        $from = Period::from($request, Carbon::now()->startOfMonth());
+        $from = Period::from($request, Period::businessToday()->startOfMonth());
         $to = Period::to($request);
 
         $scope = app(ScopeService::class);
@@ -50,65 +105,32 @@ class StatsController extends Controller
             ->validated()
             ->when($agencyIds !== null, fn ($q) => $q->whereIn('agency_id', $agencyIds));
 
-        // Montants multi-pays : convertis dans la monnaie du groupe.
-        $rates = GroupCurrency::agencyRates();
-
-        // CA = encaissements (hors pass-through) de la période, convertis.
-        $revenue = app(RevenueService::class)->feeTotal($from, $to, ['agency_ids' => $agencyIds], true);
-        $outstanding = (clone $invoices)
-            ->whereIn('status', ['unpaid', 'partial'])
-            ->get(['agency_id', 'total_amount', 'amount_paid'])
-            ->sum(fn (Invoice $i) => $i->balance_due * ($rates[$i->agency_id] ?? 1));
-        $invoiceCount = (clone $invoices)->count();
-        $paidCount = (clone $invoices)->where('status', 'paid')->count();
-
-        $payments = InvoicePayment::whereBetween('paid_at', [$from, $to])
-            ->when($agencyIds !== null, fn ($q) => $q->whereHas('invoice', fn ($inner) => $inner->validated()->whereIn('agency_id', $agencyIds)))
-            ->sum(DB::raw('amount * '.GroupCurrency::rateSql('(select invoices.agency_id from invoices where invoices.id = invoice_payments.invoice_id)')));
-        $advances = InvoicePayment::whereBetween('paid_at', [$from, $to])
-            ->where('is_advance', true)
-            ->whereHas('invoice', fn ($q) => $q->whereNull('cancelled_at')->validated()->whereIn('status', ['unpaid', 'partial'])->when($agencyIds !== null, fn ($inner) => $inner->whereIn('agency_id', $agencyIds)))
-            ->sum(DB::raw('amount * '.GroupCurrency::rateSql('(select invoices.agency_id from invoices where invoices.id = invoice_payments.invoice_id)')));
+        // Cartes financières : calcul unique (section 1 du cahier). Périmètre
+        // d'une seule devise (caissière d'Abidjan…) : montants dans cette devise ;
+        // sinon convertis dans la monnaie du groupe (B14).
+        $currencies = $agencyIds === null
+            ? collect()
+            : collect($agencyIds)->map(fn ($id) => GroupCurrency::currencyForAgency($id))->unique()->values();
+        $singleCurrency = $currencies->count() === 1;
+        $kpi = app(FinancialMetricsService::class)->summary($from, $to, $agencyIds, ! $singleCurrency);
+        $currencyCode = $singleCurrency ? $currencies->first() : GroupCurrency::code();
 
         $clientCount = User::whereHas('role', fn ($q) => $q->where('name', 'client'))
             ->when($countryIds !== null, fn ($q) => $q->whereIn('country_id', $countryIds))
             ->count();
         $activeCommercials = Commercial::where('is_active', true)->count();
 
-        // Dépenses de la période (comptabilité) sur le même périmètre : le
-        // dashboard caissier / vue d'ensemble affiche le net encaissé.
-        $expenses = AccountingTransaction::where('type', 'expense')
-            ->whereBetween('transacted_at', [$from, $to])
-            ->when($agencyIds !== null, fn ($q) => $q->whereIn('agency_id', $agencyIds))
-            ->sum(DB::raw('amount * '.GroupCurrency::rateSql('accounting_transactions.agency_id')));
-
-        $topCommercials = Commercial::query()
-            ->with('user:id,first_name,last_name,email')
-            ->when($agencyIds !== null, fn ($q) => $q->whereIn('agency_id', $agencyIds))
-            ->withCount([
-                'invoices as sales_count' => fn ($q) => $q->whereBetween('invoice_date', [$from, $to])->whereNull('cancelled_at')->validated(),
-            ])
-            ->limit(15)
-            ->get()
-            ->map(function (Commercial $c) use ($from, $to) {
-                $revenue = app(RevenueService::class)->feeTotal($from, $to, ['commercial_id' => $c->id], true);
-
-                return [
-                    'c' => $c,
-                    'revenue' => $revenue,
-                ];
-            })
-            ->sortByDesc('revenue')
-            ->values()
-            ->take(5)
-            ->map(fn ($row) => [
-                'id' => $row['c']->id,
-                'first_name' => $row['c']->first_name,
-                'last_name' => $row['c']->last_name,
-                'email' => $row['c']->email,
-                'points_balance' => $row['c']->points_balance,
-                'sales_count' => (int) $row['c']->sales_count,
-                'revenue' => (float) ($row['revenue'] ?? 0),
+        // P17 : classement trié sur tout le périmètre, filtrable par agence / pays.
+        $topCommercials = $this->rankCommercials($from, $to, $this->requestedAgencyIds($request, $agencyIds), 5, true)
+            ->map(fn (array $row) => [
+                'id' => $row['commercial']->id,
+                'first_name' => $row['commercial']->first_name,
+                'last_name' => $row['commercial']->last_name,
+                'email' => $row['commercial']->email,
+                'agency' => $row['commercial']->agency?->name,
+                'points_balance' => $row['commercial']->points_balance,
+                'sales_count' => $row['invoices'],
+                'revenue' => $row['revenue'],
             ]);
 
         return response()->json([
@@ -116,14 +138,8 @@ class StatsController extends Controller
                 'from' => $from->toISOString(),
                 'to' => $to->toISOString(),
             ],
-            'revenue' => (float) $revenue,
-            'payments_total' => (float) $payments,
-            'advances_total' => (float) $advances,
-            'expenses_total' => (float) $expenses,
-            'net_cash' => round((float) $payments - (float) $expenses, 2),
-            'outstanding' => (float) $outstanding,
-            'invoices_total' => $invoiceCount,
-            'invoices_paid' => $paidCount,
+            ...$this->kpiPayload($kpi),
+            'currency_code' => $currencyCode,
             'clients_total' => $clientCount,
             'commercials_active' => $activeCommercials,
             'agencies_total' => Agency::query()
@@ -158,7 +174,7 @@ class StatsController extends Controller
             abort(403, 'Cette agence est hors de votre périmètre.');
         }
 
-        $from = Period::from($request, Carbon::now()->startOfMonth());
+        $from = Period::from($request, Period::businessToday()->startOfMonth());
         $to = Period::to($request);
 
         $invoices = Invoice::where('agency_id', $agency->id)
@@ -166,45 +182,22 @@ class StatsController extends Controller
             ->whereNull('cancelled_at')
             ->validated();
 
-        $revenue = app(RevenueService::class)->feeTotal($from, $to, ['agency_id' => $agency->id]);
-        $salesCount = (clone $invoices)->count();
-        $outstanding = (clone $invoices)
-            ->whereIn('status', ['unpaid', 'partial'])
-            ->get(['total_amount', 'amount_paid'])
-            ->sum(fn (Invoice $i) => $i->balance_due);
+        // Vue d'un département de l'agence : ses factures et dépenses seulement (B23).
+        $department = $request->filled('department_id')
+            ? Department::where('agency_id', $agency->id)->findOrFail($request->input('department_id'))
+            : null;
 
-        $payments = InvoicePayment::whereBetween('paid_at', [$from, $to])
-            ->whereHas('invoice', fn ($q) => $q->where('agency_id', $agency->id)->whereNull('cancelled_at')->validated())
-            ->sum('amount');
-        $expenses = AccountingTransaction::where('type', 'expense')
-            ->where('agency_id', $agency->id)
-            ->whereBetween('transacted_at', [$from, $to])
-            ->sum('amount');
+        $kpi = app(FinancialMetricsService::class)->summary($from, $to, [$agency->id], false, null, $department);
 
-        $top = (clone $invoices)
-            ->selectRaw('commercial_id, count(*) as sales')
-            ->whereNotNull('commercial_id')
-            ->groupBy('commercial_id')
-            ->limit(15)
-            ->get()
-            ->map(function ($row) use ($from, $to, $agency) {
-                $commercial = Commercial::find($row->commercial_id);
-                $turnover = app(RevenueService::class)->feeTotal($from, $to, [
-                    'agency_id' => $agency->id,
-                    'commercial_id' => $row->commercial_id,
-                ]);
-
-                return [
-                    'id' => $row->commercial_id,
-                    'full_name' => $commercial?->full_name ?? 'Supprimé',
-                    'points_balance' => $commercial?->points_balance ?? 0,
-                    'turnover' => (float) $turnover,
-                    'sales_count' => (int) $row->sales,
-                ];
-            })
-            ->sortByDesc('turnover')
-            ->values()
-            ->take(5);
+        // P17 : les 5 premiers de l'agence (ventes comptées dans CETTE agence), triés puis limités.
+        $top = $this->rankCommercials($from, $to, [$agency->id], 5)
+            ->map(fn (array $row) => [
+                'id' => $row['commercial']->id,
+                'full_name' => $row['commercial']->full_name,
+                'points_balance' => $row['commercial']->points_balance,
+                'turnover' => $row['revenue'],
+                'sales_count' => $row['invoices'],
+            ]);
 
         return response()->json([
             'agency' => [
@@ -215,12 +208,9 @@ class StatsController extends Controller
                 'from' => $from->toISOString(),
                 'to' => $to->toISOString(),
             ],
-            'revenue' => (float) $revenue,
-            'payments_total' => (float) $payments,
-            'expenses_total' => (float) $expenses,
-            'net_cash' => round((float) $payments - (float) $expenses, 2),
-            'outstanding' => (float) $outstanding,
-            'sales_count' => $salesCount,
+            ...$this->kpiPayload($kpi),
+            'currency_code' => GroupCurrency::currencyForAgency($agency->id),
+            'sales_count' => $kpi['invoices_validated'],
             'top_commercials' => $top,
         ]);
     }
@@ -248,62 +238,53 @@ class StatsController extends Controller
 
         $agencyIds = app(ScopeService::class)->agencyIds($request->user());
 
-        // Cohérence bilan / vue d'ensemble : le CA est l'ENCAISSÉ (paid_at) sur
-        // factures validées, hors pass-through, comme RevenueService::feeTotal et
-        // BilanService. L'ancienne version sommait le FACTURÉ (total_amount des
-        // factures `paid` sur invoice_date) : le graphique tombait à 0 avec des
-        // factures partielles alors que des encaissements existaient.
-        $ratios = DB::table('invoice_items')
-            ->selectRaw('invoice_id, sum(case when is_pass_through then line_total else 0 end) as pass, sum(line_total) as lines')
-            ->groupBy('invoice_id');
-
-        $query = DB::table('invoice_payments')
-            ->join('invoices', 'invoices.id', '=', 'invoice_payments.invoice_id')
-            ->leftJoinSub($ratios, 'ratios', 'ratios.invoice_id', '=', 'invoices.id')
-            ->whereNull('invoices.cancelled_at')
-            ->where('invoices.validation_status', Invoice::VALIDATION_VALIDATED)
-            ->where('invoice_payments.paid_at', '>=', $start)
-            ->when($request->input('country_id'), fn ($q, $countryId) => $q->whereIn('invoices.agency_id', Agency::idsForCountry($countryId) ?: ['00000000-0000-0000-0000-000000000000']))
-            ->when($request->input('agency_id'), fn ($q, $agencyId) => $q->where('invoices.agency_id', $agencyId))
-            ->when($request->boolean('from_enrollments'), fn ($q) => $q->whereIn(
-                'invoices.id',
-                FormationEnrollment::query()->whereNotNull('invoice_id')->select('invoice_id')
-            ))
-            ->when($agencyIds !== null, fn ($q) => $q->whereIn('invoices.agency_id', $agencyIds));
-
-        // Vue multi-pays (sans filtre pays/agence) : montants convertis dans la
-        // monnaie du groupe ; sinon on reste dans la monnaie locale.
+        // Même calcul que les cartes (FinancialMetricsService) : CA = factures validées
+        // non annulées, par MOIS DE FACTURE ; « collected » = encaissé, par mois de
+        // paiement. Monnaie du groupe en vue multi-pays, locale sinon.
         $convert = ! ($request->input('country_id') || $request->input('agency_id'));
         $rate = $convert ? ' * '.GroupCurrency::rateSql('invoices.agency_id') : '';
-        $netExpr = "sum(invoice_payments.amount * (1 - coalesce(ratios.pass / nullif(ratios.lines, 0), 0)){$rate})";
 
-        $dateCol = 'invoice_payments.paid_at';
-        $dateExpr = DB::getDriverName() === 'pgsql'
-            ? "to_char({$dateCol}, 'YYYY-MM')"
-            : "strftime('%Y-%m', {$dateCol})";
+        $scope = function ($q) use ($request, $agencyIds) {
+            return $q->whereNull('invoices.cancelled_at')
+                ->where('invoices.validation_status', Invoice::VALIDATION_VALIDATED)
+                ->when($request->input('country_id'), fn ($q, $countryId) => $q->whereIn('invoices.agency_id', Agency::idsForCountry($countryId) ?: ['00000000-0000-0000-0000-000000000000']))
+                ->when($request->input('agency_id'), fn ($q, $agencyId) => $q->where('invoices.agency_id', $agencyId))
+                ->when($request->boolean('from_enrollments'), fn ($q) => $q->whereIn(
+                    'invoices.id',
+                    FormationEnrollment::query()->whereNotNull('invoice_id')->select('invoice_id')
+                ))
+                ->when($agencyIds !== null, fn ($q) => $q->whereIn('invoices.agency_id', $agencyIds));
+        };
 
-        $rows = (clone $query)
-            ->select(
-                DB::raw($dateExpr.' as month'),
-                DB::raw($netExpr.' as total'),
-                DB::raw('count(distinct invoices.id) as count'),
-            )
+        $month = fn (string $col) => DB::getDriverName() === 'pgsql'
+            ? "to_char({$col}, 'YYYY-MM')"
+            : "strftime('%Y-%m', {$col})";
+
+        $billed = $scope(DB::table('invoices'))
+            ->where('invoices.invoice_date', '>=', $start)
+            ->selectRaw($month('invoices.invoice_date').' as month, round(sum(invoices.total_amount'.$rate.')) as total, count(*) as count')
             ->groupBy('month')
-            ->orderBy('month')
             ->get()
             ->keyBy('month');
+
+        $collected = $scope(DB::table('invoice_payments')->join('invoices', 'invoices.id', '=', 'invoice_payments.invoice_id'))
+            ->where('invoice_payments.paid_at', '>=', $start)
+            ->selectRaw($month('invoice_payments.paid_at').' as month, round(sum(invoice_payments.amount'.$rate.')) as total')
+            ->groupBy('month')
+            ->pluck('total', 'month');
 
         $series = collect();
 
         for ($i = 0; $i < $months; $i++) {
-            $month = $start->copy()->addMonths($i);
-            $key = $month->format('Y-m');
-            $row = $rows->get($key);
+            $current = $start->copy()->addMonths($i);
+            $key = $current->format('Y-m');
+            $row = $billed->get($key);
 
             $series->push([
-                'month' => $month->format('Y-m'),
-                'label' => $month->format('M Y'),
+                'month' => $key,
+                'label' => $current->format('M Y'),
                 'revenue' => (float) ($row->total ?? 0),
+                'collected' => (float) ($collected[$key] ?? 0),
                 'invoices' => (int) ($row->count ?? 0),
             ]);
         }
@@ -324,34 +305,24 @@ class StatsController extends Controller
     {
         $limit = min(max($request->integer('limit', 5), 1), 50);
 
-        $from = Period::from($request, Carbon::now()->startOfYear());
+        $from = Period::from($request, Period::businessToday()->startOfYear());
         $to = Period::to($request);
 
-        $agencyIds = app(ScopeService::class)->agencyIds($request->user());
+        $agencyIds = $this->requestedAgencyIds($request, app(ScopeService::class)->agencyIds($request->user()));
 
         // Même définition que le tableau de bord du commercial et le rapport
         // commercial (CommercialRevenue) : CA = factures validées de la période,
-        // hors budget pub client ; ventes = quantités vendues.
-        $revenue = \App\Support\CommercialRevenue::byCommercial($from, $to, null, $agencyIds, true);
-        $paidByCommercial = $revenue->map(fn ($row) => $row->revenue);
-        $salesCountByCommercial = $revenue->map(fn ($row) => $row->sales_count);
-
-        $commercials = Commercial::with('agency:id,name,code')
-            ->when($agencyIds !== null, fn ($q) => $q->whereIn('agency_id', $agencyIds))
-            ->whereIn('id', $paidByCommercial->keys()->all() ?: ['00000000-0000-0000-0000-000000000000'])
-            ->limit($limit * 3)
-            ->get()
-            ->map(fn (Commercial $c) => [
-                'id' => $c->id,
-                'full_name' => $c->full_name,
-                'agency' => $c->agency?->name,
-                'points_balance' => $c->points_balance,
-                'turnover' => (float) ($paidByCommercial[$c->id] ?? 0),
-                'sales_count' => (int) ($salesCountByCommercial[$c->id] ?? 0),
-            ])
-            ->sortByDesc('turnover')
-            ->values()
-            ->take($limit);
+        // hors budget pub client, dans l'agence de la facture ; ventes = quantités.
+        // P17 : filtrable par agence (agency_id) ou pays (country_id), trié puis limité.
+        $commercials = $this->rankCommercials($from, $to, $agencyIds, $limit, true)
+            ->map(fn (array $row) => [
+                'id' => $row['commercial']->id,
+                'full_name' => $row['commercial']->full_name,
+                'agency' => $row['commercial']->agency?->name,
+                'points_balance' => $row['commercial']->points_balance,
+                'turnover' => $row['revenue'],
+                'sales_count' => $row['sales_count'],
+            ]);
 
         return response()->json($commercials);
     }
@@ -367,32 +338,22 @@ class StatsController extends Controller
     )]
     public function salesByCategory(Request $request): JsonResponse
     {
-        $from = Period::from($request, Carbon::now()->startOfYear());
+        $from = Period::from($request, Period::businessToday()->startOfYear());
         $to = Period::to($request);
 
         $agencyIds = app(ScopeService::class)->agencyIds($request->user());
 
-        $rows = InvoiceItem::query()
-            ->join('invoices', 'invoices.id', '=', 'invoice_items.invoice_id')
-            // LEFT JOIN : les lignes issues de packages / prestations / produits
-            // n'ont pas toujours de service_id, et un service n'a pas toujours
-            // de catégorie. En INNER JOIN elles disparaissaient et le tableau
-            // « Ventes par catégorie » affichait « Aucune donnée » à tort.
-            ->leftJoin('services', 'services.id', '=', 'invoice_items.service_id')
-            ->leftJoin('categories', 'categories.id', '=', 'services.category_id')
-            ->whereNull('invoices.cancelled_at')
-            ->where('invoices.validation_status', 'validated')
-            ->whereBetween('invoices.invoice_date', [$from, $to])
-            ->when($agencyIds !== null, fn ($q) => $q->whereIn('invoices.agency_id', $agencyIds))
-            ->selectRaw("coalesce(categories.name, 'Sans catégorie') as name, sum(invoice_items.line_total * ".GroupCurrency::rateSql('invoices.agency_id').') as total, count(*) as items')
-            ->groupByRaw("coalesce(categories.name, 'Sans catégorie')")
-            ->orderByDesc('total')
-            ->get()
-            ->map(fn ($row) => [
-                'category' => $row->name,
-                'revenue' => (float) $row->total,
-                'items' => (int) $row->items,
-            ]);
+        // B4 : même calcul que la carte CA (FinancialMetricsService), converti
+        // dans la monnaie du groupe ; la somme des catégories égale le CA.
+        $rows = app(FinancialMetricsService::class)
+            ->byCategory($from, $to, $agencyIds, true)
+            ->map(fn (array $row) => [
+                'category' => $row['name'],
+                'branch' => $row['branch'],
+                'revenue' => $row['total'],
+                'items' => $row['items'],
+            ])
+            ->values();
 
         return response()->json($rows);
     }
@@ -408,7 +369,7 @@ class StatsController extends Controller
     )]
     public function paymentMethods(Request $request): JsonResponse
     {
-        $from = Period::from($request, Carbon::now()->startOfYear());
+        $from = Period::from($request, Period::businessToday()->startOfYear());
         $to = Period::to($request);
 
         $agencyIds = app(ScopeService::class)->agencyIds($request->user());
@@ -433,7 +394,7 @@ class StatsController extends Controller
     public function topProducts(Request $request): JsonResponse
     {
         $limit = min(max($request->integer('limit', 5), 1), 50);
-        $from = Period::from($request, Carbon::now()->startOfYear());
+        $from = Period::from($request, Period::businessToday()->startOfYear());
         $to = Period::to($request);
 
         $agencyIds = app(ScopeService::class)->agencyIds($request->user());
@@ -466,14 +427,19 @@ class StatsController extends Controller
     public function topAgencies(Request $request): JsonResponse
     {
         $limit = min(max($request->integer('limit', 5), 1), 50);
-        $from = Period::from($request, Carbon::now()->startOfYear());
+        $from = Period::from($request, Period::businessToday()->startOfYear());
         $to = Period::to($request);
 
         $agencyIds = app(ScopeService::class)->agencyIds($request->user());
 
-        // Cohérence bilan / vue d'ensemble : CA = encaissé net (paid_at, hors
-        // pass-through), comme RevenueService::byAgency, pas le facturé.
-        $byAgency = app(RevenueService::class)->byAgency($from, $to, ['agency_ids' => $agencyIds], true);
+        // CA par agence = factures validées de la période (calcul unique), converti.
+        $byAgency = Invoice::whereNull('cancelled_at')
+            ->validated()
+            ->whereBetween('invoice_date', [$from, $to])
+            ->when($agencyIds !== null, fn ($q) => $q->whereIn('agency_id', $agencyIds))
+            ->groupBy('agency_id')
+            ->selectRaw('agency_id, round(sum(total_amount * '.GroupCurrency::rateSql('invoices.agency_id').')) as revenue')
+            ->pluck('revenue', 'agency_id');
 
         $counts = Invoice::whereNull('cancelled_at')
             ->validated()
@@ -493,7 +459,7 @@ class StatsController extends Controller
                 'code' => $a->code,
                 'country' => $a->country,
                 'country_id' => $a->country_id,
-                'revenue' => (float) ($byAgency->get($a->id)['fees'] ?? 0),
+                'revenue' => (float) ($byAgency[$a->id] ?? 0),
                 'invoices_count' => (int) ($counts[$a->id] ?? 0),
             ])
             ->sortByDesc('revenue')
@@ -508,7 +474,7 @@ class StatsController extends Controller
      */
     public function group(Request $request): JsonResponse
     {
-        $from = Period::from($request, Carbon::now()->startOfYear());
+        $from = Period::from($request, Period::businessToday()->startOfYear());
         $to = Period::to($request);
 
         $scope = app(ScopeService::class);
@@ -520,26 +486,8 @@ class StatsController extends Controller
             ->validated()
             ->when($agencyIds !== null, fn ($q) => $q->whereIn('agency_id', $agencyIds));
 
-        // Montants multi-pays : convertis dans la monnaie du groupe.
-        $rates = GroupCurrency::agencyRates();
-
-        // CA = encaissements (hors pass-through) de la période, convertis.
-        $revenue = app(RevenueService::class)->feeTotal($from, $to, ['agency_ids' => $agencyIds], true);
-        $outstanding = (clone $invoices)
-            ->whereIn('status', ['unpaid', 'partial'])
-            ->get(['agency_id', 'total_amount', 'amount_paid'])
-            ->sum(fn (Invoice $i) => $i->balance_due * ($rates[$i->agency_id] ?? 1));
-        $invoiceCount = (clone $invoices)->count();
-        $paidCount = (clone $invoices)->where('status', 'paid')->count();
-
-        $payments = InvoicePayment::whereBetween('paid_at', [$from, $to])
-            ->when($agencyIds !== null, fn ($q) => $q->whereHas('invoice', fn ($inner) => $inner->validated()->whereIn('agency_id', $agencyIds)))
-            ->sum(DB::raw('amount * '.GroupCurrency::rateSql('(select invoices.agency_id from invoices where invoices.id = invoice_payments.invoice_id)')));
-
-        $expenses = AccountingTransaction::where('type', 'expense')
-            ->whereBetween('transacted_at', [$from, $to])
-            ->when($agencyIds !== null, fn ($q) => $q->whereIn('agency_id', $agencyIds))
-            ->sum(DB::raw('amount * '.GroupCurrency::rateSql('accounting_transactions.agency_id')));
+        // Cartes financières du groupe : calcul unique, converti dans la monnaie du groupe.
+        $kpi = app(FinancialMetricsService::class)->summary($from, $to, $agencyIds, true);
 
         $clientCount = User::whereHas('role', fn ($q) => $q->where('name', 'client'))
             ->when($agencyIds !== null, function ($q) use ($agencyIds) {
@@ -556,8 +504,9 @@ class StatsController extends Controller
             })
             ->count();
 
-        $activeSubscriptions = Subscription::query()
-            ->where('status', 'active')
+        // B21 : « abonnements actifs » = contrats ouverts (active + due_soon).
+        $activeSubscriptions = Contract::query()
+            ->open()
             ->when($agencyIds !== null, fn ($q) => $q->whereIn('agency_id', $agencyIds))
             ->count();
 
@@ -568,21 +517,8 @@ class StatsController extends Controller
             ->map(function (Country $country) use ($from, $to) {
                 $countryAgencyIds = collect(Agency::idsForCountry($country->id));
 
-                $countryInvoiceQuery = Invoice::whereIn('agency_id', $countryAgencyIds)
-                    ->whereBetween('invoice_date', [$from, $to])
-                    ->whereNull('cancelled_at')
-                    ->validated();
-
-                $countryRevenue = app(RevenueService::class)->feeTotal($from, $to, ['agency_ids' => $countryAgencyIds], false);
-                $countryOutstanding = (clone $countryInvoiceQuery)
-                    ->whereIn('status', ['unpaid', 'partial'])
-                    ->get(['total_amount', 'amount_paid'])
-                    ->sum(fn (Invoice $i) => $i->balance_due);
-                $countryInvoiceCount = (clone $countryInvoiceQuery)->count();
-                $countryExpenses = $countryAgencyIds->isEmpty() ? 0.0 : (float) AccountingTransaction::where('type', 'expense')
-                    ->whereBetween('transacted_at', [$from, $to])
-                    ->whereIn('agency_id', $countryAgencyIds)
-                    ->sum('amount');
+                // Monnaie locale du pays : calcul unique des cartes.
+                $countryKpi = app(FinancialMetricsService::class)->summary($from, $to, $countryAgencyIds->values()->all());
 
                 return [
                     'id' => $country->id,
@@ -595,10 +531,11 @@ class StatsController extends Controller
                     'phone_code' => $country->phone_code,
                     'is_active' => $country->is_active,
                     'agencies_count' => $country->agencies_count,
-                    'revenue' => (float) $countryRevenue,
-                    'outstanding' => (float) $countryOutstanding,
-                    'invoices_count' => $countryInvoiceCount,
-                    'expenses_total' => (float) $countryExpenses,
+                    'revenue' => $countryKpi['revenue'],
+                    'payments_total' => $countryKpi['collected'],
+                    'outstanding' => $countryKpi['outstanding'],
+                    'invoices_count' => $countryKpi['invoices_validated'],
+                    'expenses_total' => $countryKpi['expenses'],
                     'has_agencies' => ! $countryAgencyIds->isEmpty(),
                 ];
             });
@@ -609,20 +546,12 @@ class StatsController extends Controller
                 'to' => $to->toISOString(),
             ],
             'currency_code' => GroupCurrency::code(),
-            'revenue' => (float) $revenue,
-            'payments_total' => (float) $payments,
-            'expenses_total' => (float) $expenses,
-            'net_cash' => round((float) $payments - (float) $expenses, 2),
-            'outstanding' => (float) $outstanding,
-            'invoices_total' => $invoiceCount,
-            'invoices_paid' => $paidCount,
+            ...$this->kpiPayload($kpi),
             'clients_total' => $clientCount,
             'new_clients' => $newClients,
             'subscriptions_active' => $activeSubscriptions,
-            'average_invoice_value' => $paidCount > 0 ? round((float) $revenue / $paidCount, 2) : 0.0,
-            'collection_rate' => ((float) $revenue + (float) $outstanding) > 0
-                ? round(((float) $revenue / ((float) $revenue + (float) $outstanding)) * 100, 2)
-                : 0.0,
+            // Panier moyen : CA ÷ nombre de factures validées (B17).
+            'average_invoice_value' => $kpi['average_basket'],
             'agencies_total' => Agency::query()
                 ->when($agencyIds !== null, fn ($q) => $q->whereIn('id', $agencyIds))
                 ->count(),
@@ -650,7 +579,7 @@ class StatsController extends Controller
             $countryAgencyIds = array_values($allowed);
         }
 
-        $from = Period::from($request, Carbon::now()->startOfMonth());
+        $from = Period::from($request, Period::businessToday()->startOfMonth());
         $to = Period::to($request);
 
         $invoices = Invoice::whereIn('agency_id', $countryAgencyIds)
@@ -658,30 +587,8 @@ class StatsController extends Controller
             ->whereNull('cancelled_at')
             ->validated();
 
-        $revenue = app(RevenueService::class)->feeTotal($from, $to, ['agency_ids' => $countryAgencyIds]);
-        $outstanding = (clone $invoices)
-            ->whereIn('status', ['unpaid', 'partial'])
-            ->get(['total_amount', 'amount_paid'])
-            ->sum(fn (Invoice $i) => $i->balance_due);
-        $invoiceCount = (clone $invoices)->count();
-        $paidCount = (clone $invoices)->where('status', 'paid')->count();
-
-        $payments = InvoicePayment::whereBetween('paid_at', [$from, $to])
-            ->whereHas('invoice', fn ($q) => $q->whereIn('agency_id', $countryAgencyIds)->whereNull('cancelled_at')->validated())
-            ->sum('amount');
-
-        $advances = InvoicePayment::whereBetween('paid_at', [$from, $to])
-            ->where('is_advance', true)
-            ->whereHas('invoice', fn ($q) => $q->whereIn('agency_id', $countryAgencyIds)->whereNull('cancelled_at')->validated()->whereIn('status', ['unpaid', 'partial']))
-            ->sum('amount');
-
-        // Dépenses comptables du pays (monnaie locale, pas de conversion) +
-        // signalement « aucune agence rattachée » (ex. Côte d'Ivoire à 0 : le
-        // whereIn([]) rendait revenue/outstanding/expenses silencieusement nuls).
-        $expenses = AccountingTransaction::where('type', 'expense')
-            ->whereBetween('transacted_at', [$from, $to])
-            ->whereIn('agency_id', $countryAgencyIds)
-            ->sum('amount');
+        // Cartes financières du pays (monnaie locale) : calcul unique.
+        $kpi = app(FinancialMetricsService::class)->summary($from, $to, array_values($countryAgencyIds));
 
         $clientCount = User::whereHas('role', fn ($q) => $q->where('name', 'client'))
             ->where('country_id', $country->id)
@@ -696,30 +603,45 @@ class StatsController extends Controller
             })
             ->count();
 
-        $topCommercials = Commercial::query()
-            ->whereIn('agency_id', $countryAgencyIds)
-            ->with('user:id,first_name,last_name,email')
-            ->withCount([
-                'invoices as sales_count' => fn ($q) => $q->whereBetween('invoice_date', [$from, $to])->whereNull('cancelled_at')->validated(),
-            ])
-            ->limit(15)
-            ->get()
-            ->map(fn (Commercial $c) => [
-                'c' => $c,
-                'revenue' => app(RevenueService::class)->feeTotal($from, $to, ['commercial_id' => $c->id]),
-            ])
-            ->sortByDesc('revenue')
-            ->values()
-            ->take(5)
-            ->map(fn ($row) => [
-                'id' => $row['c']->id,
-                'first_name' => $row['c']->first_name,
-                'last_name' => $row['c']->last_name,
-                'email' => $row['c']->email,
-                'points_balance' => $row['c']->points_balance,
-                'sales_count' => (int) $row['c']->sales_count,
-                'revenue' => (float) ($row['revenue'] ?? 0),
+        // P17 : ventes réalisées dans les agences du pays (agence de la facture), triées puis limitées.
+        $topCommercials = $this->rankCommercials($from, $to, array_values($countryAgencyIds), 5)
+            ->map(fn (array $row) => [
+                'id' => $row['commercial']->id,
+                'first_name' => $row['commercial']->first_name,
+                'last_name' => $row['commercial']->last_name,
+                'email' => $row['commercial']->email,
+                'agency' => $row['commercial']->agency?->name,
+                'points_balance' => $row['commercial']->points_balance,
+                'sales_count' => $row['invoices'],
+                'revenue' => $row['revenue'],
             ]);
+
+        // Cahier §2 — Vue Pays : deux corps, les agences (qui vendent) et
+        // l'Administration du pays (qui reçoit l'argent des agences et paie les
+        // dépenses du groupe), puis leur total.
+        $administration = $this->administrationBody($country, $from, $to);
+
+        // Cahier §2 — résultat de chaque agence sur deux lignes : « avant pub »
+        // (encaissé − dépenses de l'agence) et « après pub » (moins sa part des
+        // campagnes Pekegno : 100 % d'une campagne locale, prorata du CA de la
+        // branche pour une nationale).
+        $ads = app(\App\Services\AdCampaignService::class);
+        $metrics = app(FinancialMetricsService::class);
+        $agencyResults = Agency::whereIn('id', $countryAgencyIds)->orderBy('name')->get()->map(function (Agency $agency) use ($ads, $metrics, $from, $to) {
+            $before = (float) $metrics->summary($from, $to, [$agency->id])['net_cash'];
+            $costs = $ads->getAgencyAdCosts($agency, $from, $to);
+
+            return [
+                'agency_id' => $agency->id,
+                'agency' => $agency->name,
+                'result_before_ads' => round($before, 2),
+                'ad_costs' => $costs['total_ads'],
+                'local_ads' => $costs['local_ads'],
+                'national_ads' => $costs['national_ads'],
+                'result_after_ads' => round($before - $costs['total_ads'], 2),
+            ];
+        })->values();
+        $agencyNet = (float) $kpi['net_cash'];
 
         return response()->json([
             'country' => [
@@ -732,14 +654,15 @@ class StatsController extends Controller
                 'from' => $from->toISOString(),
                 'to' => $to->toISOString(),
             ],
-            'revenue' => (float) $revenue,
-            'payments_total' => (float) $payments,
-            'advances_total' => (float) $advances,
-            'expenses_total' => (float) $expenses,
-            'net_cash' => round((float) $payments - (float) $expenses, 2),
-            'outstanding' => (float) $outstanding,
-            'invoices_total' => $invoiceCount,
-            'invoices_paid' => $paidCount,
+            ...$this->kpiPayload($kpi),
+            'administration' => $administration,
+            'agency_results' => $agencyResults,
+            'bodies_total' => [
+                // Agences : encaissé − dépenses des agences ; Administration : ses dépenses.
+                'agencies_net' => round($agencyNet, 2),
+                'administration_expenses' => $administration['expenses'],
+                'net' => round($agencyNet - $administration['expenses'], 2),
+            ],
             'clients_total' => $clientCount,
             'agencies_total' => $agencyCount,
             'departments_total' => $departmentCount,
@@ -771,9 +694,10 @@ class StatsController extends Controller
 
         $service = app(AcademyReportService::class);
 
-        // Dépenses du périmètre (pour le dashboard academy) : même source
-        // comptable que le groupe, filtrée aux agences autorisées.
-        $expenses = AccountingTransaction::where('type', 'expense')
+        // Dépenses de l'Académie seulement (départements Academy du périmètre),
+        // et non toutes les dépenses du groupe.
+        $expenses = AccountingTransaction::realExpenses()
+            ->whereIn('department_id', \App\Models\Department::where('type', \App\Models\Department::TYPE_ACADEMY)->select('id'))
             ->when($agencyIds !== null, fn ($q) => $q->whereIn('agency_id', $agencyIds))
             ->sum('amount');
 
@@ -782,5 +706,67 @@ class StatsController extends Controller
             'expenses_total' => (float) $expenses,
             'services' => $service->groupServices($agencyIds),
         ]);
+    }
+
+    /**
+     * Cartes financières (FinancialMetricsService) au format des réponses de stats.
+     * Les anciennes clés sont conservées (revenue, payments_total…) avec le
+     * calcul du cahier : `revenue` = CA facturé validé, `payments_total` = encaissé.
+     *
+     * @param  array<string, float|int|bool>  $kpi
+     * @return array<string, float|int|bool>
+     */
+    /**
+     * Administration d'un pays : dépenses payées (hors transferts, hors budget
+     * pub client) par catégorie, et argent reçu des agences (transferts vers
+     * ses caisses) sur la période.
+     */
+    private function administrationBody(Country $country, $from, $to): array
+    {
+        // Colonnes qualifiées : la table est jointe à accounting_categories,
+        // qui porte aussi `is_pass_through`, `agency_id` et `country_id`.
+        $expenses = \App\Models\AccountingTransaction::realExpenses()
+            ->where('accounting_transactions.is_pass_through', false)
+            ->whereNull('accounting_transactions.agency_id')
+            ->where('accounting_transactions.country_id', $country->id)
+            ->whereBetween('accounting_transactions.transacted_at', [$from, $to])
+            ->leftJoin('accounting_categories', 'accounting_categories.id', '=', 'accounting_transactions.category_id')
+            ->groupBy('accounting_categories.name')
+            ->selectRaw("coalesce(accounting_categories.name, 'Autres') as name, sum(accounting_transactions.amount) as total")
+            ->get();
+
+        $accountIds = \App\Models\TreasuryAccount::whereNull('agency_id')->where('country_id', $country->id)->pluck('id');
+        $received = \App\Models\TreasuryTransaction::whereIn('treasury_account_id', $accountIds)
+            ->where('direction', 'in')
+            ->whereNotNull('transfer_type')
+            ->whereBetween('transacted_at', [$from, $to])
+            ->sum('amount');
+
+        return [
+            'expenses' => round((float) $expenses->sum('total'), 2),
+            'expenses_by_category' => $expenses->map(fn ($r) => ['name' => $r->name, 'total' => round((float) $r->total, 2)])->sortByDesc('total')->values(),
+            'received_from_agencies' => round((float) $received, 2),
+        ];
+    }
+
+    private function kpiPayload(array $kpi): array
+    {
+        return [
+            'revenue' => $kpi['revenue'],
+            'payments_total' => $kpi['collected'],
+            'recoveries_total' => $kpi['recoveries'],
+            'advances_total' => $kpi['advances'],
+            'outstanding' => $kpi['outstanding'],
+            'expenses_total' => $kpi['expenses'],
+            'pending_validation_total' => $kpi['pending_validation'],
+            'pending_validation_count' => $kpi['pending_validation_count'],
+            'net_cash' => $kpi['net_cash'],
+            'invoices_total' => $kpi['invoices_validated'],
+            'invoices_paid' => $kpi['invoices_paid'],
+            'average_basket' => $kpi['average_basket'],
+            'collection_rate' => $kpi['collection_rate'],
+            'collected_on_period_invoices' => $kpi['collected_on_period_invoices'],
+            'control_ok' => $kpi['control_ok'],
+        ];
     }
 }

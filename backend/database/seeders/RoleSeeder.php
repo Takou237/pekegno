@@ -12,7 +12,8 @@ class RoleSeeder extends Seeder
     {
         $roles = [
             ['name' => 'super-admin', 'description' => 'Accès complet à l\'ensemble de l\'application'],
-            ['name' => 'direction-generale', 'description' => 'Pilote toutes les agences, les équipes et la comptabilité'],
+            ['name' => 'direction-generale', 'description' => 'Pilote tout le groupe (mêmes pouvoirs que le super-admin, sans voir le super-admin)'],
+            ['name' => 'directeur', 'description' => 'Dirige le pays qui lui est attribué (agences, équipes, comptabilité de ce pays)'],
             ['name' => 'responsable-agence', 'description' => 'Gère une agence, ses commerciaux, factures et promotions'],
             ['name' => 'responsable-departement', 'description' => 'Gère un département et ses équipes'],
             ['name' => 'commercial', 'description' => 'Suit sa clientèle, crée des factures et gagne des points'],
@@ -38,6 +39,8 @@ class RoleSeeder extends Seeder
         $assignments = [
             'super-admin' => $all,
             'direction-generale' => $all,
+            // Directeur : mêmes droits que la direction, limités à son pays par le périmètre.
+            'directeur' => $all,
             'responsable-agence' => array_merge(
                 $p('prospects', ['consulter', 'creer', 'modifier', 'supprimer']),
                 $p('agencies', ['consulter', 'modifier', 'exporter']),
@@ -65,6 +68,7 @@ class RoleSeeder extends Seeder
                 $p('orders', ['consulter', 'creer', 'modifier', 'supprimer']),
                 $p('reports', ['consulter', 'exporter']),
                 $p('depenses', ['consulter', 'creer', 'modifier', 'supprimer', 'valider', 'encaisser', 'exporter']),
+                $p('entrees', ['consulter', 'creer', 'modifier', 'supprimer', 'valider', 'encaisser', 'exporter']),
                 $p('commissions', ['consulter', 'creer', 'modifier', 'supprimer', 'valider', 'encaisser', 'exporter']),
                 $p('entreprises', ['consulter', 'creer', 'modifier', 'supprimer', 'exporter']),
                 $p('opportunites', ['consulter', 'creer', 'modifier', 'supprimer', 'exporter']),
@@ -79,6 +83,7 @@ class RoleSeeder extends Seeder
                 $p('prestations', ['consulter', 'creer', 'modifier', 'supprimer', 'valider', 'exporter']),
                 $p('prestation-actions', ['consulter', 'creer', 'modifier', 'supprimer']),
                 $p('equipe-client', ['consulter', 'gerer']),
+                $p('examens', ['consulter', 'creer']),
             ),
             'responsable-departement' => array_merge(
                 $p('prospects', ['consulter', 'creer', 'modifier', 'supprimer']),
@@ -103,6 +108,7 @@ class RoleSeeder extends Seeder
                 $p('orders', ['consulter', 'creer', 'modifier']),
                 $p('reports', ['consulter', 'exporter']),
                 $p('depenses', ['consulter', 'creer', 'modifier', 'supprimer', 'exporter']),
+                $p('entrees', ['consulter', 'creer', 'modifier', 'supprimer', 'exporter']),
                 $p('commissions', ['consulter', 'supprimer', 'exporter']),
                 $p('countries', ['consulter']),
                 $p('cities', ['consulter']),
@@ -110,7 +116,7 @@ class RoleSeeder extends Seeder
                 $p('opportunites', ['consulter', 'creer', 'modifier', 'supprimer']),
                 $p('activites', ['consulter', 'creer', 'modifier', 'supprimer']),
                 $p('presences', ['consulter', 'creer', 'modifier', 'supprimer']),
-                $p('certificats', ['consulter']),
+                $p('certificats', ['consulter', 'creer', 'modifier']),
                 $p('contrats', ['consulter', 'creer', 'modifier']),
                 $p('modules', ['consulter', 'creer', 'modifier', 'supprimer']),
                 $p('vendeurs', ['consulter', 'creer', 'modifier', 'supprimer']),
@@ -119,6 +125,7 @@ class RoleSeeder extends Seeder
                 $p('prestations', ['consulter', 'creer', 'modifier', 'exporter']),
                 $p('prestation-actions', ['consulter', 'creer', 'modifier', 'supprimer']),
                 $p('equipe-client', ['consulter', 'gerer']),
+                $p('examens', ['consulter', 'creer']),
             ),
             'commercial' => array_merge(
                 $p('prospects', ['consulter', 'creer', 'modifier', 'supprimer']),
@@ -159,7 +166,9 @@ class RoleSeeder extends Seeder
                 // il peut créer des clients (nouveau apprenant dans le formulaire
                 // d'inscription), créer/modifier des inscriptions et vendre (factures).
                 // countries.consulter sert au sélecteur de pays du formulaire apprenant.
-                $p('clients', ['consulter', 'creer', 'modifier', 'supprimer']),
+                // Matrice validée (T0.6 / Lot 9) : le caissier ne supprime pas de
+                // client — la suppression reste à l'administration.
+                $p('clients', ['consulter', 'creer', 'modifier']),
                 $p('countries', ['consulter']),
                 $p('services', ['consulter']),
                 $p('products', ['consulter']),
@@ -169,10 +178,11 @@ class RoleSeeder extends Seeder
                 // ses stats — le formulaire cherche ce profil via GET /employees.
                 $p('employes', ['consulter']),
                 $p('invoices', ['consulter', 'creer', 'imprimer', 'encaisser', 'valider']),
-                // Comptabilité de son agence : mêmes actions que l'admin
-                // (le périmètre d'agence reste appliqué côté API).
-                $p('comptabilite', ['consulter', 'creer', 'modifier', 'supprimer', 'exporter']),
-                $p('accounting-categories', ['consulter', 'creer', 'modifier', 'supprimer']),
+                // Comptabilité de son agence en lecture seule (matrice validée T0.6) :
+                // la saisie et la suppression d'écritures reviennent au comptable et
+                // à l'administration ; le caissier consulte et exporte.
+                $p('comptabilite', ['consulter', 'exporter']),
+                $p('accounting-categories', ['consulter']),
                 $p('bilans', ['consulter', 'exporter']),
                 $p('abonnements', ['consulter', 'creer', 'renouveler']),
                 $p('courses', ['consulter']),
@@ -181,9 +191,11 @@ class RoleSeeder extends Seeder
                 $p('orders', ['consulter']),
                 $p('reports', ['consulter']),
                 $p('depenses', ['consulter', 'creer', 'encaisser']),
+                $p('entrees', ['consulter', 'creer', 'encaisser']),
                 $p('commissions', ['consulter', 'encaisser']),
                 $p('stats', ['consulter']),
                 $p('contrats', ['consulter']),
+                $p('tresories', ['consulter', 'modifier']),
                 // Agency (K1) : le caissier vend des packages au guichet et crée + valide
                 // directement les prestations de son périmètre. Il exécute aussi les
                 // actions qui lui sont attribuées (Enregistrer la réalisation).
@@ -210,6 +222,7 @@ class RoleSeeder extends Seeder
                 $p('orders', ['consulter']),
                 $p('reports', ['consulter', 'exporter']),
                 $p('depenses', ['consulter', 'creer', 'modifier', 'valider', 'encaisser', 'exporter']),
+                $p('entrees', ['consulter', 'creer', 'modifier', 'valider', 'encaisser', 'exporter']),
                 $p('commissions', ['consulter', 'creer', 'modifier', 'valider', 'encaisser', 'exporter']),
                 $p('entreprises', ['consulter', 'exporter']),
                 $p('opportunites', ['consulter', 'exporter']),
@@ -230,18 +243,30 @@ class RoleSeeder extends Seeder
                 $p('presences', ['consulter', 'modifier']),
                 $p('modules', ['consulter']),
                 $p('vendeurs', ['consulter']),
+                // Écriture limitée aux formations qu'il anime (ExamController).
+                $p('examens', ['consulter', 'creer']),
+                $p('certificats', ['consulter']),
             ),
         ];
 
-        // Community-manager : toutes les fonctionnalités du commercial (ventes,
-        // prospects, rapport…) + l'exécution des prestations dont il est équipier.
+        // Community-manager : un employé qui vend comme les autres (toutes les
+        // fonctionnalités du commercial : ventes, prospects, rapport…) et qui
+        // exécute en plus les prestations dont il est équipier. (La décision T0.6
+        // « exécutant sans vente » a été annulée par le client le 13/11.)
         $assignments['community-manager'] = array_values(array_unique(array_merge(
             $assignments['commercial'],
-            $p('clients', ['consulter', 'modifier', 'supprimer']),
+            $p('clients', ['consulter', 'modifier']),
             $p('packages', ['consulter']),
             $p('prestations', ['consulter']),
             $p('prestation-actions', ['consulter', 'modifier']),
             $p('equipe-client', ['consulter']),
+            // Espace formateur : un community-manager lié à un profil formateur
+            // garde ses formations, ses apprenants et ses feuilles de présence.
+            $p('courses', ['consulter']),
+            $p('sessions', ['consulter']),
+            $p('enrollments', ['consulter']),
+            $p('presences', ['consulter']),
+            $p('modules', ['consulter']),
         )));
 
         $assignments += [

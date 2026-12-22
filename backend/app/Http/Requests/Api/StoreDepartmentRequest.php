@@ -16,7 +16,7 @@ class StoreDepartmentRequest extends FormRequest
             return false;
         }
         // Hors direction : création limitée aux agences du périmètre.
-        if (in_array($user->role?->name, ['super-admin', 'direction-generale'], true)) {
+        if (in_array($user->role?->name, ['super-admin', 'direction-generale', 'directeur'], true)) {
             return true;
         }
         $agencyIds = app(\App\Services\ScopeService::class)->agencyIds($user) ?? [];
@@ -36,6 +36,9 @@ class StoreDepartmentRequest extends FormRequest
             ],
             'type' => Department::typeValidationRule(),
             'description' => ['sometimes', 'nullable', 'string'],
+            // P10 : cachet et signature (PNG sans fond) imprimés sur les factures.
+            'stamp_url' => ['sometimes', 'nullable', 'string', 'max:500'],
+            'signature_url' => ['sometimes', 'nullable', 'string', 'max:500'],
         ];
     }
 

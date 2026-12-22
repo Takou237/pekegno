@@ -13,7 +13,7 @@ class StoreUserRequest extends FormRequest
     {
         return in_array($this->user()?->role?->name, [
             'super-admin',
-            'direction-generale',
+            'direction-generale', 'directeur',
             'responsable-agence',
             'responsable-departement',
         ], true);
@@ -31,7 +31,7 @@ class StoreUserRequest extends FormRequest
             'role_id' => ['required', 'string', 'exists:roles,id'],
             'agency_id' => ['sometimes', 'nullable', 'string', 'exists:agencies,id'],
             'department_id' => ['sometimes', 'nullable', 'string', 'exists:departments,id'],
-            // Pays d'attribution du directeur général (périmètre de son espace).
+            // Pays attribué au directeur (périmètre de son espace).
             'country_id' => ['sometimes', 'nullable', 'string', 'exists:countries,id'],
         ];
     }
@@ -57,6 +57,20 @@ class StoreUserRequest extends FormRequest
                     $validator->errors()->add(
                         'role_id',
                         'Vous n\'êtes pas autorisé à attribuer ce rôle.'
+                    );
+                }
+
+                if ($roleName === 'responsable-agence' && ! $this->input('agency_id')) {
+                    $validator->errors()->add(
+                        'agency_id',
+                        'L\'agence est obligatoire pour un chef d\'agence.'
+                    );
+                }
+
+                if ($roleName === 'responsable-departement' && ! $this->input('department_id')) {
+                    $validator->errors()->add(
+                        'department_id',
+                        'Le département est obligatoire pour un chef de département.'
                     );
                 }
             },

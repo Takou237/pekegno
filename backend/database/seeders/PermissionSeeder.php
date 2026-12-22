@@ -40,6 +40,7 @@ class PermissionSeeder extends Seeder
         'orders' => ['consulter', 'creer', 'modifier', 'supprimer'],
         'reports' => ['consulter', 'exporter'],
         'depenses' => ['consulter', 'creer', 'modifier', 'supprimer', 'valider', 'encaisser', 'exporter'],
+        'entrees' => ['consulter', 'creer', 'modifier', 'supprimer', 'valider', 'encaisser', 'exporter'],
         'commissions' => ['consulter', 'creer', 'modifier', 'supprimer', 'valider', 'encaisser', 'exporter'],
         'entreprises' => ['consulter', 'creer', 'modifier', 'supprimer', 'exporter'],
         'opportunites' => ['consulter', 'creer', 'modifier', 'supprimer', 'exporter'],
@@ -53,6 +54,7 @@ class PermissionSeeder extends Seeder
         'prestations' => ['consulter', 'creer', 'modifier', 'supprimer', 'valider', 'exporter'],
         'prestation-actions' => ['consulter', 'creer', 'modifier', 'supprimer'],
         'equipe-client' => ['consulter', 'gerer'],
+        'examens' => ['consulter', 'creer'],
     ];
 
     private const ACTION_LABELS = [
@@ -100,6 +102,7 @@ class PermissionSeeder extends Seeder
         'orders' => 'les commandes',
         'reports' => 'les rapports',
         'depenses' => 'les dépenses',
+        'entrees' => "les entrées d'argent",
         'commissions' => 'les commissions',
         'entreprises' => 'les entreprises',
         'opportunites' => 'les opportunités',
@@ -113,6 +116,7 @@ class PermissionSeeder extends Seeder
         'prestations' => 'les prestations Agency',
         'prestation-actions' => 'les actions des prestations',
         'equipe-client' => "l'équipe client Agency",
+        'examens' => 'les examens',
     ];
 
     public static function permissionNames(): array

@@ -6,12 +6,16 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\AssignRoleRequest;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\ChiefAssignmentService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 use OpenApi\Attributes as OA;
 
 class UserRoleController extends Controller
 {
-    private const CHIEF_ROLE_NAMES = ['responsable-agence', 'responsable-departement'];
+    public function __construct(
+        private readonly ChiefAssignmentService $chiefAssignments,
+    ) {}
 
     #[OA\Get(
         path: '/api/users/{user}/roles',
@@ -56,12 +60,7 @@ class UserRoleController extends Controller
     {
         $roleId = $request->validated('role_id');
         $role = Role::find($roleId);
-
-        if ($role && in_array($role->name, self::CHIEF_ROLE_NAMES, true)) {
-            return response()->json([
-                'message' => 'Les rôles de chef (agence/département) doivent être assignés depuis la page de l\'agence ou du département.',
-            ], 422);
-        }
+        $oldRole = $user->role?->name;
 
         if ($role && $role->name === 'client') {
             return response()->json([
@@ -69,8 +68,56 @@ class UserRoleController extends Controller
             ], 422);
         }
 
+        if ($role && $role->name === 'responsable-agence') {
+            $agencyId = $request->validated('agency_id')
+                ?? DB::table('user_assignments')->where('user_id', $user->id)->value('agency_id');
+            if (! $agencyId) {
+                return response()->json([
+                    'message' => 'L\'agence est obligatoire pour attribuer le rôle de chef d\'agence.',
+                ], 422);
+            }
+            $user->update(['role_id' => $roleId]);
+            $this->chiefAssignments->promoteToAgencyChief($user, $agencyId);
+
+            $this->logRoleChange($user, $oldRole, $role?->name);
+
+            return response()->json($user->fresh()->load('role'));
+        }
+
+        if ($role && $role->name === 'responsable-departement') {
+            $departmentId = $request->validated('department_id')
+                ?? DB::table('user_assignments')->where('user_id', $user->id)->whereNotNull('department_id')->value('department_id');
+            if (! $departmentId) {
+                return response()->json([
+                    'message' => 'Le département est obligatoire pour attribuer le rôle de chef de département.',
+                ], 422);
+            }
+            $user->update(['role_id' => $roleId]);
+            $this->chiefAssignments->promoteToDepartmentChief($user, $departmentId);
+
+            $this->logRoleChange($user, $oldRole, $role?->name);
+
+            return response()->json($user->fresh()->load('role'));
+        }
+
         $user->update(['role_id' => $roleId]);
+        $this->logRoleChange($user, $oldRole, $role?->name);
 
         return response()->json($user->fresh()->load('role'));
+    }
+
+    /** P1 : un changement de rôle apparaît au journal (ancien → nouveau). */
+    private function logRoleChange(User $user, ?string $oldRole, ?string $newRole): void
+    {
+        $name = trim(($user->first_name ?? '').' '.($user->last_name ?? '')) ?: $user->email;
+
+        app(\App\Services\ActivityLogger::class)->log(
+            action: 'role_changed',
+            entityType: 'user',
+            entityId: $user->id,
+            description: "Rôle de {$name} : ".($oldRole ?? '—').' → '.($newRole ?? '—'),
+            oldValues: ['role' => $oldRole],
+            newValues: ['role' => $newRole],
+        );
     }
 }

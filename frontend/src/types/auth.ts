@@ -36,9 +36,14 @@ export interface User {
   permissions?: string[];
   /** Compte (commercial, community manager…) lié à un profil formateur → menu « Mes formations ». */
   has_trainer_profile?: boolean;
+  /** Compte rattaché à un profil formateur (quel que soit le rôle). */
+  is_trainer?: boolean;
+  trainer_id?: string | null;
   is_active: boolean;
   two_factor_enabled: boolean;
   two_factor_channel: TwoFactorChannel;
+  /** L'API impose l'activation de la 2FA pour ce compte (Lot 9). */
+  two_factor_setup_required?: boolean;
   is_password_change_required: boolean;
   last_login_at: string | null;
   created_at: string;
@@ -58,6 +63,8 @@ export interface LoginCredentials {
 export interface AuthSuccessResponse {
   user: User;
   token: string;
+  /** Rôle sensible sans 2FA : le front doit forcer l'activation (Lot 9). */
+  two_factor_setup_required?: boolean;
 }
 
 /**

@@ -1,4 +1,41 @@
+export interface AdministrationBody {
+  /** Dépenses payées de l'Administration (hors transferts et budget pub client). */
+  expenses: number;
+  expenses_by_category: { name: string; total: number }[];
+  /** Argent reçu des agences (transferts vers ses caisses). */
+  received_from_agencies: number;
+}
+
+export interface AgencyAdResult {
+  agency_id: string;
+  agency: string;
+  result_before_ads: number;
+  ad_costs: number;
+  local_ads: number;
+  national_ads: number;
+  result_after_ads: number;
+}
+
+export interface CountryBodiesTotal {
+  agencies_net: number;
+  administration_expenses: number;
+  net: number;
+}
+
 export interface DashboardStats {
+  /** Cartes du cahier (FinancialKpiService). */
+  recoveries_total?: number;
+  pending_validation_total?: number;
+  pending_validation_count?: number;
+  average_basket?: number;
+  control_ok?: boolean;
+  currency_code?: string;
+  country?: { id: string; name: string; code: string; currency_code?: string };
+  /** Cahier §2 — Administration du pays, ses dépenses et ses versements reçus. */
+  administration?: AdministrationBody;
+  bodies_total?: CountryBodiesTotal;
+  /** Résultat de chaque agence : avant pub / après pub (campagnes Pekegno). */
+  agency_results?: AgencyAdResult[];
   period: { from: string; to: string };
   revenue: number;
   payments_total: number;
@@ -26,6 +63,13 @@ export interface DashboardStats {
 }
 
 export interface AgencyStats {
+  /** Cartes du cahier (FinancialKpiService). */
+  recoveries_total?: number;
+  pending_validation_total?: number;
+  pending_validation_count?: number;
+  average_basket?: number;
+  control_ok?: boolean;
+  currency_code?: string;
   agency: { id: string; name: string };
   period: { from: string; to: string };
   revenue: number;
@@ -107,6 +151,15 @@ export interface CountryStat {
 }
 
 export interface GroupStats {
+  /** Cartes du cahier (FinancialKpiService). */
+  recoveries_total?: number;
+  /** Encaissé sur les factures de la période (base du taux de recouvrement, B15). */
+  collected_on_period_invoices?: number;
+  pending_validation_total?: number;
+  pending_validation_count?: number;
+  average_basket?: number;
+  control_ok?: boolean;
+  currency_code?: string;
   period: { from: string; to: string };
   revenue: number;
   payments_total: number;

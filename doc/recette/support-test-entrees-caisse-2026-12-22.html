@@ -1,0 +1,110 @@
+<!doctype html><html lang=fr><head><meta charset=utf-8><title>Support de test — Entrées d'argent de la caissière</title><style>
+@page { size: A4; margin: 13mm 12mm 15mm; }
+body { font-family: 'DejaVu Sans', Arial, sans-serif; font-size: 9.4pt; color:#1f2937; line-height:1.38 }
+h1 { font-size: 20pt; color:#0f3a8a; margin:0 0 2px }
+h2 { font-size: 14pt; color:#0f3a8a; border-bottom:2px solid #00AEEF; padding-bottom:3px; margin:16px 0 8px; page-break-after: avoid }
+h3 { font-size: 10.5pt; margin:0; color:#111827 }
+.sub { color:#4b5563; font-size:9.5pt; margin-bottom:8px }
+a { color:#0f5fbf; text-decoration:none }
+.small { font-size:8.5pt; color:#6b7280 }
+.box { border:1px solid #d1d5db; border-radius:8px; padding:9px 11px; margin:9px 0; background:#fff; page-break-inside: avoid }
+.warn { background:#fff7ed; border-left:4px solid #f59e0b; padding:8px 11px; margin:8px 0; font-size:9pt; page-break-inside: avoid }
+.info { background:#eff8ff; border-left:4px solid #00AEEF; padding:8px 11px; margin:8px 0; font-size:9pt; page-break-inside: avoid }
+.test { border:1px solid #dbe3ef; border-radius:8px; padding:8px 10px; margin:9px 0; page-break-inside: avoid }
+.id { display:inline-block; background:#0f3a8a; color:#fff; border-radius:4px; padding:0 6px; font-weight:bold; margin-right:6px }
+.who { background:#f3f4f6; border-radius:6px; padding:4px 7px; margin:6px 0 3px; font-size:8.8pt }
+.tag { background:#00AEEF; color:#fff; border-radius:3px; padding:0 5px; font-size:7.8pt; margin-right:4px; font-weight:bold }
+ol { margin:3px 0 3px 17px; padding:0 } li { margin:2px 0 }
+.exp { margin-top:5px; background:#f0fdf4; border-radius:5px; padding:4px 7px; font-size:9pt }
+.exp b.l { color:#047857 }
+.note { margin-top:4px; font-size:8.6pt; color:#92400e }
+.check { margin-top:6px; font-size:8.8pt; color:#374151; border-top:1px dashed #d1d5db; padding-top:4px }
+.check span { display:inline-block; width:10px; height:10px; border:1.5px solid #6b7280; border-radius:2px; vertical-align:-1px; margin:0 3px 0 8px }
+table { width:100%; border-collapse:collapse; font-size:8.7pt; margin:5px 0 8px }
+th { background:#0f3a8a; color:#fff; text-align:left; padding:4px 5px; font-weight:bold }
+td { border-bottom:1px solid #e5e7eb; padding:4px 5px; vertical-align:top }
+tr { page-break-inside: avoid }
+code { background:#f3f4f6; padding:0 3px; font-size:8.5pt; border-radius:2px }
+pre { background:#111827; color:#e5e7eb; padding:7px 9px; border-radius:6px; font-size:8.2pt; white-space:pre-wrap; margin:5px 0; page-break-inside: avoid }
+</style></head><body>
+<h1>Support de test — Entrées d'argent de la caissière</h1>
+<div class=sub>Recette fonctionnelle locale · <b>22/12/2026</b> · branche <code>feat/entrees-caisse</code> · Agence Principale Douala</div>
+<div class=info><b>Contexte.</b> Depuis la décision du 12/11 (matrice caissier), la caissière n'avait plus le bouton <b>Nouvelle transaction</b> : elle ne pouvait plus enregistrer d'entrée d'argent, seulement des sorties. Les entrées hors facture (apport, remboursement reçu…) suivent désormais le même circuit que les sorties : <b>brouillon → soumise → validée par un chef → encaissée dans une caisse avec justificatif → clôturée</b>. La caisse n'est créditée qu'à l'encaissement.</div>
+<div class=box><b>Comptes — mot de passe commun <code>Pekegno@2026</code>, plateforme <a href="http://localhost:5175">localhost:5175</a></b>
+<table><tr><th style="width:24%">Rôle</th><th style="width:30%">E-mail</th><th>Droits sur les entrées</th></tr><tr><td>Caissière (joue Sandrine)<br><span class=small>Mikey Ken</span></td><td><b>mikeyken848@gmail.com</b></td><td>Saisit, soumet et encaisse les entrées de l'Agence Principale Douala dans sa caisse C ; ne valide pas</td></tr><tr><td>Chef d'agence Douala<br><span class=small>Alain Fotso</span></td><td><b>michaelkengne7+ca@gmail.com</b></td><td>Valide, rejette, rouvre, clôture et annule les entrées de son agence</td></tr><tr><td>Comptable<br><span class=small>Carole Ngo Bassa</span></td><td><b>mikeyken848+cpt@gmail.com</b></td><td>Valide et encaisse ; saisit aussi les entrées de l'Administration d'un pays</td></tr></table></div>
+<div class=warn><b>Code 2FA.</b> Après « Se connecter », le code à 6 chiffres arrive dans la boîte Gmail principale du compte (regarder aussi <b>Spam</b> et <b>Promotions</b>) ; utiliser le dernier reçu. Si l'API a été lancée avec <code>MAIL=log</code>, lire le code avec <code>doc/recette/local.sh mails &lt;e-mail&gt;</code>.</div>
+<h2>A. Circuit complet d'une entrée</h2>
+<div class=sub>Les tests A s'enchaînent sur la même entrée. Noter son numéro (ENT-…) à l'étape A1.</div>
+<div class="test"><h3><span class="id">A1</span>La caissière saisit une entrée d'argent</h3>
+<div class="who"><span class="tag">Se connecter — plateforme</span> Caissière (joue Sandrine) · <b>Mikey Ken</b> — <b>mikeyken848@gmail.com</b> / <code>Pekegno@2026</code> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé par e-mail (boîte <code>mikeyken848@gmail.com</code>)</div>
+<ol><li>Menu <b>Comptabilité</b>. Vérifier : bouton <b>Nouvelle transaction</b> en haut à droite, onglets <b>Écritures</b>, <b>Sorties à valider</b>, <b>Entrées à valider</b>, <b>Par produit</b>.</li><li>Cliquer <b>Nouvelle transaction</b>. Saisir <b>Montant</b> = <code>25000</code> et <b>Libellé</b> = <code>Apport du gérant pour la caisse</code>, puis choisir <b>Type</b> = <b>Entrées</b>.</li><li>La fenêtre <b>Nouvelle entrée</b> s'ouvre dans l'onglet <b>Entrées à valider</b> : agence <b>Agence Principale Douala</b> présélectionnée, montant <b>25000</b>, date du jour, note reprise du libellé.</li><li>Choisir la <b>Catégorie</b> <code>Formations</code> (seules les catégories de recette sont proposées), <b>Remis par</b> = <code>M. Fotso (gérant)</code>, joindre une photo ou un PDF dans <b>Justificatif</b>, puis <b>Créer</b>.</li></ol>
+<div class=exp><b class=l>Attendu :</b> Toast <b>« Entrée créée. »</b> ; une ligne <b>ENT-…</b> apparaît : date du jour, Agence Principale Douala, Formations, M. Fotso (gérant), statut <b>Brouillon</b>, lien <b>Voir</b> du justificatif, <b>25 000 FCFA</b> en vert, bouton <b>Soumettre</b>.</div>
+<div class=note>La recette contient déjà <b>ENT-00001</b> (25 000 FCFA, encaissée) créée lors de la vérification du 22/12 : votre entrée prendra le numéro suivant.</div>
+<div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
+<div class="test"><h3><span class="id">A2</span>La caissière soumet l'entrée</h3>
+<div class="who"><span class="tag">Se connecter — plateforme</span> Caissière (joue Sandrine) · <b>Mikey Ken</b> — <b>mikeyken848@gmail.com</b> / <code>Pekegno@2026</code> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé par e-mail (boîte <code>mikeyken848@gmail.com</code>)</div>
+<ol><li>Sur la ligne de l'entrée, cliquer <b>Soumettre</b>.</li></ol>
+<div class=exp><b class=l>Attendu :</b> Toast <b>« Entrée soumise. »</b> ; statut <b>Soumise</b>. La caissière ne voit ni <b>Valider</b> ni <b>Rejeter</b> : elle n'a pas le droit de valider.</div>
+<div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
+<div class="test"><h3><span class="id">A3</span>Le chef d'agence valide</h3>
+<div class="who"><span class="tag">Se connecter — plateforme</span> Chef d'agence Douala · <b>Alain Fotso</b> — <b>michaelkengne7+ca@gmail.com</b> / <code>Pekegno@2026</code> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé par e-mail (boîte <code>michaelkengne7@gmail.com</code>)</div>
+<ol><li>Ouvrir l'agence <b>Agence Principale Douala</b> → menu de gauche <b>Comptabilité</b> → onglet <b>Entrées à valider</b>.</li><li>Sur l'entrée soumise, cliquer <b>Valider</b>.</li></ol>
+<div class=exp><b class=l>Attendu :</b> Toast <b>« Entrée validée. »</b> ; statut <b>Validée</b>. La caisse n'a pas encore bougé : le solde de la caisse C est inchangé.</div>
+<div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
+<div class="test"><h3><span class="id">A4</span>La caissière encaisse dans sa caisse</h3>
+<div class="who"><span class="tag">Se connecter — plateforme</span> Caissière (joue Sandrine) · <b>Mikey Ken</b> — <b>mikeyken848@gmail.com</b> / <code>Pekegno@2026</code> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé par e-mail (boîte <code>mikeyken848@gmail.com</code>)</div>
+<ol><li>Menu <b>Caisses du jour</b> : noter le <b>Solde théorique</b> de la caisse <b>C — Caisse Espèces</b>.</li><li>Menu <b>Comptabilité</b> → onglet <b>Entrées à valider</b> → <b>Encaisser</b> sur l'entrée validée.</li><li>Dans la fenêtre <b>Encaisser</b>, ouvrir la liste <b>Caisse d'encaissement</b>, puis <b>Confirmer</b>.</li></ol>
+<div class=exp><b class=l>Attendu :</b> Seule la caisse <b>C · Caisse Espèces</b> est proposée (pas O, M ni B). Toast <b>« Entrée encaissée. »</b> ; statut <b>Encaissée</b>. <b>Caisses du jour</b> : le solde théorique de C a augmenté de <b>25 000 FCFA</b> (ligne Entrées). <b>Comptabilité → Écritures</b>, recherche <code>ENT-</code> : écriture de recette <b>Entrée ENT-… — Formations</b>, 25 000 FCFA, caisse C. Vue par le chef d'agence, cette écriture n'a ni crayon ni corbeille : elle se gère depuis l'entrée (le serveur refuse aussi : <b>« Cette écriture vient du circuit des entrées : modifiez l'entrée elle-même. »</b>).</div>
+<div class=note>Vérifié le 22/12 sur ENT-00001 : caisse C de 450 000 à 475 000 FCFA.</div>
+<div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
+<div class="test"><h3><span class="id">A5</span>Le chef clôture l'entrée</h3>
+<div class="who"><span class="tag">Se connecter — plateforme</span> Chef d'agence Douala · <b>Alain Fotso</b> — <b>michaelkengne7+ca@gmail.com</b> / <code>Pekegno@2026</code> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé par e-mail (boîte <code>michaelkengne7@gmail.com</code>)</div>
+<ol><li>Onglet <b>Entrées à valider</b> → <b>Clôturer</b> sur l'entrée encaissée.</li></ol>
+<div class=exp><b class=l>Attendu :</b> Toast <b>« Entrée clôturée. »</b> ; statut <b>Clôturée</b> ; plus aucun bouton de circuit sur la ligne.</div>
+<div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
+<h2>B. Contrôles du circuit</h2>
+<div class=sub>Chaque test utilise une nouvelle petite entrée (5 000 FCFA, catégorie Conseil) saisie par la caissière comme en A1.</div>
+<div class="test"><h3><span class="id">B1</span>Rejet puis réouverture</h3>
+<div class="who"><span class="tag">Se connecter — plateforme</span> Caissière (joue Sandrine) · <b>Mikey Ken</b> — <b>mikeyken848@gmail.com</b> / <code>Pekegno@2026</code> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé par e-mail (boîte <code>mikeyken848@gmail.com</code>)</div>
+<ol><li>Saisir et <b>Soumettre</b> une entrée de <code>5000</code>.</li></ol>
+<div class="who"><span class="tag">Se connecter — plateforme</span> Chef d'agence Douala · <b>Alain Fotso</b> — <b>michaelkengne7+ca@gmail.com</b> / <code>Pekegno@2026</code> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé par e-mail (boîte <code>michaelkengne7@gmail.com</code>)</div>
+<ol><li><b>Rejeter</b> l'entrée avec le motif <code>Montant à vérifier</code>.</li><li>Cliquer <b>Rouvrir</b> sur l'entrée rejetée.</li></ol>
+<div class=exp><b class=l>Attendu :</b> Après le rejet : statut <b>Rejetée</b>, le motif est visible dans le détail (icône œil). Après <b>Rouvrir</b> : statut <b>Brouillon</b>, la caissière peut la soumettre de nouveau.</div>
+<div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
+<div class="test"><h3><span class="id">B2</span>Pas d'encaissement sans justificatif</h3>
+<div class="who"><span class="tag">Se connecter — plateforme</span> Caissière (joue Sandrine) · <b>Mikey Ken</b> — <b>mikeyken848@gmail.com</b> / <code>Pekegno@2026</code> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé par e-mail (boîte <code>mikeyken848@gmail.com</code>)</div>
+<ol><li>Saisir une entrée de <code>5000</code> <b>sans justificatif</b>, la soumettre.</li></ol>
+<div class="who"><span class="tag">Se connecter — plateforme</span> Chef d'agence Douala · <b>Alain Fotso</b> — <b>michaelkengne7+ca@gmail.com</b> / <code>Pekegno@2026</code> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé par e-mail (boîte <code>michaelkengne7@gmail.com</code>)</div>
+<ol><li><b>Valider</b> l'entrée.</li></ol>
+<div class="who"><span class="tag">Se connecter — plateforme</span> Caissière (joue Sandrine) · <b>Mikey Ken</b> — <b>mikeyken848@gmail.com</b> / <code>Pekegno@2026</code> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé par e-mail (boîte <code>mikeyken848@gmail.com</code>)</div>
+<ol><li>Cliquer <b>Encaisser</b>.</li><li>Joindre une photo avec le lien <b>Joindre la photo</b> de la fenêtre, puis <b>Confirmer</b>.</li></ol>
+<div class=exp><b class=l>Attendu :</b> Avant la photo : message rouge <b>« Justificatif manquant : joignez le reçu ou la pièce de l'entrée avant de l'encaisser. »</b> et bouton <b>Confirmer</b> désactivé. Après la photo : toast <b>« Justificatif enregistré. »</b>, <b>Confirmer</b> s'active, l'encaissement réussit.</div>
+<div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
+<div class="test"><h3><span class="id">B3</span>Le créateur ne valide pas sa propre entrée</h3>
+<div class="who"><span class="tag">Se connecter — plateforme</span> Chef d'agence Douala · <b>Alain Fotso</b> — <b>michaelkengne7+ca@gmail.com</b> / <code>Pekegno@2026</code> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé par e-mail (boîte <code>michaelkengne7@gmail.com</code>)</div>
+<ol><li>Onglet <b>Entrées à valider</b> → <b>Nouvelle entrée</b> : saisir <code>5000</code>, la <b>Soumettre</b>, puis cliquer <b>Valider</b>.</li></ol>
+<div class=exp><b class=l>Attendu :</b> Refus : <b>« Vous avez créé cette entrée : elle doit être approuvée par une autre personne. »</b> ; l'entrée reste <b>Soumise</b>.</div>
+<div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
+<div class="test"><h3><span class="id">B4</span>Annulation d'une entrée encaissée</h3>
+<div class="who"><span class="tag">Se connecter — plateforme</span> Chef d'agence Douala · <b>Alain Fotso</b> — <b>michaelkengne7+ca@gmail.com</b> / <code>Pekegno@2026</code> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé par e-mail (boîte <code>michaelkengne7@gmail.com</code>)</div>
+<ol><li>Sur une entrée <b>Encaissée</b> (par exemple celle de B2), cliquer l'icône <b>Annuler l'entrée</b> puis confirmer.</li></ol>
+<div class=exp><b class=l>Attendu :</b> Toast <b>« Entrée annulée. »</b> ; statut <b>Annulée</b>. <b>Caisses du jour</b> : le montant est ressorti de la caisse C. <b>Écritures</b> : l'écriture <b>Entrée ENT-…</b> a disparu.</div>
+<div class=note>Si la caisse ne contient plus le montant (argent déjà dépensé), l'annulation est refusée : <b>« Solde insuffisant dans cette caisse pour annuler cette entrée. »</b></div>
+<div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
+<h2>C. Droits</h2>
+<div class="test"><h3><span class="id">C1</span>Le comptable valide et encaisse</h3>
+<div class="who"><span class="tag">Se connecter — plateforme</span> Comptable · <b>Carole Ngo Bassa</b> — <b>mikeyken848+cpt@gmail.com</b> / <code>Pekegno@2026</code> sur <a href="http://localhost:5175">localhost:5175</a> — code 2FA envoyé par e-mail (boîte <code>mikeyken848@gmail.com</code>)</div>
+<ol><li>Menu <b>Comptabilité</b> → onglet <b>Entrées à valider</b> ; ouvrir <b>Nouvelle entrée</b>.</li></ol>
+<div class=exp><b class=l>Attendu :</b> L'onglet est visible ; les boutons <b>Valider</b> / <b>Rejeter</b> apparaissent sur les entrées soumises. Dans <b>Nouvelle entrée</b>, la liste propose aussi <b>Administration — Cameroun</b> (entrée sans agence, encaissée dans une caisse de l'Administration).</div>
+<div class=check>Résultat :<span></span>OK<span></span>KO &nbsp; Remarque : ………………………………………………………………</div></div>
+<h2>Mise en production</h2>
+<div class=box>Deux migrations : table <code>incomes</code> et droits <code>entrees.*</code> (accordés automatiquement à chaque rôle qui a le droit <code>depenses.*</code> équivalent). Compatibles PostgreSQL 9.6 (aucune modification de colonne).
+<pre>php artisan migrate --force
+php artisan cache:clear</pre>
+Le <code>cache:clear</code> est indispensable : la liste des rôles et des droits est mise en cache jusqu'à 1 h. Les utilisateurs déjà connectés doivent se reconnecter (ou recharger la page) pour voir l'onglet <b>Entrées à valider</b>.</div>
+<h2>Journal des anomalies</h2>
+<table><tr><th style="width:8%">Test</th><th style="width:35%">Action / écran</th><th style="width:27%">Attendu</th><th style="width:30%">Obtenu</th></tr>
+<tr><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td></tr>
+<tr><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td></tr>
+<tr><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td></tr></table>
+</body></html>

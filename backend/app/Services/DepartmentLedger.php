@@ -6,20 +6,33 @@ use App\Models\Contract;
 use App\Models\Department;
 use App\Models\FormationEnrollment;
 use App\Models\Invoice;
+use App\Support\SaleBranch;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Rattachement des ventes à un département (comptabilité et bilan du jour
- * « uniquement liés au département ») :
- * - Agency : factures des contrats du département (packages / prestations) et
- *   factures « orphelines » de l'agence (ni contrat ni inscription de
- *   formation), rattachées d'office au département Agency pour que le CA de
- *   l'agence ne dépasse jamais celui de son département ;
- * - Academy : factures d'inscription aux formations de l'agence du département.
+ * Rattachement des ventes à un département (CA, comptabilité et bilan du jour
+ * « uniquement liés au département »). Chaque facture appartient à un seul
+ * département de son agence :
+ * - facture d'un contrat : le département du contrat (packages, prestations) ;
+ * - facture d'inscription à une formation : le département Academy ;
+ * - vente directe (ni contrat ni inscription) d'articles du catalogue
+ *   (services, produits, quelle que soit leur catégorie : Livre, Canva…) :
+ *   le département Store.
+ *
+ * Aucune facture n'est perdue : une vente sans article du catalogue (ligne
+ * libre), ou dont l'agence n'a pas le département visé, revient au
+ * département Agency de l'agence. Quand une agence a deux départements du
+ * même type, le plus ancien porte les ventes (jamais compté deux fois).
  */
 class DepartmentLedger
 {
+    /** Repli : vente sans article du catalogue, ou département absent. */
+    public const FALLBACK_TYPE = Department::TYPE_AGENCY;
+
+    /** Vente d'articles du catalogue (services, produits) : département Store. */
+    public const CATALOG_TYPE = SaleBranch::CATALOG_BRANCH;
+
     public function departmentForInvoice(Invoice $invoice): ?string
     {
         if ($invoice->contract_id) {
@@ -29,24 +42,23 @@ class DepartmentLedger
             }
         }
 
-        if ($invoice->agency_id && FormationEnrollment::where('invoice_id', $invoice->id)->exists()) {
-            return Department::where('agency_id', $invoice->agency_id)
-                ->where('type', Department::TYPE_ACADEMY)
-                ->orderBy('created_at')
-                ->value('id');
+        if (! $invoice->agency_id) {
+            return null;
         }
 
-        // Facture orpheline (ni contrat ni inscription) : département Agency de
-        // l'agence, sinon elle resterait hors de tout département et fausserait
-        // la cohérence agence / département.
-        if ($invoice->agency_id) {
-            return Department::where('agency_id', $invoice->agency_id)
-                ->where('type', Department::TYPE_AGENCY)
-                ->orderBy('created_at')
-                ->value('id');
+        if (FormationEnrollment::where('invoice_id', $invoice->id)->exists()) {
+            return $this->primaryDepartmentId($invoice->agency_id, Department::TYPE_ACADEMY);
         }
 
-        return null;
+        // Vente directe : département de la catégorie dominante, sinon Agency.
+        [$typeSql, $bindings] = $this->directSaleTypeSql();
+        $type = DB::table('invoices')
+            ->where('invoices.id', $invoice->id)
+            ->selectRaw("({$typeSql}) as sale_type", $bindings)
+            ->value('sale_type');
+
+        return ($type ? $this->primaryDepartmentId($invoice->agency_id, $type) : null)
+            ?? $this->primaryDepartmentId($invoice->agency_id, self::FALLBACK_TYPE);
     }
 
     /** Sous-requête des identifiants de factures appartenant au département. */
@@ -57,8 +69,14 @@ class DepartmentLedger
             ->join('contracts', 'contracts.id', '=', 'invoices.contract_id')
             ->where('contracts.department_id', $department->id);
 
+        // Un second département du même type dans l'agence ne garde que ses
+        // contrats : inscriptions et ventes directes vont au premier.
+        if ($this->primaryDepartmentId($department->agency_id, $department->type) !== $department->id) {
+            return $contractInvoices;
+        }
+
         if ($department->type === Department::TYPE_ACADEMY) {
-            return $contractInvoices->union(
+            $contractInvoices->union(
                 DB::table('invoices')
                     ->select('invoices.id')
                     ->where('invoices.agency_id', $department->agency_id)
@@ -66,18 +84,73 @@ class DepartmentLedger
             );
         }
 
-        if ($department->type === Department::TYPE_AGENCY) {
-            $orphanInvoices = DB::table('invoices')
-                ->select('invoices.id')
-                ->whereNull('invoices.contract_id')
-                ->where('invoices.agency_id', $department->agency_id)
-                ->whereNotExists(fn ($q) => $q->selectRaw('1')
-                    ->from('formation_enrollments')
-                    ->whereColumn('formation_enrollments.invoice_id', 'invoices.id'));
+        return $contractInvoices->union($this->directSales($department));
+    }
 
-            return $contractInvoices->union($orphanInvoices);
+    /**
+     * Ventes directes de l'agence revenant à ce département : catégorie
+     * dominante du type du département, et pour Agency le repli (aucun
+     * article du catalogue, ou agence sans département du type visé).
+     */
+    private function directSales(Department $department): Builder
+    {
+        [$typeSql, $bindings] = $this->directSaleTypeSql();
+
+        $query = DB::table('invoices')
+            ->select('invoices.id')
+            // Un contrat sans département ne rattache rien : vente directe
+            // (même règle que departmentForInvoice).
+            ->where(fn ($q) => $q->whereNull('invoices.contract_id')
+                ->orWhereExists(fn ($c) => $c->selectRaw('1')
+                    ->from('contracts')
+                    ->whereColumn('contracts.id', 'invoices.contract_id')
+                    ->whereNull('contracts.department_id')))
+            ->where('invoices.agency_id', $department->agency_id)
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')
+                ->from('formation_enrollments')
+                ->whereColumn('formation_enrollments.invoice_id', 'invoices.id'));
+
+        if ($department->type !== self::FALLBACK_TYPE) {
+            return $query->whereRaw("({$typeSql}) = ?", [...$bindings, $department->type]);
         }
 
-        return $contractInvoices;
+        return $query->where(fn ($q) => $q
+            ->whereRaw("({$typeSql}) is null", $bindings)
+            ->orWhereRaw("({$typeSql}) = ?", [...$bindings, self::FALLBACK_TYPE])
+            ->orWhereNotExists(fn ($d) => $d->selectRaw('1')
+                ->from('departments')
+                ->whereColumn('departments.agency_id', 'invoices.agency_id')
+                ->whereNull('departments.deleted_at')
+                ->whereRaw("departments.type = ({$typeSql})", $bindings)));
+    }
+
+    /**
+     * Type de département d'une vente directe, corrélé à `invoices.id` : Store
+     * dès qu'elle contient un article du catalogue (service ou produit), null
+     * si elle n'a que des lignes libres.
+     *
+     * @return array{0: string, 1: array<int, mixed>}
+     */
+    private function directSaleTypeSql(): array
+    {
+        return [
+            "case when exists (select 1 from invoice_items catalog_items where catalog_items.invoice_id = invoices.id"
+            ." and (catalog_items.service_id is not null or catalog_items.product_id is not null))"
+            ." then '".self::CATALOG_TYPE."' end",
+            [],
+        ];
+    }
+
+    private function primaryDepartmentId(?string $agencyId, string $type): ?string
+    {
+        if (! $agencyId) {
+            return null;
+        }
+
+        return Department::where('agency_id', $agencyId)
+            ->where('type', $type)
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->value('id');
     }
 }

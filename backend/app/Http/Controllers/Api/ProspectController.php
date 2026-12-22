@@ -37,7 +37,7 @@ class ProspectController extends Controller
             return $query->whereRaw('1 = 0');
         }
 
-        if (in_array($user->role?->name, ['super-admin', 'direction-generale'], true)) {
+        if (in_array($user->role?->name, ['super-admin', 'direction-generale', 'directeur'], true)) {
             // Directeur général rattaché à un pays : les agences de ce pays.
             return app(\App\Services\ScopeService::class)->scopeManagerQuery($query, $user);
         }
@@ -50,8 +50,12 @@ class ProspectController extends Controller
             return $query->whereIn('agency_id', $agencyIds);
         }
 
-        if ($user->actsAsCommercial() && $user->commercialProfile) {
-            return $query->where('commercial_id', $user->commercialProfile->id);
+        // Commercial : les prospects qu'il a ajoutés ou qui lui sont attribués.
+        if ($user->actsAsCommercial()) {
+            $profileId = $user->commercialProfile?->id;
+
+            return $query->where(fn ($q) => $q->where('created_by', $user->id)
+                ->when($profileId, fn ($q) => $q->orWhere('commercial_id', $profileId)));
         }
 
         return $query->whereRaw('1 = 0');
@@ -106,6 +110,11 @@ class ProspectController extends Controller
     {
         $data = $request->validated();
         $actor = $request->user();
+
+        // P22 : même téléphone, même e-mail ou même nom complet = doublon refusé.
+        if ($duplicate = app(\App\Services\ProspectDuplicateChecker::class)->find($data)) {
+            return $this->duplicateResponse($duplicate);
+        }
 
         // Le commercial qui suit le prospect peut être désigné par son compte
         // utilisateur : la fiche manquante est créée à la volée.
@@ -198,6 +207,13 @@ class ProspectController extends Controller
         $oldValues = $prospect->only(['first_name', 'last_name', 'email', 'phone', 'city', 'country', 'address', 'notes']);
 
         $data = $request->validated();
+
+        // P22 : la modification ne doit pas créer un doublon d'un autre prospect / client.
+        $identity = array_merge($prospect->only(['first_name', 'last_name', 'email', 'phone']), array_intersect_key($data, array_flip(['first_name', 'last_name', 'email', 'phone'])));
+        if ($duplicate = app(\App\Services\ProspectDuplicateChecker::class)->find($identity, $prospect->id)) {
+            return $this->duplicateResponse($duplicate);
+        }
+
         // Le commercial peut être désigné par son compte utilisateur (fiche
         // créée à la volée).
         if (! empty($data['commercial_id'])) {
@@ -326,5 +342,15 @@ class ProspectController extends Controller
         $this->welcomeEmailService->send($client, $plainPassword);
 
         return (new UserResource($client->fresh()->load('role')))->response()->setStatusCode(201);
+    }
+
+    /** @param  array{field: string, message: string}  $duplicate */
+    private function duplicateResponse(array $duplicate): JsonResponse
+    {
+        return response()->json([
+            'message' => $duplicate['message'],
+            'duplicate' => true,
+            'errors' => [$duplicate['field'] => [$duplicate['message']]],
+        ], 422);
     }
 }

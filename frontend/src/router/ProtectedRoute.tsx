@@ -12,7 +12,7 @@ import { useDisplayCurrencySync } from '@/hooks/useDisplayCurrencySync';
  */
 export function ProtectedRoute() {
   const { t } = useTranslation();
-  const { isAuthenticated, isInitializing } = useAuth();
+  const { isAuthenticated, isInitializing, user } = useAuth();
   const location = useLocation();
 
   useInactivityLogout();
@@ -31,6 +31,24 @@ export function ProtectedRoute() {
 
   if (!isAuthenticated) {
     return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
+  // P3 (02/12) : changement du mot de passe initial / réinitialisé obligatoire
+  // avant d'accéder aux routes métier.
+  if (user?.is_password_change_required && !location.pathname.startsWith('/profile/settings')) {
+    return <Navigate to="/profile/settings" replace />;
+  }
+
+  // Compte sans rôle (ex. ancien chef d'agence remplacé) : rien d'autre n'est accessible.
+  if (user && !user.role && !location.pathname.startsWith('/profile')) {
+    return <Navigate to="/profile/settings" replace />;
+  }
+
+  // Lot 9 : 2FA obligatoire pour les rôles sensibles, uniquement lorsque
+  // l'API l'impose (SECURITY_ENFORCE_2FA). L'utilisateur est alors redirigé
+  // vers ses paramètres tant qu'il n'a pas activé la double authentification.
+  if (user?.two_factor_setup_required && !location.pathname.startsWith('/profile/settings')) {
+    return <Navigate to="/profile/settings" replace />;
   }
 
   return <Outlet />;

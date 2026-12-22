@@ -10,20 +10,21 @@ import {
   StickyNote,
   UserPlus,
   ClipboardList,
+  MessageSquare,
   Trash2,
+  UserCog,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
   academyApi,
   type Course,
+  type CourseSessionFeedbackObservation,
   type Learner,
   type SessionStatus,
   type TrainingSession,
 } from '@/api/academy.api';
 import { attendancesApi } from '@/api/attendances.api';
 import type { AttendanceRosterItem } from '@/types/attendance';
-import { commercialsApi } from '@/api/commercials.api';
-import { employeesApi } from '@/api/employees.api';
 import { clientsApi } from '@/api/clients.api';
 import {
   EnrollmentLearnerField,
@@ -53,9 +54,11 @@ import { courseBasePrice, resolveEnrollmentDiscount } from '@/utils/enrollmentDi
 import { useAgencyCurrency } from '@/hooks/useAgencyCurrency';
 import { currentLocale } from '@/i18n';
 import { useAuth } from '@/hooks/useAuth';
-import { canDeleteSessions } from '@/utils/academyPermissions';
+import { canDeleteSessions, canViewExams, canViewSessionFeedback } from '@/utils/academyPermissions';
 import type { Department } from '@/types/department';
 import SessionInfoCard from '@/components/academy/SessionInfoCard';
+import SessionModuleTrainersModal from '@/components/academy/SessionModuleTrainersModal';
+import { fetchStaffSellers } from '@/components/invoices/sellerOptions';
 
 interface DepartmentLayoutContext {
   department?: Department | null;
@@ -152,6 +155,7 @@ export default function CourseDetailPage() {
   const [modules, setModules] = useState<CourseModuleType[]>([]);
   const [learners, setLearners] = useState<FormationEnrollment[]>([]);
   const [observations, setObservations] = useState<LearnerObservation[]>([]);
+  const [sessionObservations, setSessionObservations] = useState<CourseSessionFeedbackObservation[]>([]);
   const [tab, setTab] = useState<Tab>('sessions');
 
   const [sessionFormOpen, setSessionFormOpen] = useState(false);
@@ -185,10 +189,10 @@ export default function CourseDetailPage() {
   const [isDeletingEnrollment, setIsDeletingEnrollment] = useState(false);
 
   const [moduleFormOpen, setModuleFormOpen] = useState(false);
-  const [moduleForm, setModuleForm] = useState<{ name: string; description: string; trainer_id: string }>({
+  const [moduleTrainersSession, setModuleTrainersSession] = useState<string | null>(null);
+  const [moduleForm, setModuleForm] = useState<{ name: string; description: string }>({
     name: '',
     description: '',
-    trainer_id: '',
   });
   const [moduleSubmitting, setModuleSubmitting] = useState(false);
   const [moduleError, setModuleError] = useState<string | null>(null);
@@ -199,7 +203,7 @@ export default function CourseDetailPage() {
     setIsLoading(true);
     setLoadError(null);
     try {
-      const [courseData, sessionsData, modulesData, learnersData, observationsData] = await Promise.all([
+      const [courseData, sessionsData, modulesData, learnersData, observationsData, feedbackData] = await Promise.all([
         academyApi.getCourse(courseId),
         // Pas de filtre agency_id : une formation globale peut avoir ses sessions
         // dans une autre agence (même logique que la modale d'inscription).
@@ -207,18 +211,22 @@ export default function CourseDetailPage() {
         academyApi.modules(courseId),
         academyApi.courseLearners(courseId),
         academyApi.learnerObservations({ course_id: courseId, per_page: 50 }),
+        canViewSessionFeedback(user)
+          ? academyApi.courseSessionFeedback(courseId).catch(() => null)
+          : Promise.resolve(null),
       ]);
       setCourse(courseData);
       setSessions(sessionsData.data);
       setModules(modulesData);
       setLearners(learnersData);
       setObservations(observationsData.data ?? []);
+      setSessionObservations(feedbackData?.observations ?? []);
     } catch (error) {
       setLoadError(extractErrorMessage(error, t('academy.loadFailed')));
     } finally {
       setIsLoading(false);
     }
-  }, [courseId, agencyId, t]);
+  }, [courseId, agencyId, t, user]);
 
   useEffect(() => {
     load();
@@ -258,12 +266,11 @@ export default function CourseDetailPage() {
       const saved = await academyApi.createModule(courseId, {
         name: moduleForm.name.trim(),
         description: moduleForm.description.trim() || undefined,
-        trainer_id: moduleForm.trainer_id || undefined,
         order_index: modules.length,
       });
       setModules((prev) => [...prev, saved]);
       setModuleFormOpen(false);
-      setModuleForm({ name: '', description: '', trainer_id: '' });
+      setModuleForm({ name: '', description: '' });
       showToast(t('academy.saved'), 'success');
     } catch (error) {
       const message = extractErrorMessage(error, t('academy.saveFailed'));
@@ -301,32 +308,13 @@ export default function CourseDetailPage() {
         email: string;
         kind: 'commercial' | 'employe' | 'trainer';
       };
-      const [commercials, employees, trainers] = await Promise.all([
-        commercialsApi.list({ agency_id: agencyId, per_page: 100 }),
-        employeesApi.list({ agency_id: agencyId, per_page: 100 }),
+      // P15 : tout le staff (sauf super-admin), toutes agences ; + formateurs sans compte de l'agence.
+      const [staff, trainers] = await Promise.all([
+        fetchStaffSellers(query),
         academyApi.trainers({ agency_id: agencyId, per_page: 100 }),
       ]);
       const entries: SellerEntry[] = [
-        ...commercials.data.map((c) => ({
-          user_id: c.user_id,
-          name: `${c.first_name} ${c.last_name}`.trim(),
-          email: c.email ?? '',
-          kind: 'commercial' as const,
-        })),
-        ...employees.data.map((e) => ({
-          user_id: e.user_id,
-          name: `${e.first_name} ${e.last_name}`.trim(),
-          email: e.email ?? '',
-          kind: 'employe' as const,
-        })),
-        ...trainers.data
-          .filter((tr) => tr.user_id)
-          .map((tr) => ({
-            user_id: tr.user_id as string,
-            name: [tr.first_name, tr.last_name].filter(Boolean).join(' ').trim(),
-            email: tr.email ?? '',
-            kind: 'trainer' as const,
-          })),
+        ...staff,
         ...trainers.data
           .filter((tr) => !tr.user_id && tr.id)
           .map((tr) => ({
@@ -379,6 +367,10 @@ export default function CourseDetailPage() {
     if (!courseId || !agencyId) return;
     setSessionError(null);
     setSessionFieldErrors({});
+    if (!sessionForm.trainer_id) {
+      setSessionFieldErrors({ trainer_id: t('academy.trainerRequired') });
+      return;
+    }
     setSessionSubmitting(true);
     try {
       const saved = await academyApi.createSession({
@@ -593,6 +585,24 @@ export default function CourseDetailPage() {
           </div>
         </div>
         <div className="flex flex-wrap gap-3">
+          {canViewSessionFeedback(user) && (
+            <Link
+              to={`/departments/${departmentId}/courses/${courseId}/feedback`}
+              className="inline-flex items-center justify-center gap-2 rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
+            >
+              <MessageSquare className="h-4 w-4" />
+              {t('feedback.title')}
+            </Link>
+          )}
+          {canViewExams(user) && (
+            <Link
+              to={`/departments/${departmentId}/courses/${courseId}/exams`}
+              className="inline-flex items-center justify-center gap-2 rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
+            >
+              <ClipboardList className="h-4 w-4" />
+              {t('examsPage.title')}
+            </Link>
+          )}
           <Button variant="outline" onClick={() => openEnroll()}>
             <UserPlus className="h-4 w-4" />
             {t('academy.newEnrollment')}
@@ -644,7 +654,7 @@ export default function CourseDetailPage() {
             <Icon className="h-4 w-4" />
             {label}
             <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-500 dark:bg-gray-800 dark:text-gray-400">
-              {key === 'sessions' ? stats.sessions_count : key === 'learners' ? stats.learners_count : key === 'modules' ? stats.modules_count : observations.length}
+              {key === 'sessions' ? stats.sessions_count : key === 'learners' ? stats.learners_count : key === 'modules' ? stats.modules_count : observations.length + sessionObservations.length}
             </span>
           </button>
         ))}
@@ -705,6 +715,12 @@ export default function CourseDetailPage() {
                             <UserPlus className="h-4 w-4" />
                             {t('academy.newEnrollment')}
                           </Button>
+                          {modules.length > 0 && (
+                            <Button variant="outline" size="sm" onClick={() => setModuleTrainersSession(session.id)}>
+                              <UserCog className="h-4 w-4" />
+                              {t('academy.moduleTrainersTitle')}
+                            </Button>
+                          )}
                           <Link to={`/departments/${departmentId}/sessions/${session.id}/attendances`}>
                             <Button variant="outline" size="sm">
                               <ClipboardList className="h-4 w-4" />
@@ -848,11 +864,6 @@ export default function CourseDetailPage() {
                     </span>
                     <div>
                       <p className="text-gray-800 dark:text-gray-100">{module.name}</p>
-                      {module.trainer && (
-                        <p className="text-xs text-gray-400">
-                          {[module.trainer.first_name, module.trainer.last_name].filter(Boolean).join(' ')}
-                        </p>
-                      )}
                     </div>
                   </div>
                   {module.duration_hours != null && (
@@ -870,9 +881,34 @@ export default function CourseDetailPage() {
 
       {tab === 'observations' && (
         <div className="flex flex-col gap-3">
-          {observations.length === 0 ? (
+          {observations.length === 0 && sessionObservations.length === 0 && (
             <p className="p-6 text-center text-sm text-gray-500 dark:text-gray-400">{t('academy.noObservations')}</p>
-          ) : (
+          )}
+          {sessionObservations.length > 0 && (
+            <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-100">{t('feedback.observationsTitle')}</h3>
+          )}
+          {sessionObservations.map((observation, index) => (
+            <div
+              key={`${observation.session_id}-${observation.validated_at}-${index}`}
+              className="rounded-xl border border-gray-100 bg-white p-4 dark:border-gray-800 dark:bg-gray-900"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm font-medium text-gray-800 dark:text-gray-100">{observation.learner_name || '—'}</span>
+                <Badge variant={observation.satisfaction >= 4 ? 'success' : observation.satisfaction >= 3 ? 'warning' : 'error'}>
+                  {observation.satisfaction} / 5
+                </Badge>
+              </div>
+              <p className="mt-2 whitespace-pre-line text-sm text-gray-700 dark:text-gray-300">{observation.content}</p>
+              <p className="mt-2 text-xs text-gray-400">
+                {t('feedback.sessionOf')} {formatDate(sessions.find((s) => s.id === observation.session_id)?.start_at ?? null)}
+                {observation.validated_at ? ` · ${new Date(observation.validated_at).toLocaleString(currentLocale())}` : ''}
+              </p>
+            </div>
+          ))}
+          {observations.length > 0 && sessionObservations.length > 0 && (
+            <h3 className="mt-2 text-sm font-semibold text-gray-800 dark:text-gray-100">{t('academy.trainerObservations')}</h3>
+          )}
+          {observations.length > 0 && (
             observations.map((observation) => (
               <div
                 key={observation.id}
@@ -1120,7 +1156,7 @@ export default function CourseDetailPage() {
         <form onSubmit={handleCreateModule} className="flex flex-col gap-4">
           {moduleError && <Alert variant="error">{moduleError}</Alert>}
           <Input
-            label={`${t('academy.moduleName')} *`}
+            label={`${t('courseModules.moduleName')} *`}
             value={moduleForm.name}
             onChange={(e) => setModuleForm((prev) => ({ ...prev, name: e.target.value }))}
             error={moduleFieldErrors.name}
@@ -1136,14 +1172,6 @@ export default function CourseDetailPage() {
               className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm text-gray-800 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100"
             />
           </div>
-          <Autocomplete
-            label={t('academy.trainer')}
-            placeholder={t('academy.searchTrainerPlaceholder')}
-            value={moduleForm.trainer_id}
-            onChange={(trainerId) => setModuleForm((prev) => ({ ...prev, trainer_id: trainerId }))}
-            fetchOptions={trainerOptions}
-            error={moduleFieldErrors.trainer_id}
-          />
           <div className="mt-2 flex justify-end gap-3">
             <Button type="button" variant="outline" onClick={() => setModuleFormOpen(false)} disabled={moduleSubmitting} className="flex-1">
               {t('common.cancel')}
@@ -1154,6 +1182,8 @@ export default function CourseDetailPage() {
           </div>
         </form>
       </Modal>
+
+      <SessionModuleTrainersModal sessionId={moduleTrainersSession} onClose={() => setModuleTrainersSession(null)} />
 
       <ConfirmDialog
         isOpen={Boolean(deleteSession)}

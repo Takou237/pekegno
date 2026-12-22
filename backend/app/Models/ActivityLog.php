@@ -48,4 +48,29 @@ class ActivityLog extends Model
     {
         return $this->belongsTo(Country::class);
     }
+
+    /**
+     * Le super-admin et ses actions ne sont visibles que d'un super-admin :
+     * le directeur général (et tout autre rôle) ne voit ni les actions faites
+     * par un super-admin, ni celles qui portent sur un compte super-admin.
+     */
+    public function scopeHideSuperAdminFrom($query, ?User $viewer)
+    {
+        if ($viewer?->isSuperAdmin()) {
+            return $query;
+        }
+
+        // Comparaisons en texte : activity_logs.entity_id est un varchar
+        // (identifiants de toutes sortes d'entités) et users.id un uuid.
+        $superAdminIds = fn () => User::withTrashed()
+            ->whereHas('role', fn ($q) => $q->where('name', 'super-admin'))
+            ->selectRaw('CAST(users.id AS TEXT)');
+
+        return $query
+            ->where(fn ($q) => $q->whereNull('activity_logs.user_id')
+                ->orWhereRaw('CAST(activity_logs.user_id AS TEXT) NOT IN ('.$superAdminIds()->toSql().')', $superAdminIds()->getBindings()))
+            ->where(fn ($q) => $q->where('activity_logs.entity_type', '!=', 'user')
+                ->orWhereNull('activity_logs.entity_id')
+                ->orWhereRaw('CAST(activity_logs.entity_id AS TEXT) NOT IN ('.$superAdminIds()->toSql().')', $superAdminIds()->getBindings()));
+    }
 }

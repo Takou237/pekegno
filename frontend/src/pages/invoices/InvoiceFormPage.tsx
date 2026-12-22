@@ -6,7 +6,6 @@ import { invoicesApi } from '@/api/invoices.api';
 import { clientsApi } from '@/api/clients.api';
 import { commercialsApi } from '@/api/commercials.api';
 import { employeesApi } from '@/api/employees.api';
-import { usersApi } from '@/api/users.api';
 import { agenciesApi } from '@/api/agencies.api';
 import { scopeApi, type AgencyOption } from '@/api/scope.api';
 import { servicesApi } from '@/api/services.api';
@@ -29,6 +28,9 @@ import type { Commercial } from '@/types/commercial';
 import { todayLocal } from '@/utils/date';
 import { useAgencyCurrency } from '@/hooks/useAgencyCurrency';
 import { actsAsCommercial } from '@/utils/commercialRoles';
+import { PaymentMethodOptions, requiresPayerPhone as methodNeedsPhone } from '@/components/ui/PaymentMethodOptions';
+import { TransactionReferenceField, transactionReferenceFor } from '@/components/invoices/TransactionReferenceField';
+import { fetchSellerOptions } from '@/components/invoices/sellerOptions';
 
 /** Type de ligne : il filtre la recherche du catalogue (champ à côté). */
 type LineKind = 'product' | 'course' | 'package' | 'service';
@@ -75,7 +77,7 @@ export default function InvoiceFormPage({
   const isResponsableAgence = currentUser?.role?.name === 'responsable-agence';
   // Le caissier et le super-admin valident directement leurs ventes de guichet.
     // La direction garde son vendeur par dǸfaut mais ses ventes restent en attente.
-    const isSelfSellerRole = ['caissier', 'super-admin', 'direction-generale'].includes(
+    const isSelfSellerRole = ['caissier', 'super-admin', 'direction-generale', 'directeur'].includes(
       currentUser?.role?.name ?? ''
     );
   // Comme le backend : le formulaire complet exige une preuve des vendeurs
@@ -99,8 +101,15 @@ export default function InvoiceFormPage({
   const [agencyId, setAgencyId] = useState(presetAgencyId);
   const currency = useAgencyCurrency(agencyId);
   const [invoiceDate, setInvoiceDate] = useState(todayLocal());
+  const [dateOverrideReason, setDateOverrideReason] = useState('');
+  const canOverrideDate = ['super-admin', 'direction-generale', 'directeur'].includes(
+    currentUser?.role?.name ?? ''
+  );
+  const isDateOverridden = canOverrideDate && invoiceDate !== todayLocal();
   const [paymentType, setPaymentType] = useState<'' | PaymentMethod>('');
   const [payerPhone, setPayerPhone] = useState('');
+  // P11 : numéro de transaction mobile money.
+  const [transactionReference, setTransactionReference] = useState('');
   const [advance, setAdvance] = useState('');
   const [discount, setDiscount] = useState('');
   const [vatRate, setVatRate] = useState('');
@@ -120,7 +129,10 @@ export default function InvoiceFormPage({
   const [saleAgencies, setSaleAgencies] = useState<AgencyOption[] | null>(null);
 
   useEffect(() => {
-    if (agencyLocked || isCommercial || isResponsableAgence) return;
+    // Le chef d'agence et le commercial aussi : en vendant un article d'une
+    // autre agence, la facture bascule sur cette agence, et l'en-tête doit
+    // afficher la bonne.
+    if (agencyLocked) return;
     let active = true;
     scopeApi
       .agencies()
@@ -133,7 +145,7 @@ export default function InvoiceFormPage({
     return () => {
       active = false;
     };
-  }, [agencyLocked, isCommercial, isResponsableAgence]);
+  }, [agencyLocked, isCommercial]);
 
   const selectedAgencyOption = useMemo(() => {
     const found = saleAgencies?.find((a) => a.id === agencyId);
@@ -147,7 +159,7 @@ export default function InvoiceFormPage({
 
   // Un règlement mobile money sans numéro payeur est inexploitable (traçabilité
   // de la transaction) : le champ apparaît et devient obligatoire pour OM / MoMo.
-  const requiresPayerPhone = paymentType === 'om' || paymentType === 'momo' || paymentType === 'wave';
+  const requiresPayerPhone = methodNeedsPhone(paymentType);
 
   useEffect(() => {
     if ((!isCommercial && !isResponsableAgence) || !currentUser?.id) return;
@@ -252,13 +264,23 @@ export default function InvoiceFormPage({
     setLines((prev) => (prev.length > 1 ? prev.filter((l) => l.key !== key) : prev));
   }
 
+  /** Niveaux d'un séminaire déjà pris par les autres lignes de la facture. */
+  function usedTiers(serviceId: string, exceptKey: string): Set<string> {
+    return new Set(lines.filter((l) => l.key !== exceptKey && l.service_id === serviceId && l.pass_tier).map((l) => l.pass_tier));
+  }
+
   function handleServiceSelect(key: string, serviceId: string) {
     const results = serviceResultsRef.current[key] ?? [];
     const service = results.find((s) => s.id === serviceId);
     if (!service) return;
+    const seminarTiers = service.is_seminar ? (service.seminar_tiers ?? []) : [];
+    // Séminaire : le même service peut revenir sur une autre ligne pour un
+    // autre niveau (2 Classique + 1 VIP), jamais deux fois le même niveau.
+    const taken = usedTiers(serviceId, key);
+    const freeTier = seminarTiers.find((tier) => !taken.has(tier.tier));
     const alreadyUsed = lines.some((l) => l.key !== key && l.service_id === serviceId);
-    if (alreadyUsed) {
-      showToast(t('invoices.duplicateService'), 'error');
+    if (alreadyUsed && (seminarTiers.length === 0 || !freeTier)) {
+      showToast(t(seminarTiers.length > 0 ? 'invoices.duplicateSeminarTier' : 'invoices.duplicateService'), 'error');
       return;
     }
     const patches: Partial<InvoiceLineDraft> = {
@@ -270,9 +292,9 @@ export default function InvoiceFormPage({
       label: service.name,
       unit_price: String(service.effective_price ?? service.price ?? ''),
     };
-    if (service.is_seminar && service.seminar_tiers && service.seminar_tiers.length > 0) {
-      patches.pass_tier = service.seminar_tiers[0].tier;
-      patches.unit_price = String(service.seminar_tiers[0].price);
+    if (freeTier) {
+      patches.pass_tier = freeTier.tier;
+      patches.unit_price = String(freeTier.price);
     } else {
       patches.pass_tier = '';
     }
@@ -331,26 +353,29 @@ export default function InvoiceFormPage({
   /** Recherche du catalogue selon le type de la ligne. */
   async function searchCatalog(key: string, kind: LineKind, query: string): Promise<AutocompleteOption[]> {
     const q = query.trim();
-    if (kind === 'service') {
-      const res = await servicesApi.search(q);
-      serviceResultsRef.current[key] = res;
-      return res.map((s) => ({
-        id: s.id,
-        label: s.name,
-        subtitle: `${formatCurrency(Number(s.effective_price ?? s.price), currency)}${s.has_promotion ? ' · promo' : ''}${s.category ? ` · ${s.category}` : ''}`,
-      }));
-    }
-    if (kind === 'product') {
+    if (kind === 'service' || kind === 'product') {
+      // Produits et services : un seul catalogue (comme la vente rapide).
       // Recherche ouverte à tous les produits (for_sale) : le vendeur peut
       // facturer un article d'une autre agence ; la facture bascule alors sur
       // l'agence du produit sélectionné.
-      const res = await productsApi.search(q);
-      productResultsRef.current[key] = res;
-      return res.map((p) => ({
-        id: p.id,
-        label: p.name,
-        subtitle: `${formatCurrency(Number(p.selling_price), currency)}${p.category ? ` · ${p.category}` : ''}`,
-      }));
+      const [services, products] = await Promise.all([
+        servicesApi.search(q).catch(() => []),
+        productsApi.search(q).catch(() => []),
+      ]);
+      serviceResultsRef.current[key] = services;
+      productResultsRef.current[key] = products;
+      return [
+        ...services.map((s) => ({
+          id: `service:${s.id}`,
+          label: s.name,
+          subtitle: `${formatCurrency(Number(s.effective_price ?? s.price), currency)}${s.has_promotion ? ' · promo' : ''}${s.category ? ` · ${s.category}` : ''}`,
+        })),
+        ...products.map((p) => ({
+          id: `product:${p.id}`,
+          label: p.name,
+          subtitle: `${formatCurrency(Number(p.selling_price), currency)}${p.category ? ` · ${p.category}` : ''}`,
+        })),
+      ];
     }
     const offers: CatalogOption[] = kind === 'course'
       ? (await academyApi.courses({ search: q || undefined, agency_id: agencyId || undefined, per_page: 20 })).data.map((c) => ({
@@ -384,6 +409,10 @@ export default function InvoiceFormPage({
       setErrors({ payer_phone: t('invoices.payerPhoneRequired') });
       return;
     }
+    if (requiresPayerPhone && !transactionReference.trim()) {
+      setErrors({ transaction_reference: t('invoices.transactionReferenceRequired') });
+      return;
+    }
     if (Number(advance) > totals.total) {
       setErrors({ advance: t('invoices.advanceExceedsTotal') });
       return;
@@ -406,9 +435,11 @@ export default function InvoiceFormPage({
         commercial_id: !sellerIsTrainer && sellerId ? sellerId : undefined,
         seller_user_id: sellerIsTrainer && sellerId ? sellerId : undefined,
         agency_id: agencyId || undefined,
-        invoice_date: invoiceDate,
+        invoice_date: canOverrideDate ? invoiceDate : undefined,
+        date_override_reason: isDateOverridden ? dateOverrideReason.trim() : undefined,
         payment_type: paymentType || undefined,
         payer_phone: requiresPayerPhone ? payerPhone.trim() : undefined,
+        transaction_reference: transactionReferenceFor(paymentType, transactionReference),
         comment: comment || undefined,
         // L'avance est envoyée aussi par un commercial : elle est enregistrée côté
         // backend comme avance déclarée (declared_advance), appliquée à la validation
@@ -427,10 +458,17 @@ export default function InvoiceFormPage({
           pass_tier: l.kind === 'service' ? l.pass_tier || undefined : undefined,
         })),
       };
-      if (proofFile) {
-        await invoicesApi.createWithProof(payload, proofFile);
-      } else {
-        await invoicesApi.create(payload);
+      const created = proofFile
+        ? await invoicesApi.createWithProof(payload, proofFile)
+        : await invoicesApi.create(payload);
+      if (created.duplicate_warning) {
+        showToast(
+          t('invoices.duplicateWarning', {
+            number: created.duplicate_warning.number,
+            amount: formatCurrency(created.duplicate_warning.total_amount, currency),
+          }),
+          'warning'
+        );
       }
       showToast(t('invoices.created'), 'success');
       // Retour sur la liste d'origine, filtres conservés : on reste là où l'on
@@ -444,6 +482,22 @@ export default function InvoiceFormPage({
       setSubmitting(false);
     }
   }
+
+  // P15 : vendeur par défaut = la personne connectée, modifiable par tout le monde.
+  const selfSellerOption =
+    sellerId && (sellerId === currentUser?.id || sellerId === myCommercial?.id)
+      ? {
+          id: sellerId,
+          label:
+            (myCommercial
+              ? myCommercial.full_name || [myCommercial.first_name, myCommercial.last_name].filter(Boolean).join(' ')
+              : '') ||
+            currentUser?.name?.trim() ||
+            [currentUser?.first_name, currentUser?.last_name].filter(Boolean).join(' ') ||
+            currentUser?.email ||
+            '',
+        }
+      : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -480,83 +534,48 @@ export default function InvoiceFormPage({
               }}
               error={errors.client_id}
             />
-            {isCommercial || isResponsableAgence || isSelfSellerRole ? (
-              <Input
-                label={t('invoices.seller')}
-                value={
-                  myCommercial
-                    ? myCommercial.full_name || [myCommercial.first_name, myCommercial.last_name].filter(Boolean).join(' ')
-                    : currentUser?.name?.trim() ||
-                      [currentUser?.first_name, currentUser?.last_name].filter(Boolean).join(' ') ||
-                      currentUser?.email ||
-                      ''
+            {/* P15 : tout le monde peut choisir le vendeur (soi-même par défaut). */}
+            <Autocomplete
+              label={t('invoices.seller')}
+              placeholder={t('invoices.headerCommercialPlaceholder')}
+              value={sellerId}
+              onChange={(id) => {
+                if (!id) {
+                  setSellerId('');
+                  setSellerIsTrainer(false);
                 }
-                disabled
-              />
-            ) : (
-              <Autocomplete
-                label={t('invoices.seller')}
-                placeholder={t('invoices.headerCommercialPlaceholder')}
-                value={sellerId}
-                onChange={(id) => {
-                  if (!id) {
-                    setSellerId('');
-                    setSellerIsTrainer(false);
-                  }
-                }}
-                onPick={(option) => {
-                  if (option.isTrainer) {
-                    setSellerIsTrainer(true);
-                    setSellerId(option.userId ?? option.id);
-                  } else {
-                    setSellerIsTrainer(false);
-                    setSellerId(option.id);
-                  }
-                }}
-                fetchOptions={async (query) => {
-                  // Liste de tous les comptes du staff (clients exclus) : un
-                  // vendeur est attribuable même s'il n'a pas encore de fiche.
-                  const [usersRes, comsRes] = await Promise.all([
-                    usersApi.list({ search: query.trim() || undefined, per_page: 100 }).catch(() => ({ data: [] })),
-                    commercialsApi.list({ include_trainers: true, per_page: 100 }).catch(() => ({ data: [] })),
-                  ]);
-                  // Fiches formateurs : la vente est attributable via le compte
-                  // utilisateur (seller_user_id), comme avant.
-                  const trainerProfileByUserId = new Map<string, string>();
-                  for (const c of comsRes.data) {
-                    if (c.is_trainer && c.user_id) trainerProfileByUserId.set(c.user_id, c.id);
-                  }
-                  return usersRes.data
-                    .filter((u) => u.role?.name !== 'client')
-                    .map((u) => {
-                      const trainerProfileId = trainerProfileByUserId.get(u.id);
-                      return trainerProfileId
-                        ? {
-                            id: trainerProfileId,
-                            userId: u.id,
-                            isTrainer: true,
-                            label: u.name || [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || u.email,
-                            subtitle: u.email,
-                          }
-                        : {
-                            id: u.id,
-                            label: u.name || [u.first_name, u.last_name].filter(Boolean).join(' ') || u.username || u.email,
-                            subtitle: u.role?.name ?? u.email,
-                          };
-                    });
-                }}
-              />
-            )}
+              }}
+              onPick={(option) => {
+                if (option.isTrainer) {
+                  setSellerIsTrainer(true);
+                  setSellerId(option.userId ?? option.id);
+                } else {
+                  setSellerIsTrainer(false);
+                  setSellerId(option.id);
+                }
+              }}
+              selectedOption={selfSellerOption}
+              fetchOptions={(query) => fetchSellerOptions(query, t)}
+            />
             {agencyLocked ? (
               <Input
                 label={t('invoices.headerAgency')}
                 value={lockedAgencyName}
                 disabled
               />
-            ) : (isCommercial || isResponsableAgence) ? (
+            ) : isCommercial ? (
                 <Input
                   label={t('invoices.headerAgency')}
-                  value={myCommercial?.agency?.name ?? ''}
+                  // Un produit d'une autre agence bascule la facture sur
+                  // l'agence du produit : afficher la cible réelle, pas
+                  // l'agence du vendeur.
+                  value={saleAgencies?.find((a) => a.id === agencyId)?.name ?? myCommercial?.agency?.name ?? ''}
+                  disabled
+                />
+              ) : isResponsableAgence ? (
+                <Input
+                  label={t('invoices.headerAgency')}
+                  value={saleAgencies?.find((a) => a.id === agencyId)?.name ?? myCommercial?.agency?.name ?? ''}
                   disabled
                 />
               ) : (
@@ -594,18 +613,30 @@ export default function InvoiceFormPage({
                 type="date"
                 value={invoiceDate}
                 onChange={(e) => setInvoiceDate(e.target.value)}
+                disabled={!canOverrideDate}
                 error={errors.invoice_date}
               />
+              {isDateOverridden && (
+                <Input
+                  label={t('invoices.dateOverrideReason')}
+                  value={dateOverrideReason}
+                  onChange={(e) => setDateOverrideReason(e.target.value)}
+                  placeholder={t('invoices.dateOverrideReasonPlaceholder')}
+                  required
+                  minLength={10}
+                  error={errors.date_override_reason}
+                />
+              )}
               <Select
-                label={t('invoices.headerPaymentType')}
+                label={`${t('invoices.headerPaymentType')} *`}
+                required
                 value={paymentType}
                 onChange={(e) => setPaymentType(e.target.value as '' | PaymentMethod)}
+                error={errors.payment_type}
               >
-                <option value="">—</option>
-                <option value="cash">{t('invoices.paymentCash')}</option>
-                <option value="om">{t('invoices.paymentOm')}</option>
-                <option value="momo">{t('invoices.paymentMomo')}</option>
-                <option value="wave">{t('invoices.paymentWave')}</option>
+                {/* P9 : le mode de paiement se choisit, jamais de valeur par défaut. */}
+                <option value="" disabled>{t('invoices.choosePaymentType')}</option>
+                <PaymentMethodOptions agencyId={agencyId} />
               </Select>
               {requiresPayerPhone && (
                 <Input
@@ -617,6 +648,7 @@ export default function InvoiceFormPage({
                   placeholder="+237 6XX XXX XXX"
                 />
               )}
+              <TransactionReferenceField method={paymentType} value={transactionReference} onChange={setTransactionReference} error={errors.transaction_reference} />
             </div>
             {needsPaymentProof && (
                 <div>
@@ -653,7 +685,8 @@ export default function InvoiceFormPage({
                 <div className="w-full sm:w-40">
                   <Select
                     label={index === 0 ? t('invoices.itemKind') : undefined}
-                    value={line.kind}
+                    // Produits et services = un seul type (même catalogue).
+                    value={line.kind === 'service' ? 'product' : line.kind}
                     onChange={(e) => {
                       // Changer de type vide la sélection : la recherche ne porte
                       // plus sur le même catalogue.
@@ -672,25 +705,25 @@ export default function InvoiceFormPage({
                     <option value="product">{t('invoices.kindProducts')}</option>
                     <option value="course">{t('invoices.kindCourses')}</option>
                     <option value="package">{t('invoices.kindPackages')}</option>
-                    <option value="service">{t('invoices.kindPrestations')}</option>
                   </Select>
                 </div>
                 <div className="min-w-0 flex-1">
                   <Autocomplete
-                    key={`${line.key}-${line.kind}`}
-                    label={index === 0 ? t(`invoices.kindSearch_${line.kind}`) : undefined}
-                    placeholder={t(`invoices.kindSearchPlaceholder_${line.kind}`)}
+                    key={`${line.key}-${line.kind === 'service' ? 'product' : line.kind}`}
+                    label={index === 0 ? t(`invoices.kindSearch_${line.kind === 'service' ? 'product' : line.kind}`) : undefined}
+                    placeholder={t(`invoices.kindSearchPlaceholder_${line.kind === 'service' ? 'product' : line.kind}`)}
                     value={
-                      line.kind === 'service' ? line.service_id
-                        : line.kind === 'product' ? line.product_id
+                      line.kind === 'service' ? (line.service_id ? `service:${line.service_id}` : '')
+                        : line.kind === 'product' ? (line.product_id ? `product:${line.product_id}` : '')
                         : line.kind === 'course' ? line.course_id
                         : line.package_id
                     }
                     onChange={(id) => {
                       if (!id) return;
-                      if (line.kind === 'service') handleServiceSelect(line.key, id);
-                      else if (line.kind === 'product') handleProductSelect(line.key, id);
-                      else handleOfferSelect(line.key, line.kind, id);
+                      // Catalogue commun : l'identifiant porte sa nature.
+                      if (id.startsWith('service:')) handleServiceSelect(line.key, id.slice(8));
+                      else if (id.startsWith('product:')) handleProductSelect(line.key, id.slice(8));
+                      else handleOfferSelect(line.key, line.kind as 'course' | 'package', id);
                     }}
                     fetchOptions={(query) => searchCatalog(line.key, line.kind, query)}
                   />
@@ -709,7 +742,9 @@ export default function InvoiceFormPage({
                       }}
                     >
                       {tiers.map((t) => (
-                        <option key={t.tier} value={t.tier}>{t.label} — {formatCurrency(Number(t.price), currency)}</option>
+                        <option key={t.tier} value={t.tier} disabled={usedTiers(line.service_id, line.key).has(t.tier)}>
+                          {t.label} — {formatCurrency(Number(t.price), currency)}
+                        </option>
                       ))}
                     </Select>
                   </div>

@@ -4,6 +4,7 @@ import { currentLocale } from '@/i18n';
 import { currencyLabel, formatNumber, numberToWords } from '@/utils/number';
 import type { Invoice } from '@/types/invoice';
 import logoUrl from '@/assets/pekegno-logo.png';
+import { DocumentSignature } from '@/components/invoices/DocumentSignature';
 
 // XAF et XOF sont tous deux des francs CFA ; les autres monnaies gardent leur code.
 export function currencyWords(code?: string | null): string {
@@ -176,11 +177,7 @@ export function InvoicePrint({ invoice }: { invoice: Invoice }) {
 
       {/* Cachet / signature */}
       <div className="mt-6 flex justify-end">
-        {issuer?.stamp_url ? (
-          <img src={issuer.stamp_url} alt="La Direction" className="h-40 w-auto" />
-        ) : (
-          <p className="mr-16 font-semibold underline">La Direction</p>
-        )}
+        <DocumentSignature issuer={issuer} />
       </div>
 
       {issuer?.footer_lines && (

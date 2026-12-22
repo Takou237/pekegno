@@ -81,6 +81,24 @@ class User extends Authenticatable
         return $this->belongsTo(Role::class);
     }
 
+    /**
+     * Rôles sensibles pour lesquels la double authentification est obligatoire
+     * (Lot 9) : super-admin, direction générale, comptable et caissiers.
+     */
+    public function requiresTwoFactor(): bool
+    {
+        // P6 (03/12, décision de Mike) : les chefs d'agence et de département aussi,
+        // comme les rôles que le Centre de sécurité considère comme privilégiés.
+        return in_array($this->role?->name, [
+            'super-admin',
+            'direction-generale', 'directeur',
+            'comptable',
+            'caissier',
+            'responsable-agence',
+            'responsable-departement',
+        ], true);
+    }
+
     public function clientCategory(): BelongsTo
     {
         return $this->belongsTo(ClientCategory::class);
@@ -242,9 +260,25 @@ class User extends Authenticatable
         $this->delete();
     }
 
+    /**
+     * Pouvoirs complets : le super-admin et le directeur général (qui fait tout
+     * ce que fait le super-admin, sans voir le super-admin ni ses actions).
+     */
+    public const FULL_ACCESS_ROLES = ['super-admin', 'direction-generale'];
+
+    public function hasFullAccess(): bool
+    {
+        return in_array($this->role?->name, self::FULL_ACCESS_ROLES, true);
+    }
+
+    public function isSuperAdmin(): bool
+    {
+        return $this->role?->name === 'super-admin';
+    }
+
     public function hasPermission(string $permission): bool
     {
-        if ($this->role?->name === 'super-admin') {
+        if ($this->hasFullAccess()) {
             return true;
         }
 
@@ -253,7 +287,7 @@ class User extends Authenticatable
 
     public function hasAnyPermission(array $permissions): bool
     {
-        if ($this->role?->name === 'super-admin') {
+        if ($this->hasFullAccess()) {
             return true;
         }
 

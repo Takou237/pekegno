@@ -8,6 +8,7 @@ use App\Models\DailyBalance;
 use App\Models\InvoicePayment;
 use App\Models\Product;
 use App\Models\Role;
+use App\Models\TreasuryTransaction;
 use App\Models\User;
 use App\Support\Period;
 use Database\Seeders\AccountingCategorySeeder;
@@ -19,7 +20,9 @@ use Tests\TestCase;
 
 class Phase5BilanTest extends TestCase
 {
+    use \Tests\Concerns\LineCategory;
     use RefreshDatabase;
+    use \Tests\Concerns\ManualExpense;
 
     protected function setUp(): void
     {
@@ -52,10 +55,13 @@ class Phase5BilanTest extends TestCase
             'role_id' => Role::where('name', $role)->value('id'),
         ]));
         $invoice = $this->postJson('/api/invoices', array_merge([
+            'commercial_id' => auth()->id(),
+            // Preuve obligatoire pour un vendeur soumis à validation (responsable d'agence).
+            ...($role === 'responsable-agence' ? ['proof_file' => $this->fakeProof()] : []),
             'advance' => 1,
             'items' => [
-                ['label' => 'Formation', 'unit_price' => 15000, 'quantity' => 1],
-                ['label' => 'Coaching', 'unit_price' => 5000, 'quantity' => 2],
+                ['category_id' => $this->lineCategoryId(), 'label' => 'Formation', 'unit_price' => 15000, 'quantity' => 1],
+                ['category_id' => $this->lineCategoryId(), 'label' => 'Coaching', 'unit_price' => 5000, 'quantity' => 2],
             ],
         ], $attributes))->assertStatus(201)->json();
 
@@ -93,13 +99,13 @@ class Phase5BilanTest extends TestCase
         $agency = $this->createAgency();
         $this->createInvoice([
             'agency_id' => $agency->id,
-            'items' => [['label' => 'Formation', 'unit_price' => 15000, 'quantity' => 1]],
+            'items' => [['category_id' => $this->lineCategoryId(), 'label' => 'Formation', 'unit_price' => 15000, 'quantity' => 1]],
             'advance' => 15000,
             'payment_type' => 'cash',
         ]);
         $this->createInvoice([
             'agency_id' => $agency->id,
-            'items' => [['label' => 'Coaching', 'unit_price' => 5000, 'quantity' => 2]],
+            'items' => [['category_id' => $this->lineCategoryId(), 'label' => 'Coaching', 'unit_price' => 5000, 'quantity' => 2]],
             'advance' => 10000,
             'payment_type' => 'momo',
             'payer_phone' => '+237690000000',
@@ -120,7 +126,7 @@ class Phase5BilanTest extends TestCase
 
         $agency = $this->createAgency();
         $invoice = $this->createInvoice(['agency_id' => $agency->id, 'advance' => 15000, 'payment_type' => 'cash']);
-        $this->postJson("/api/invoices/{$invoice['id']}/cancel")->assertOk();
+        $this->postJson("/api/invoices/{$invoice['id']}/cancel", ['cancellation_reason' => 'Facture annulée pour le test'])->assertOk();
 
         $bilan = $this->getJson('/api/bilans?agency_id='.$agency->id)->assertOk()->json();
 
@@ -144,7 +150,7 @@ class Phase5BilanTest extends TestCase
         $agencyB = $this->createAgency();
         $this->createInvoice([
             'agency_id' => $agencyB->id,
-            'items' => [['label' => 'Coaching', 'unit_price' => 7000, 'quantity' => 1]],
+            'items' => [['category_id' => $this->lineCategoryId(), 'label' => 'Coaching', 'unit_price' => 7000, 'quantity' => 1]],
             'advance' => 7000,
             'payment_type' => 'om',
             'payer_phone' => '+237690000000',
@@ -164,14 +170,14 @@ class Phase5BilanTest extends TestCase
         $agency = $this->createAgency();
         $this->createInvoice(['agency_id' => $agency->id, 'advance' => 25000, 'payment_type' => 'cash']);
 
-        $this->postJson('/api/accounting/transactions', [
-            'type' => 'expense',
+        $this->manualExpense([
             'label' => 'Achat carburant',
             'amount' => 2000,
             'agency_id' => $agency->id,
+            'treasury_account_id' => $this->cashBoxId($agency->id),
             'beneficiary' => 'Station Total',
             'justification' => 'Déplacement direction',
-        ])->assertStatus(201);
+        ]);
 
         $bilan = $this->getJson('/api/bilans?agency_id='.$agency->id)->assertOk()->json();
 
@@ -191,21 +197,19 @@ class Phase5BilanTest extends TestCase
             'payment_type' => 'cash',
         ]);
 
+        // Argent reçu la veille (date de réception, B11) : paiement et entrée en caisse.
+        $yesterday = Period::businessToday()->subDay()->setTime(10, 0);
         InvoicePayment::where('invoice_id', $invoice['id'])->update([
-            'paid_at' => Period::businessToday()->subDay(),
+            'paid_at' => $yesterday,
+            'received_at' => $yesterday,
         ]);
+        TreasuryTransaction::where('source_type', 'invoice_payment')->update(['transacted_at' => $yesterday]);
 
         $bilan = $this->getJson('/api/bilans?agency_id='.$agency->id)->assertOk()->json();
 
         $this->assertEquals(0, $bilan['total_received']);
         $this->assertEquals(25000, $bilan['solde_initial']);
         $this->assertEquals(25000, $bilan['solde_final']);
-
-        $this->assertDatabaseHas('daily_balances', [
-            'date' => Period::businessToday()->toDateString(),
-            'agency_id' => $agency->id,
-            'solde_initial' => 25000,
-        ]);
     }
 
     public function test_daily_bilan_uses_stored_closing_balance_as_next_opening(): void
@@ -214,14 +218,14 @@ class Phase5BilanTest extends TestCase
 
         $agency = $this->createAgency();
         $this->createInvoice(['agency_id' => $agency->id, 'advance' => 25000, 'payment_type' => 'cash']);
-        $this->postJson('/api/accounting/transactions', [
-            'type' => 'expense',
+        $this->manualExpense([
             'label' => 'Réparation',
             'amount' => 3000,
             'agency_id' => $agency->id,
+            'treasury_account_id' => $this->cashBoxId($agency->id),
             'beneficiary' => 'Garage X',
             'justification' => 'Maintenance',
-        ])->assertStatus(201);
+        ]);
 
         $today = $this->getJson('/api/bilans?agency_id='.$agency->id)->assertOk()->json();
         $this->assertEquals(22000, $today['solde_final']);
@@ -295,28 +299,29 @@ class Phase5BilanTest extends TestCase
             ->assertDownload('bilan-global-'.Period::businessToday()->format('Y-m-d').'.csv');
     }
 
-    public function test_daily_balance_model_stores_row(): void
+    public function test_daily_bilan_reads_balances_from_cash_boxes_without_writing(): void
     {
         $this->actingAsAdmin();
 
         $agency = $this->createAgency();
         $this->createInvoice([
             'agency_id' => $agency->id,
-            'items' => [['label' => 'Coaching', 'unit_price' => 10000, 'quantity' => 1]],
+            'items' => [['category_id' => $this->lineCategoryId(), 'label' => 'Coaching', 'unit_price' => 10000, 'quantity' => 1]],
             'advance' => 10000,
-            'payment_type' => 'mobile',
+            'payment_type' => 'om',
+            'payer_phone' => '690000000',
         ]);
 
-        $this->getJson('/api/bilans?agency_id='.$agency->id)->assertOk();
+        $bilan = $this->getJson('/api/bilans?agency_id='.$agency->id)->assertOk()->json();
 
-        $this->assertDatabaseHas('daily_balances', [
-            'date' => Period::businessToday()->toDateString(),
-            'agency_id' => $agency->id,
-            'solde_initial' => 0,
-            'solde_final' => 10000,
-        ]);
+        // Le solde vient des caisses : l'OM est dans la caisse O, pas dans la caisse C.
+        $boxes = collect($bilan['treasury_accounts'])->keyBy('code');
+        $this->assertEquals(10000, $boxes['O']['closing']);
+        $this->assertEquals(0, $boxes['C']['closing'] ?? 0);
+        $this->assertEquals(10000, $bilan['solde_final']);
 
-        $this->assertSame(1, DailyBalance::count());
+        // B6 : consulter le Bilan n'écrit plus aucun solde.
+        $this->assertSame(0, DailyBalance::count());
     }
 
     public function test_daily_bilan_counts_products_separately(): void
@@ -324,9 +329,10 @@ class Phase5BilanTest extends TestCase
         $this->actingAsAdmin();
 
         $agency = $this->createAgency();
-        $product = Product::factory()->create(['name' => 'Sacoche']);
+        $product = Product::factory()->create(['name' => 'Sacoche', 'category_id' => $this->lineCategoryId()]);
 
         $this->postJson('/api/invoices', [
+            'commercial_id' => auth()->id(),
             'agency_id' => $agency->id,
             'items' => [
                 ['label' => 'Sacoche', 'product_id' => $product->id, 'unit_price' => 5000, 'quantity' => 2],
@@ -370,5 +376,12 @@ class Phase5BilanTest extends TestCase
         $this->assertSame([], $bilan['services_by_category']);
         $this->assertEquals(1, $bilan['total_ventes']);
         $this->assertEquals(30000, $bilan['total_ventes_amount']);
+    }
+
+    /** Caisse C de l'agence : une dépense sort toujours d'une caisse (T1.4). */
+    private function cashBoxId(string $agencyId): string
+    {
+        return app(\App\Services\TreasuryAccountProvisioner::class)
+            ->ensureAccount(\App\Models\Agency::findOrFail($agencyId), 'C')->id;
     }
 }

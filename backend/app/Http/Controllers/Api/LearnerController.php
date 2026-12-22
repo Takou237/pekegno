@@ -17,6 +17,7 @@ class LearnerController extends Controller
     public function __construct(
         private readonly ScopeService $scopeService,
         private readonly \App\Services\ActivityLogger $activityLogger,
+        private readonly \App\Services\CertificateService $certificates,
     ) {}
 
     /**
@@ -61,9 +62,11 @@ class LearnerController extends Controller
             return null;
         }
 
-        $trainer = Trainer::where('user_id', $request->user()?->id)->first();
+        $trainer = Trainer::forUser($request->user());
 
-        return $trainer ? $trainer->sessions()->pluck('id')->all() : [];
+        // Ses apprenants seulement : ceux des sessions qu'il anime et des
+        // sessions des formations dont un module lui est confié.
+        return $trainer ? $trainer->accessibleSessionIds() : [];
     }
 
     /**
@@ -493,15 +496,16 @@ class LearnerController extends Controller
                 $course = $group->first()->session->course;
                 $sessionIds = $group->pluck('training_session_id');
 
-                // Une session couvre tous les modules de la formation : la progression
-                // par cours se mesure en « créneaux module » (session × module).
+                // Même règle que le taux des admissions : séances où l'apprenant est
+                // présent sur les séances tenues (appels distincts par date et module).
                 $modulesCount = \App\Models\CourseModule::where('course_id', $course->id)->count();
-                $totalSlots = $sessionIds->count() * max(1, $modulesCount);
-
-                $completedSlots = \App\Models\Attendance::where('learner_user_id', $learner->id)
-                    ->where('status', 'present')
-                    ->whereIn('training_session_id', $sessionIds)
-                    ->count();
+                $totalSlots = 0;
+                $completedSlots = 0;
+                foreach ($group->pluck('session') as $session) {
+                    $attendance = $this->certificates->attendanceStats($session);
+                    $totalSlots += $attendance['seances'];
+                    $completedSlots += $attendance['learners'][$learner->id]['present'] ?? 0;
+                }
 
                 return [
                     'course_id' => $course->id,

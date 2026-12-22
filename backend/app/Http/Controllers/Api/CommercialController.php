@@ -37,7 +37,7 @@ class CommercialController extends Controller
         'community-manager',
         'responsable-departement',
         'responsable-agence',
-        'direction-generale',
+        'direction-generale', 'directeur',
         'super-admin',
     ];
 
@@ -51,7 +51,7 @@ class CommercialController extends Controller
             return $query->whereRaw('1 = 0');
         }
 
-        if (in_array($user->role?->name, ['super-admin', 'direction-generale'], true)) {
+        if (in_array($user->role?->name, ['super-admin', 'direction-generale', 'directeur'], true)) {
             return $query;
         }
 
@@ -296,7 +296,7 @@ class CommercialController extends Controller
     {
         $user = $request->user();
 
-        if (! $user || in_array($user->role?->name, ['super-admin', 'direction-generale'], true)) {
+        if (! $user || in_array($user->role?->name, ['super-admin', 'direction-generale', 'directeur'], true)) {
             return $user ? null : [];
         }
 
@@ -348,10 +348,34 @@ class CommercialController extends Controller
     {
         $data = $request->validated();
 
-        // Commission par défaut du réseau (20 %) si non précisée.
-        $data['commission_type'] ??= Setting::get('default_commission_type', 'percent');
+        // P16 : si aucun user_id n'est fourni mais qu'un utilisateur existe déjà
+        // avec cet e-mail, lier sa fiche ou refuser s'il en a déjà une.
+        if (empty($data['user_id']) && ! empty($data['email'])) {
+            $normalizedEmail = mb_strtolower(trim((string) $data['email']));
+            $matchingUser = \App\Models\User::query()
+                ->whereRaw('LOWER(TRIM(email)) = ?', [$normalizedEmail])
+                ->first();
+
+            if ($matchingUser) {
+                if (Commercial::withTrashed()->where('user_id', $matchingUser->id)->exists()) {
+                    return response()->json([
+                        'message' => 'Un compte utilisateur avec cet e-mail possède déjà une fiche vendeur.',
+                        'errors' => ['email' => ['Un compte utilisateur avec cet e-mail possède déjà une fiche vendeur.']],
+                    ], 422);
+                }
+                $data['user_id'] = $matchingUser->id;
+            }
+        }
+
+        // Commission par défaut (20 % commercial, 10 % employé) si non précisée.
+        $kind = $data['kind'] ?? 'commercial';
+        $data['commission_type'] ??= $kind === 'employe'
+            ? 'percent'
+            : Setting::get('default_commission_type', 'percent');
         if (! array_key_exists('commission_value', $data) || $data['commission_value'] === null) {
-            $data['commission_value'] = Setting::get('default_commission_value', 20);
+            $data['commission_value'] = $kind === 'employe'
+                ? Setting::get('default_employee_commission_value', 10)
+                : Setting::get('default_commission_value', 20);
         }
 
         $commercial = DB::transaction(function () use ($data, $request) {
@@ -512,7 +536,7 @@ class CommercialController extends Controller
     public function adjustPoints(AdjustPointsRequest $request, Commercial $commercial): JsonResponse
     {
         $role = $request->user()?->role?->name;
-        if (! in_array($role, ['super-admin', 'direction-generale'], true)) {
+        if (! in_array($role, ['super-admin', 'direction-generale', 'directeur'], true)) {
             // Chefs : uniquement les commerciaux de leur périmètre.
             if (! in_array($role, ['responsable-agence', 'responsable-departement'], true)) {
                 return response()->json(['message' => 'Action non autorisée.'], 403);
@@ -566,15 +590,23 @@ class CommercialController extends Controller
         $from = $request->date('from');
         $to = $request->date('to');
 
-        $paidFilter = fn ($q) => $q->where('status', 'paid')
-            ->whereNull('cancelled_at')
+        // CA d'un commercial = ses factures validées (payées ou non), cf. FinancialMetricsService.
+        // Filtre agence = agence de la FACTURE (vente inter-agences, B16) : une
+        // commerciale d'Abidjan qui vend à Douala apparaît dans le classement de Douala.
+        $agencyFilter = $request->agency_id;
+        $paidFilter = fn ($q) => $q->whereNull('cancelled_at')
             ->where('validation_status', Invoice::VALIDATION_VALIDATED)
+            ->when($agencyFilter, fn ($q, $v) => $q->where('agency_id', $v))
             ->when($from, fn ($q) => $q->whereDate('invoice_date', '>=', $from))
             ->when($to, fn ($q) => $q->whereDate('invoice_date', '<=', $to));
 
         $commercials = $this->scopeByRole(Commercial::query(), $request->user())
             ->kind($request->input('kind', $this->defaultKind($request)))
-            ->when($request->agency_id, fn ($q, $v) => $q->where('agency_id', $v))
+            ->when($agencyFilter, fn ($q, $v) => $q->where(fn ($w) => $w->where('agency_id', $v)
+                ->orWhereExists(fn ($e) => $e->selectRaw('1')->from('invoices')
+                    ->whereColumn('invoices.commercial_id', 'commercials.id')
+                    ->where('invoices.agency_id', $v)
+                    ->whereNull('invoices.cancelled_at'))))
             ->when($request->filled('is_active'), fn ($q) => $q->where('is_active', $request->boolean('is_active')))
             ->when($request->filled('search'), function ($q) use ($request) {
                 $s = $request->input('search');
@@ -657,8 +689,7 @@ class CommercialController extends Controller
      */
     private function rankRowForTrainer(Trainer $trainer, ?string $from, ?string $to): array
     {
-        $paidFilter = fn ($q) => $q->where('status', 'paid')
-            ->whereNull('cancelled_at')
+        $paidFilter = fn ($q) => $q->whereNull('cancelled_at')
             ->where('validation_status', Invoice::VALIDATION_VALIDATED)
             ->when($from, fn ($q) => $q->whereDate('invoice_date', '>=', $from))
             ->when($to, fn ($q) => $q->whereDate('invoice_date', '<=', $to));
@@ -850,8 +881,7 @@ class CommercialController extends Controller
                 'turnover' => Invoice::query()
                     ->selectRaw('coalesce(sum(total_amount), 0)')
                     ->whereColumn('commercial_id', 'commercials.id')
-                    ->where('status', 'paid')
-                    ->where('validation_status', Invoice::VALIDATION_VALIDATED)
+                            ->where('validation_status', Invoice::VALIDATION_VALIDATED)
                     ->whereNull('cancelled_at'),
             ])
             ->get(['id'])

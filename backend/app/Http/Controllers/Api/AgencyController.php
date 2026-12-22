@@ -58,8 +58,8 @@ class AgencyController extends Controller
     public function index(Request $request): AnonymousResourceCollection
     {
         $query = Agency::with(array_merge(['departments', 'activities'], $this->parseWith($request)))
-            ->withSum(['invoices as revenue' => fn ($q) => $q->where('status', 'paid')->whereNull('cancelled_at')->validated()], 'total_amount')
-            ->withSum(['accountingTransactions as expenses' => fn ($q) => $q->where('type', 'expense')], 'amount')
+            ->withSum(['invoices as revenue' => fn ($q) => $q->whereNull('cancelled_at')->validated()], 'total_amount')
+            ->withSum(['accountingTransactions as expenses' => fn ($q) => $q->where('type', 'expense')->where('is_transfer', false)->where('is_pass_through', false)], 'amount')
             ->search($request->input('search'))
             ->byCountry($request->input('country'));
 
@@ -127,6 +127,8 @@ class AgencyController extends Controller
         $data['type'] = Agency::deriveType($activities);
 
         $agency = Agency::create($data);
+        // Caisses standard de l'agence (C/O/M/B, + W en zone XOF) dès sa création.
+        app(\App\Services\TreasuryAccountProvisioner::class)->ensureForAgency($agency->load('geoCountry'));
         $agency->syncActivities($activities);
 
         return (new AgencyResource($agency->load(['departments', 'activities'])))

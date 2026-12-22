@@ -1,4 +1,4 @@
-import { ClipboardCheck, type LucideIcon } from 'lucide-react';
+import { Award, ClipboardCheck, type LucideIcon } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/Badge';
@@ -79,7 +79,7 @@ export function TrainerSessionsTable({
                 <th className="pb-2 pr-4 font-medium">{t('academy.sessionDate')}</th>
                 <th className="pb-2 pr-4 font-medium">{t('academy.enrollmentsCount')}</th>
                 <th className="pb-2 pr-4 font-medium">{t('common.status')}</th>
-                <th className="pb-2 font-medium">{t('academy.attendanceSheet')}</th>
+                <th className="pb-2 font-medium">{t('common.actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
@@ -87,12 +87,22 @@ export function TrainerSessionsTable({
                 <tr key={session.id}>
                   <td className="py-2.5 pr-4 font-medium text-gray-800 dark:text-gray-100">
                     {session.course?.name ?? '—'}
+                    {session.is_main_trainer === false && (session.my_modules ?? []).length > 0 && (
+                      <span className="mt-0.5 block text-xs font-normal text-brand-600 dark:text-brand-400">
+                        {t('academy.myModulesOnly', { modules: (session.my_modules ?? []).map((m) => m.name).join(', ') })}
+                      </span>
+                    )}
                   </td>
                   <td className="py-2.5 pr-4 text-gray-600 dark:text-gray-300">
                     {new Date(session.start_at).toLocaleString(currentLocale(), {
                       dateStyle: 'short',
                       timeStyle: 'short',
                     })}
+                    {session.end_at && (
+                      <span className="block text-xs text-gray-400">
+                        → {new Date(session.end_at).toLocaleDateString(currentLocale(), { dateStyle: 'short' })}
+                      </span>
+                    )}
                   </td>
                   <td className="py-2.5 pr-4 text-gray-600 dark:text-gray-300">
                     {session.enrollments_count}
@@ -107,6 +117,13 @@ export function TrainerSessionsTable({
                     >
                       <ClipboardCheck className="h-4 w-4" />
                       {t('academy.attendanceSheet')}
+                    </Link>
+                    <Link
+                      to={`${basePath}/sessions/${session.id}/admissions`}
+                      className="ml-4 inline-flex items-center gap-1.5 text-amber-600 hover:underline dark:text-amber-400"
+                    >
+                      <Award className="h-4 w-4" />
+                      {t('admissions.title')}
                     </Link>
                   </td>
                 </tr>

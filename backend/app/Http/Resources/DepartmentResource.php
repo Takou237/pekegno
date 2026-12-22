@@ -14,6 +14,8 @@ class DepartmentResource extends JsonResource
             'name' => $this->name,
             'type' => $this->type,
             'description' => $this->description,
+            'stamp_url' => $this->stamp_url,
+            'signature_url' => $this->signature_url,
             'agency_id' => $this->agency_id,
             'agency' => new AgencyResource($this->whenLoaded('agency')),
             'assigned_users' => UserResource::collection($this->whenLoaded('assignedUsers')),

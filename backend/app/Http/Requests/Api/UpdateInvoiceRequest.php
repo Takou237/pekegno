@@ -23,9 +23,10 @@ class UpdateInvoiceRequest extends FormRequest
             'client_name' => ['nullable', 'string', 'max:255'],
             'commercial_id' => ['nullable', 'uuid', \App\Services\CommercialProfileService::commercialOrUserRule()],
             'seller_user_id' => ['nullable', 'uuid', 'exists:users,id'],
-            'payment_type' => ['nullable', 'in:cash,om,momo,mobile,wave'],
+            'payment_type' => ['nullable', 'string', \App\Support\PaymentMethods::rule()],
             'payer_phone' => ['nullable', 'required_if:payment_type,om,momo,wave', 'string', 'max:50'],
             'invoice_date' => ['nullable', 'date'],
+            'date_override_reason' => ['nullable', 'string', 'max:500'],
             'comment' => ['nullable', 'string', 'max:1000'],
             'advance' => ['nullable', 'numeric', 'min:0'],
             'discount' => ['nullable', 'numeric', 'min:0'],
@@ -38,6 +39,8 @@ class UpdateInvoiceRequest extends FormRequest
             'items.*.unit_price' => ['required_with:items', 'numeric', 'min:0'],
             'items.*.quantity' => ['required_with:items', 'integer', 'min:1'],
             'items.*.pass_tier' => ['nullable', 'in:classique,premium,vip'],
+            // T8.1 — catégorie obligatoire sur chaque ligne.
+            'items.*.category_id' => ['nullable', 'uuid', 'exists:categories,id'],
         ];
     }
 }

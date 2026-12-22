@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { useOutletContext } from 'react-router-dom';
+import { useNavigate, useOutletContext } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Plus, RefreshCw, Ban, Search } from 'lucide-react';
-import { certificatesApi } from '@/api/certificates.api';
+import { Award, RefreshCw, Ban, Search, Download, FileText } from 'lucide-react';
+import { certificatesApi, downloadPdf, openPdf } from '@/api/certificates.api';
 import { academyApi } from '@/api/academy.api';
 import { extractErrorMessage } from '@/api/errors';
 import { useToast } from '@/hooks/useToast';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
-import { Alert } from '@/components/ui/Alert';
 import { Pagination } from '@/components/ui/Pagination';
 import { SkeletonTable } from '@/components/ui/Skeleton';
 import type { Certificate } from '@/types/certificate';
@@ -23,7 +22,14 @@ interface DepartmentLayoutContext {
 
 const STATUS_BADGES: Record<string, string> = {
   issued: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300',
+  expired: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300',
   revoked: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300',
+};
+
+const STATUS_KEYS: Record<string, string> = {
+  issued: 'certificates.statusIssued',
+  expired: 'certificates.statusExpired',
+  revoked: 'certificates.statusRevoked',
 };
 
 export default function CertificateListPage() {
@@ -41,10 +47,14 @@ export default function CertificateListPage() {
   const [courseOptions, setCourseOptions] = useState<{ id: string; name: string; code: string }[]>([]);
   const [page, setPage] = useState(1);
 
-  const [issueOpen, setIssueOpen] = useState(false);
-  const [issueForm, setIssueForm] = useState({ enrollment_id: '', mention: '' });
-  const [issueErrors, setIssueErrors] = useState<Record<string, string>>({});
-  const [issuing, setIssuing] = useState(false);
+  // « Admissions & certificats » : choisir la formation puis la session.
+  const navigate = useNavigate();
+  const [admissionsOpen, setAdmissionsOpen] = useState(false);
+  const [admissionsCourse, setAdmissionsCourse] = useState('');
+  const [sessionOptions, setSessionOptions] = useState<{ id: string; label: string }[]>([]);
+  const [sessionsLoading, setSessionsLoading] = useState(false);
+  const [admissionsSession, setAdmissionsSession] = useState('');
+  const [pdfBusy, setPdfBusy] = useState('');
 
   const [revokeOpen, setRevokeOpen] = useState(false);
   const [revokeTarget, setRevokeTarget] = useState('');
@@ -82,10 +92,9 @@ export default function CertificateListPage() {
   }, [search]);
 
   useEffect(() => {
-    if (!agencyId) return;
     let active = true;
     academyApi
-      .courses({ agency_id: agencyId, per_page: 100 })
+      .courses({ agency_id: agencyId || undefined, per_page: 100 })
       .then((res) => {
         if (active) setCourseOptions(res.data.map((c) => ({ id: c.id, name: c.name, code: c.code })));
       })
@@ -95,34 +104,48 @@ export default function CertificateListPage() {
     };
   }, [agencyId]);
 
-  function extractFieldErrors(error: unknown): Record<string, string> {
-    const err = error as { response?: { data?: { errors?: Record<string, string[]> } } };
-    const fields = err?.response?.data?.errors;
-    if (!fields) return { general: extractErrorMessage(error, t('common.error')) };
-    const result: Record<string, string> = {};
-    for (const [key, messages] of Object.entries(fields)) {
-      result[key] = messages[0] ?? '';
+  useEffect(() => {
+    if (!admissionsCourse) {
+      setSessionOptions([]);
+      return;
     }
-    return result;
+    let active = true;
+    setSessionsLoading(true);
+    academyApi
+      .sessions({ course_id: admissionsCourse, agency_id: agencyId || undefined, per_page: 100 })
+      .then((res) => {
+        if (!active) return;
+        setSessionOptions(
+          res.data.map((sess) => ({
+            id: sess.id,
+            label: `${new Date(sess.start_at).toLocaleDateString()}${sess.end_at ? ` → ${new Date(sess.end_at).toLocaleDateString()}` : ''}${sess.trainer ? ` · ${[sess.trainer.first_name, sess.trainer.last_name].filter(Boolean).join(' ')}` : ''}`,
+          })),
+        );
+      })
+      .catch(() => {})
+      .finally(() => active && setSessionsLoading(false));
+    return () => {
+      active = false;
+    };
+  }, [admissionsCourse, agencyId]);
+
+  function openAdmissions(e: FormEvent) {
+    e.preventDefault();
+    if (!admissionsSession) return;
+    setAdmissionsOpen(false);
+    navigate(`../sessions/${admissionsSession}/admissions`, { relative: 'path' });
   }
 
-  async function handleIssue(e: FormEvent) {
-    e.preventDefault();
-    setIssuing(true);
-    setIssueErrors({});
+  async function handlePdf(cert: Certificate, mode: 'open' | 'download') {
+    setPdfBusy(cert.id);
     try {
-      await certificatesApi.create({
-        enrollment_id: issueForm.enrollment_id,
-        mention: issueForm.mention || undefined,
-      });
-      showToast(t('certificates.issued'), 'success');
-      setIssueOpen(false);
-      setIssueForm({ enrollment_id: '', mention: '' });
-      load();
+      const blob = await certificatesApi.pdf(cert.id);
+      if (mode === 'open') openPdf(blob, `certificat-${cert.number}.pdf`);
+      else downloadPdf(blob, `certificat-${cert.number}.pdf`);
     } catch (error) {
-      setIssueErrors(extractFieldErrors(error));
+      showToast(extractErrorMessage(error, t('common.error')), 'error');
     } finally {
-      setIssuing(false);
+      setPdfBusy('');
     }
   }
 
@@ -152,9 +175,9 @@ export default function CertificateListPage() {
         </div>
         <div className="flex flex-wrap gap-3">
           <Button variant="outline" onClick={load}><RefreshCw className="h-4 w-4" /></Button>
-          <Button onClick={() => setIssueOpen(true)}>
-            <Plus className="h-4 w-4" />
-            {t('certificates.issue')}
+          <Button onClick={() => setAdmissionsOpen(true)}>
+            <Award className="h-4 w-4" />
+            {t('admissions.title')}
           </Button>
         </div>
       </div>
@@ -200,6 +223,7 @@ export default function CertificateListPage() {
             >
               <option value="">{t('common.all')}</option>
               <option value="issued">{t('certificates.statusIssued')}</option>
+              <option value="expired">{t('certificates.statusExpired')}</option>
               <option value="revoked">{t('certificates.statusRevoked')}</option>
             </select>
           </div>
@@ -215,10 +239,10 @@ export default function CertificateListPage() {
               <thead className="border-b border-gray-100 text-xs uppercase text-gray-400 dark:border-gray-800">
                 <tr>
                   <th className="px-5 py-3 font-medium">{t('certificates.number')}</th>
-                  <th className="px-5 py-3 font-medium">{t('certificates.enrollmentId')}</th>
                   <th className="px-5 py-3 font-medium">{t('nav.learners')}</th>
                   <th className="px-5 py-3 font-medium">{t('nav.courses')}</th>
                   <th className="px-5 py-3 font-medium">{t('certificates.issuedOn')}</th>
+                  <th className="px-5 py-3 font-medium">{t('certificates.validUntil')}</th>
                   <th className="px-5 py-3 font-medium">{t('certificates.mention')}</th>
                   <th className="px-5 py-3 font-medium">{t('common.status')}</th>
                   <th className="px-5 py-3 text-right font-medium">{t('common.actions')}</th>
@@ -226,9 +250,8 @@ export default function CertificateListPage() {
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
                 {certificates.map((cert) => (
-                  <tr key={cert.id} className="hover:bg-gray-50 dark:hover:bg-gray-800/50">
+                  <tr key={cert.id} onClick={() => handlePdf(cert, 'open')} className="cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/50">
                     <td className="px-5 py-3 font-medium text-gray-800 dark:text-gray-100">{cert.number}</td>
-                    <td className="px-5 py-3 font-mono text-xs text-gray-400">{cert.enrollment_id}</td>
                     <td className="px-5 py-3 text-gray-600 dark:text-gray-300">
                       {cert.enrollment?.learner
                         ? [cert.enrollment.learner.first_name, cert.enrollment.learner.last_name]
@@ -242,14 +265,35 @@ export default function CertificateListPage() {
                     <td className="px-5 py-3 text-gray-600 dark:text-gray-300">
                       {new Date(cert.issued_on).toLocaleDateString()}
                     </td>
+                    <td className="px-5 py-3 text-gray-600 dark:text-gray-300">
+                      {cert.expires_on ? new Date(cert.expires_on).toLocaleDateString() : '—'}
+                    </td>
                     <td className="px-5 py-3 text-gray-600 dark:text-gray-300">{cert.mention ?? '—'}</td>
                     <td className="px-5 py-3">
-                      <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_BADGES[cert.status]}`}>
-                        {t(`certificates.status${cert.status.charAt(0).toUpperCase() + cert.status.slice(1)}`)}
+                      <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_BADGES[cert.validity_status ?? cert.status]}`}>
+                        {t(STATUS_KEYS[cert.validity_status ?? cert.status])}
                       </span>
                     </td>
                     <td className="px-5 py-3 text-right">
-                      <div className="flex items-center justify-end gap-1">
+                      <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          onClick={() => handlePdf(cert, 'open')}
+                          disabled={pdfBusy === cert.id}
+                          className="rounded p-1 text-gray-500 hover:bg-gray-100 disabled:opacity-50 dark:hover:bg-gray-800"
+                          title={t('certificates.open')}
+                        >
+                          <FileText className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handlePdf(cert, 'download')}
+                          disabled={pdfBusy === cert.id}
+                          className="rounded p-1 text-gray-500 hover:bg-gray-100 disabled:opacity-50 dark:hover:bg-gray-800"
+                          title={t('certificates.downloadPdf')}
+                        >
+                          <Download className="h-4 w-4" />
+                        </button>
                         {cert.status === 'issued' && (
                           <button
                             type="button"
@@ -282,27 +326,44 @@ export default function CertificateListPage() {
         )}
       </div>
 
-      {/* Issue modal */}
-      <Modal isOpen={issueOpen} onClose={() => setIssueOpen(false)} title={t('certificates.issue')} maxWidth="max-w-md">
-        <form onSubmit={handleIssue} className="flex flex-col gap-4">
-          {issueErrors.general && <Alert variant="error">{issueErrors.general}</Alert>}
-          <Input
-            label={t('certificates.enrollmentId')}
-            required
-            value={issueForm.enrollment_id}
-            onChange={(e) => setIssueForm({ ...issueForm, enrollment_id: e.target.value })}
-            error={issueErrors.enrollment_id}
-          />
-          <Input
-            label={t('certificates.mention')}
-            value={issueForm.mention}
-            onChange={(e) => setIssueForm({ ...issueForm, mention: e.target.value })}
-          />
+      {/* Admissions & certificats : formation puis session */}
+      <Modal isOpen={admissionsOpen} onClose={() => setAdmissionsOpen(false)} title={t('admissions.title')} maxWidth="max-w-md">
+        <form onSubmit={openAdmissions} className="flex flex-col gap-4">
+          <p className="text-sm text-gray-500 dark:text-gray-400">{t('admissions.pickHint')}</p>
+          <div>
+            <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">{t('nav.courses')} *</label>
+            <select
+              required
+              value={admissionsCourse}
+              onChange={(e) => { setAdmissionsCourse(e.target.value); setAdmissionsSession(''); }}
+              className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm text-gray-800 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100"
+            >
+              <option value="">—</option>
+              {courseOptions.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">{t('nav.sessions')} *</label>
+            <select
+              required
+              disabled={!admissionsCourse || sessionsLoading}
+              value={admissionsSession}
+              onChange={(e) => setAdmissionsSession(e.target.value)}
+              className="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm text-gray-800 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100"
+            >
+              <option value="">{sessionsLoading ? t('common.loading') : admissionsCourse && sessionOptions.length === 0 ? t('common.noOptions') : '—'}</option>
+              {sessionOptions.map((o) => (
+                <option key={o.id} value={o.id}>{o.label}</option>
+              ))}
+            </select>
+          </div>
           <div className="flex justify-end gap-3">
-            <Button type="button" variant="outline" onClick={() => setIssueOpen(false)} className="flex-1">
+            <Button type="button" variant="outline" onClick={() => setAdmissionsOpen(false)} className="flex-1">
               {t('common.cancel')}
             </Button>
-            <Button type="submit" isLoading={issuing} className="flex-1">
+            <Button type="submit" disabled={!admissionsSession} className="flex-1">
               {t('common.confirm')}
             </Button>
           </div>

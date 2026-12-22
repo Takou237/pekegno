@@ -28,6 +28,11 @@ import type {
   LearnerObservation as LearnerObservationItem,
   SellerProfile,
 } from '@/types/formation';
+import type {
+  ExecutionStatus,
+  TrainerRealization,
+  TrainerRealizationPage,
+} from '@/types/agencyDepartment';
 
 export type {
   Paginated,
@@ -59,6 +64,88 @@ export type {
   SellerProfile,
 };
 
+export interface SessionModuleTrainerRow {
+  course_module_id: string;
+  name: string;
+  trainer: { id: string; first_name: string; last_name: string; email: string | null } | null;
+}
+
+export interface CourseSessionFeedbackRow {
+  session_id: string;
+  start_at: string | null;
+  trainer_name: string | null;
+  validations_count: number;
+  expected_count: number;
+  average_satisfaction: number | null;
+  not_validated: { learner_name: string }[];
+}
+
+export interface CourseSessionFeedbackObservation {
+  session_id: string;
+  learner_name: string;
+  content: string;
+  satisfaction: number;
+  validated_at: string | null;
+}
+
+export interface CourseSessionFeedback {
+  average_satisfaction: number | null;
+  course?: { id: string; name: string; code: string };
+  sessions: CourseSessionFeedbackRow[];
+  observations: CourseSessionFeedbackObservation[];
+}
+
+export type ExamStatus = 'draft' | 'published';
+export type ExamQuestionType = 'single' | 'multiple';
+
+export interface ExamChoice {
+  id: string;
+  position: number;
+  label: string;
+  is_correct: boolean;
+}
+
+export interface ExamQuestion {
+  id: string;
+  position: number;
+  prompt: string;
+  type: ExamQuestionType;
+  points: number;
+  choices: ExamChoice[];
+}
+
+export interface Exam {
+  id: string;
+  course_id: string;
+  title: string;
+  duration_minutes: number;
+  pass_score: number;
+  max_attempts: number;
+  status: ExamStatus;
+  questions: ExamQuestion[];
+  created_at: string | null;
+}
+
+export interface ExamChoicePayload {
+  label: string;
+  is_correct: boolean;
+}
+
+export interface ExamQuestionPayload {
+  prompt: string;
+  type: ExamQuestionType;
+  points?: number;
+  choices: ExamChoicePayload[];
+}
+
+export interface ExamPayload {
+  title: string;
+  duration_minutes: number;
+  pass_score?: number;
+  max_attempts?: number;
+  questions: ExamQuestionPayload[];
+}
+
 export const academyApi = {
   async courses(params: CourseListParams = {}): Promise<Paginated<Course>> {
     const { data } = await client.get<Paginated<Course>>('/courses', { params });
@@ -75,9 +162,11 @@ export const academyApi = {
     return data.data ?? (data as unknown as Course);
   },
 
-  async updateCourse(id: string, payload: Partial<CoursePayload>): Promise<Course> {
-    const { data } = await client.put<{ data: Course }>(`/courses/${id}`, payload);
-    return data.data ?? (data as unknown as Course);
+  /** `warnings` : copies conservées malgré un pays décoché, car elles ont des inscrits (P8). */
+  async updateCourse(id: string, payload: Partial<CoursePayload>): Promise<Course & { warnings?: string[] }> {
+    const { data } = await client.put<{ data?: Course; warnings?: string[] }>(`/courses/${id}`, payload);
+    const course = data.data ?? (data as unknown as Course);
+    return { ...course, warnings: data.warnings };
   },
 
   /** Pays où cette formation est déployée (pré-coche le sélecteur en modification). */
@@ -120,7 +209,7 @@ export const academyApi = {
   },
 
   async availableUsers(params: { agency_id?: string } = {}): Promise<
-    { id: string; first_name: string | null; last_name: string | null; email: string; is_active: boolean }[]
+    { id: string; first_name: string | null; last_name: string | null; email: string; is_active: boolean; role?: string | null }[]
   > {
     const { data } = await client.get('/trainers/available-users', { params });
     return Array.isArray(data) ? data : [];
@@ -170,6 +259,32 @@ export const academyApi = {
     return data;
   },
 
+  /** Réalisations de production assignées au formateur pour le pôle studio. */
+  async myRealizations(
+    params: { status?: ExecutionStatus; overdue?: boolean; per_page?: number; page?: number } = {},
+  ): Promise<TrainerRealizationPage> {
+    const { data } = await client.get<TrainerRealizationPage>('/trainers/me/realizations', { params });
+    return data;
+  },
+
+  async updateMyRealization(
+    executionId: string,
+    payload: {
+      status?: ExecutionStatus;
+      done_at?: string | null;
+      proof_url?: string | null;
+      proof_file?: string | null;
+      actual_cost?: number | null;
+      note?: string | null;
+    },
+  ): Promise<TrainerRealization> {
+    const { data } = await client.put<TrainerRealization>(
+      `/trainers/me/realizations/${executionId}`,
+      payload,
+    );
+    return data;
+  },
+
   async updateLearner(
     learnerId: string,
     payload: {
@@ -201,8 +316,24 @@ export const academyApi = {
   },
 
   // === Modules ===
-  async modules(courseId: string): Promise<CourseModule[]> {
-    const { data } = await client.get<CourseModule[]>(`/courses/${courseId}/modules`);
+  async modules(courseId: string, trainingSessionId?: string): Promise<CourseModule[]> {
+    const { data } = await client.get<CourseModule[]>(`/courses/${courseId}/modules`, {
+      params: trainingSessionId ? { training_session_id: trainingSessionId } : undefined,
+    });
+    return data;
+  },
+
+  // Formateur de chaque module, pour UNE session.
+  async sessionModuleTrainers(sessionId: string): Promise<SessionModuleTrainerRow[]> {
+    const { data } = await client.get<SessionModuleTrainerRow[]>(`/training-sessions/${sessionId}/module-trainers`);
+    return data;
+  },
+
+  async updateSessionModuleTrainers(
+    sessionId: string,
+    assignments: { course_module_id: string; trainer_id: string | null }[],
+  ): Promise<SessionModuleTrainerRow[]> {
+    const { data } = await client.put<SessionModuleTrainerRow[]>(`/training-sessions/${sessionId}/module-trainers`, { assignments });
     return data;
   },
 
@@ -260,6 +391,7 @@ export const academyApi = {
     append('discount_value', payload.discount_value);
     append('client_was_created', payload.client_was_created ? '1' : undefined);
     append('payment_type', paymentType);
+    append('transaction_reference', payload.transaction_reference);
     const { data } = await client.post<FormationEnrollment>('/formation-enrollments', formData);
     return data;
   },
@@ -297,5 +429,32 @@ export const academyApi = {
 
   async removeLearnerObservation(id: string): Promise<void> {
     await client.delete(`/learner-observations/${id}`);
+  },
+
+  // === Retours de session ===
+  async courseSessionFeedback(courseId: string): Promise<CourseSessionFeedback> {
+    const { data } = await client.get<CourseSessionFeedback>(`/courses/${courseId}/session-feedback`);
+    return data;
+  },
+
+  // === Examens ===
+  async courseExams(courseId: string): Promise<Exam[]> {
+    const { data } = await client.get<Exam[]>(`/courses/${courseId}/exams`);
+    return Array.isArray(data) ? data : [];
+  },
+
+  async createExam(courseId: string, payload: ExamPayload): Promise<Exam> {
+    const { data } = await client.post<Exam>(`/courses/${courseId}/exams`, payload);
+    return data;
+  },
+
+  async updateExam(examId: string, payload: ExamPayload): Promise<Exam> {
+    const { data } = await client.put<Exam>(`/exams/${examId}`, payload);
+    return data;
+  },
+
+  async publishExam(examId: string): Promise<Exam> {
+    const { data } = await client.post<Exam>(`/exams/${examId}/publish`);
+    return data;
   },
 };

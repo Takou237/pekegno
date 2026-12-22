@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\Attendance;
 use App\Models\Course;
 use App\Models\FormationEnrollment;
 use App\Models\Invoice;
@@ -10,6 +9,7 @@ use App\Models\InvoiceItem;
 use App\Models\Service;
 use App\Models\Trainer;
 use App\Models\TrainingSession;
+use App\Support\AttendanceStats;
 use Illuminate\Support\Carbon;
 
 class AcademyReportService
@@ -22,7 +22,10 @@ class AcademyReportService
     {
         $courses = Course::withCount('sessions')
             ->with(['agency'])
-            ->when($agencyIds !== null, fn ($q) => $q->where(fn ($c) => $c->whereNull('agency_id')->orWhereIn('agency_id', $agencyIds)))
+            // B23 : périmètre strict. Les cours globaux (agency_id NULL) ne
+            // sont comptés que sans filtre d'agence ; dans un département, seuls
+            // les cours déployés dans ses agences comptent.
+            ->when($agencyIds !== null, fn ($q) => $q->whereIn('agency_id', $agencyIds))
             ->orderBy('name')
             ->get();
 
@@ -31,51 +34,40 @@ class AcademyReportService
             ->withCount(['participants as enrollments_count' => fn ($q) => $q->whereNot('status', 'cancelled')])
             ->when($agencyIds !== null, function ($q) use ($agencyIds) {
                 return $q->where(fn ($qq) => $qq->whereIn('agency_id', $agencyIds)
-                    ->orWhereHas('course', fn ($c) => $c->whereIn('agency_id', $agencyIds)->orWhereNull('agency_id')));
+                    ->orWhereHas('course', fn ($c) => $c->whereIn('agency_id', $agencyIds)));
             })
             ->get();
 
         // Les inscriptions en attente de validation de facture ne sont pas encore comptées.
         $enrollments = FormationEnrollment::with(['course:id,name,price,agency_id,mode', 'invoice:id,total_amount'])
             ->where('status', '!=', FormationEnrollment::STATUS_PENDING)
-            ->when($agencyIds !== null, fn ($q) => $q->whereHas('course', fn ($c) => $c->whereIn('agency_id', $agencyIds)->orWhereNull('agency_id')))
+            ->when($agencyIds !== null, fn ($q) => $q->whereHas('course', fn ($c) => $c->whereIn('agency_id', $agencyIds)))
             ->get();
 
         $reportRows = [];
         $summary = ['courses' => 0, 'sessions' => 0, 'enrollments' => 0, 'potential_revenue' => 0.0];
-        $attendanceMarked = 0;
+        $attendanceExpected = 0;
         $attendancePresent = 0;
 
         foreach ($courses as $course) {
-            $courseSessions = $course->sessions()->withTrashed()->get();
-            $sessionIds = $courseSessions->pluck('id');
+            // Sessions supprimées exclues (elles gonflaient le nombre de sessions).
+            $courseSessions = $course->sessions()->get();
 
             $activeEnrollments = FormationEnrollment::where('course_id', $course->id)
                 ->active()
+                ->with('invoice:id,total_amount,cancelled_at')
                 ->get();
 
             $enrolled = $activeEnrollments->count();
-            // La présence est enregistrée par (session, module) : un même apprenant peut
-            // avoir plusieurs pointages "présent" sur une seule session (un par module).
-            // Le dénominateur doit donc être le nombre de pointages réellement effectués
-            // (present + absent), pas enrolled × nombre de sessions, sous peine de taux
-            // aberrants (> 100 %) dès qu'un cours a plus d'un module par session.
-            $attendanceStatuses = $sessionIds->isNotEmpty()
-                ? Attendance::whereIn('training_session_id', $sessionIds)->pluck('status')
-                : collect();
-            $present = $attendanceStatuses->filter(fn ($status) => $status === Attendance::STATUS_PRESENT)->count();
-            $marked = $attendanceStatuses->count();
 
-            $revenue = $courseSessions->sum(function ($session) use ($enrolled, $course) {
-                $price = $session->price !== null ? (float) $session->price : (float) ($course->price ?? 0);
+            // B22 : présents / attendus sur les séances passées, formule et
+            // attendus uniques (AttendanceStats), comme les deux autres écrans.
+            $attendance = AttendanceStats::compute($courseSessions);
 
-                return $enrolled * $price;
-            });
+            $revenue = self::enrollmentsRevenue($activeEnrollments, $course);
 
-            $rate = $marked > 0 ? round($present / $marked * 100, 1) : 0;
-
-            $attendanceMarked += $marked;
-            $attendancePresent += $present;
+            $attendanceExpected += $attendance['expected'];
+            $attendancePresent += $attendance['present'];
 
             $reportRows[] = [
                 'id' => $course->id,
@@ -83,8 +75,10 @@ class AcademyReportService
                 'name' => $course->name,
                 'sessions_count' => $courseSessions->count(),
                 'enrollments_enrolled' => $enrolled,
-                'attendance_count' => $present,
-                'attendance_rate' => $rate,
+                'attendance_count' => $attendance['present'],
+                'attendance_expected' => $attendance['expected'],
+                'attendance_marked' => $attendance['marked'],
+                'attendance_rate' => $attendance['rate'],
                 'potential_revenue' => round($revenue, 2),
             ];
 
@@ -106,9 +100,11 @@ class AcademyReportService
             ])
             ->all();
 
-        // null (pas 0) quand aucune présence n'a été pointée : distinct de "tout le
+        // null (pas 0) quand aucune présence n'était attendue : distinct de "tout le
         // monde était absent".
-        $avgAttendance = $attendanceMarked > 0 ? round($attendancePresent / $attendanceMarked * 100) : null;
+        $avgAttendance = $attendanceExpected > 0
+            ? round(min(100, $attendancePresent / $attendanceExpected * 100))
+            : null;
 
         // Répartition par mode : comptée sur le catalogue de formations actives
         // (pas sur les sessions ni les inscriptions) — c'est le mix de formations
@@ -314,5 +310,50 @@ class AcademyReportService
             'top_services' => $topServices,
             'by_category' => $byCategory,
         ];
+    }
+
+    /**
+     * Revenus d'une formation = somme des montants de ses inscriptions actives
+     * (B7) : le montant de la facture de l'inscription (remise comprise), ou le
+     * prix de la formation sans facture. Une inscription compte UNE fois, quel que
+     * soit le nombre de sessions (l'ancien calcul inscrits × prix × sessions
+     * gonflait le chiffre, ex. CRS-00001 : 35 × 189 000 × 4).
+     *
+     * @param  \Illuminate\Support\Collection<int, FormationEnrollment>  $enrollments  avec la relation invoice chargée
+     */
+    public static function enrollmentsRevenue(\Illuminate\Support\Collection $enrollments, Course $course): float
+    {
+        $price = (float) ($course->effective_price ?? $course->price ?? 0);
+
+        // B7 : chaque inscription compte pour SA part de la facture : la part
+        // « formation » (lignes libres, hors articles du catalogue, packages,
+        // prestations) répartie entre les inscriptions de cette facture. Une
+        // facture de plusieurs inscriptions, ou avec un livre en plus, n'est
+        // donc jamais comptée en entier pour chaque inscription.
+        $invoiceIds = $enrollments->pluck('invoice_id')->filter()->unique()->values();
+        $lines = $invoiceIds->isEmpty() ? collect() : \Illuminate\Support\Facades\DB::table('invoice_items')
+            ->whereIn('invoice_id', $invoiceIds)
+            ->groupBy('invoice_id')
+            ->selectRaw('invoice_id, sum(line_total) as all_lines, sum(case when service_id is null and product_id is null and package_id is null and prestation_id is null then line_total else 0 end) as formation_lines')
+            ->get()
+            ->keyBy('invoice_id');
+        $perInvoice = $invoiceIds->isEmpty() ? collect() : FormationEnrollment::query()
+            ->whereIn('invoice_id', $invoiceIds)
+            ->selectRaw('invoice_id, count(*) as total')
+            ->groupBy('invoice_id')
+            ->pluck('total', 'invoice_id');
+
+        return round((float) $enrollments->sum(function (FormationEnrollment $e) use ($price, $lines, $perInvoice) {
+            if ($e->invoice && $e->invoice->cancelled_at === null) {
+                $line = $lines->get($e->invoice_id);
+                $share = ($line && (float) $line->all_lines > 0)
+                    ? (float) $line->formation_lines / (float) $line->all_lines
+                    : 1.0;
+
+                return (float) $e->invoice->total_amount * $share / max(1, (int) ($perInvoice[$e->invoice_id] ?? 1));
+            }
+
+            return $e->invoice_id ? 0.0 : $price;
+        }));
     }
 }

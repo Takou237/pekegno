@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AccountingCategoryController;
 use App\Http\Controllers\Api\AccountingController;
 use App\Http\Controllers\Api\ActivityController;
+use App\Http\Controllers\Api\AdCampaignController;
 use App\Http\Controllers\Api\ActivityLogController;
 use App\Http\Controllers\Api\Agency\AgencyCategoryController;
 use App\Http\Controllers\Api\Agency\AgencyNotificationController;
@@ -30,13 +31,17 @@ use App\Http\Controllers\Api\Auth\ResetPasswordController;
 use App\Http\Controllers\Api\Auth\StaffLoginController;
 use App\Http\Controllers\Api\Auth\TwoFactorController;
 use App\Http\Controllers\Api\BilanController;
+use App\Http\Controllers\Api\CashClosingController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\CertificateController;
+use App\Http\Controllers\Api\SessionAdmissionController;
+use App\Http\Controllers\Api\SessionFeedbackController;
 use App\Http\Controllers\Api\CityController;
 use App\Http\Controllers\Api\Client\CartController;
 use App\Http\Controllers\Api\Client\ClientAttendanceController;
 use App\Http\Controllers\Api\Client\ClientCheckoutController;
 use App\Http\Controllers\Api\Client\ClientEnrollmentController;
+use App\Http\Controllers\Api\Client\ClientExamController;
 use App\Http\Controllers\Api\Client\ClientInvoiceController;
 use App\Http\Controllers\Api\Client\ClientLearnerController;
 use App\Http\Controllers\Api\Client\ClientLearnerObservationController;
@@ -44,6 +49,7 @@ use App\Http\Controllers\Api\Client\ClientOfferSubscriptionController;
 use App\Http\Controllers\Api\Client\ClientOrderController;
 use App\Http\Controllers\Api\Client\ClientPackageSubscriptionController;
 use App\Http\Controllers\Api\Client\ClientPrestationController;
+use App\Http\Controllers\Api\Client\ClientSessionValidationController;
 use App\Http\Controllers\Api\ClientController;
 use App\Http\Controllers\Api\CommercialController;
 use App\Http\Controllers\Api\CommercialReportController;
@@ -55,13 +61,16 @@ use App\Http\Controllers\Api\CourseCategoryController;
 use App\Http\Controllers\Api\CourseController;
 use App\Http\Controllers\Api\CourseModuleController;
 use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\ExamController;
 use App\Http\Controllers\Api\DepartmentController;
 use App\Http\Controllers\Api\ExpenseController;
+use App\Http\Controllers\Api\IncomeController;
 use App\Http\Controllers\Api\ExportController;
 use App\Http\Controllers\Api\FormationEnrollmentController;
 use App\Http\Controllers\Api\InvoiceController;
 use App\Http\Controllers\Api\LearnerController;
 use App\Http\Controllers\Api\LearnerObservationController;
+use App\Http\Controllers\Api\MetricsController;
 use App\Http\Controllers\Api\OpportunityController;
 use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\PaymentProofController;
@@ -71,17 +80,20 @@ use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\PromotionController;
 use App\Http\Controllers\Api\ProspectController;
 use App\Http\Controllers\Api\Public\PublicCatalogController;
+use App\Http\Controllers\Api\Public\PublicCertificateController;
 use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\RoleController;
 use App\Http\Controllers\Api\SalesTrackingController;
 use App\Http\Controllers\Api\ScopeController;
 use App\Http\Controllers\Api\SellerProfileController;
 use App\Http\Controllers\Api\ServiceController;
+use App\Http\Controllers\Api\SecurityCenterController;
 use App\Http\Controllers\Api\SettingController;
 use App\Http\Controllers\Api\StatsController;
 use App\Http\Controllers\Api\SubscriptionController;
 use App\Http\Controllers\Api\SubscriptionNotificationController;
 use App\Http\Controllers\Api\TrainerController;
+use App\Http\Controllers\Api\TrainerRealizationController;
 use App\Http\Controllers\Api\TrainingSessionController;
 use App\Http\Controllers\Api\TreasuryController;
 use App\Http\Controllers\Api\UploadController;
@@ -92,18 +104,20 @@ use Illuminate\Support\Facades\Route;
 
 // === Public storefront (aucune authentification) ===
 Route::prefix('public')->group(function () {
-    Route::get('/countries', [PublicCatalogController::class, 'countries']);
-    Route::get('/agencies', [PublicCatalogController::class, 'agencies']);
-    Route::get('/services', [PublicCatalogController::class, 'services']);
-    Route::get('/services/{service}', [PublicCatalogController::class, 'service']);
-    Route::get('/products', [PublicCatalogController::class, 'products']);
-    Route::get('/products/{product}', [PublicCatalogController::class, 'product']);
-    Route::get('/courses', [PublicCatalogController::class, 'courses']);
-    Route::get('/courses/{course}', [PublicCatalogController::class, 'course']);
-    Route::get('/packages', [PublicCatalogController::class, 'packages']);
-    Route::get('/packages/{package}', [PublicCatalogController::class, 'package']);
-    Route::get('/offers', [PublicCatalogController::class, 'offers']);
-    Route::get('/agencies/{agency}/payment-methods', [PublicCatalogController::class, 'agencyPaymentMethods']);
+    Route::get('/countries', [PublicCatalogController::class, 'countries'])->middleware('cache.response:reference,3600');
+    Route::get('/agencies', [PublicCatalogController::class, 'agencies'])->middleware('cache.response:reference,3600');
+    Route::get('/services', [PublicCatalogController::class, 'services'])->middleware('cache.response:data,600');
+    Route::get('/services/{service}', [PublicCatalogController::class, 'service'])->middleware('cache.response:data,600');
+    Route::get('/products', [PublicCatalogController::class, 'products'])->middleware('cache.response:data,600');
+    Route::get('/products/{product}', [PublicCatalogController::class, 'product'])->middleware('cache.response:data,600');
+    Route::get('/courses', [PublicCatalogController::class, 'courses'])->middleware('cache.response:data,600');
+    Route::get('/courses/{course}', [PublicCatalogController::class, 'course'])->middleware('cache.response:data,600');
+    Route::get('/packages', [PublicCatalogController::class, 'packages'])->middleware('cache.response:data,600');
+    Route::get('/packages/{package}', [PublicCatalogController::class, 'package'])->middleware('cache.response:data,600');
+    Route::get('/offers', [PublicCatalogController::class, 'offers'])->middleware('cache.response:data,600');
+    Route::get('/agencies/{agency}/payment-methods', [PublicCatalogController::class, 'agencyPaymentMethods'])->middleware('cache.response:reference,3600');
+    Route::get('/certificates/search', [PublicCertificateController::class, 'search'])->middleware('throttle:30,1');
+    Route::get('/certificates/{serial}/verify', [PublicCertificateController::class, 'verify'])->middleware('throttle:60,1');
 });
 
 Route::post('/auth/login', LoginController::class);
@@ -116,6 +130,14 @@ Route::post('/auth/2fa/login', [TwoFactorController::class, 'login']);
 Route::middleware(['auth:sanctum'])->group(function () {
     Route::put('/auth/change-password', ChangePasswordController::class);
 });
+
+// Fichiers de preuve de paiement servis par l'API, via une URL signée temporaire.
+// Une URL signée évite d'exposer /storage (lien symbolique + disque) et reste
+// utilisable directement dans un <img src>, qui ne peut pas porter d'en-tête
+// Authorization. Hors du groupe `auth:sanctum` : c'est la signature qui autorise.
+Route::get('/payment-proofs/{proof}/file', [PaymentProofController::class, 'file'])
+    ->middleware('signed')
+    ->name('payment-proofs.file');
 
 Route::post('/staff/login', StaffLoginController::class)->middleware('throttle:5,1');
 Route::post('/client/login', ClientLoginController::class)->middleware('throttle:5,1');
@@ -158,6 +180,12 @@ Route::middleware(['auth:sanctum', 'portal:client'])->group(function () {
     Route::post('/client/notifications/{notification}/read', [AgencyNotificationController::class, 'markRead']);
     Route::get('/client/observations', [ClientLearnerObservationController::class, 'index']);
     Route::post('/client/observations', [ClientLearnerObservationController::class, 'store']);
+    Route::get('/client/session-validations', [ClientSessionValidationController::class, 'index']);
+    Route::post('/client/session-validations', [ClientSessionValidationController::class, 'store']);
+    Route::get('/client/exams', [ClientExamController::class, 'index']);
+    Route::post('/client/exams/{exam}/attempts', [ClientExamController::class, 'startAttempt']);
+    Route::get('/client/exam-attempts/{attempt}', [ClientExamController::class, 'showAttempt']);
+    Route::post('/client/exam-attempts/{attempt}/submit', [ClientExamController::class, 'submit']);
 
     // 2FA par email du portail client (auto-activation, renvoi, désactivation).
     // Le défi de connexion lui-même reste public : /auth/2fa/login et
@@ -168,7 +196,8 @@ Route::middleware(['auth:sanctum', 'portal:client'])->group(function () {
     Route::post('/client/2fa/email/send', [TwoFactorController::class, 'sendEmailCodeToAuthenticated']);
 });
 
-Route::middleware(['auth:sanctum', 'single.session', 'inactivity.logout', 'update.activity', 'portal:staff'])->group(function () {
+// P3 (02/12) + Lot 9 (P6) : changement de mot de passe initial + 2FA obligatoire pour les rôles sensibles.
+Route::middleware(['auth:sanctum', 'single.session', 'inactivity.logout', 'update.activity', 'portal:staff', 'audit.writes', 'password.changed', 'two_factor.enrolled'])->group(function () {
     Route::post('/auth/logout', LogoutController::class);
     Route::delete('/auth/account', DeleteAccountController::class);
     Route::get('/user', ProfileController::class);
@@ -183,13 +212,16 @@ Route::middleware(['auth:sanctum', 'single.session', 'inactivity.logout', 'updat
     Route::delete('/agencies/{agency}/force-delete', [AgencyController::class, 'forceDelete']);
     Route::apiResource('agencies', AgencyController::class);
 
-    Route::get('/countries', [CountryController::class, 'index'])->middleware('permission:countries.consulter');
+    Route::get('/countries', [CountryController::class, 'index'])->middleware('permission:countries.consulter')->middleware('cache.response:data,300');
     Route::post('/countries', [CountryController::class, 'store'])->middleware('permission:countries.creer');
     Route::get('/countries/{country}', [CountryController::class, 'show'])->middleware('permission:countries.consulter');
     Route::put('/countries/{country}', [CountryController::class, 'update'])->middleware('permission:countries.modifier');
+    // Identité du pays sur les certificats (onglet Signature & cachet de l'espace pays, 08/12).
+    Route::get('/countries/{country}/document-identity', [CountryController::class, 'documentIdentity'])->middleware('permission:settings.modifier');
+    Route::put('/countries/{country}/document-identity', [CountryController::class, 'updateDocumentIdentity'])->middleware('permission:settings.modifier');
     Route::delete('/countries/{country}', [CountryController::class, 'destroy'])->middleware('permission:countries.supprimer');
 
-    Route::get('/cities', [CityController::class, 'index'])->middleware('permission:cities.consulter');
+    Route::get('/cities', [CityController::class, 'index'])->middleware('permission:cities.consulter')->middleware('cache.response:reference,3600');
     Route::post('/cities', [CityController::class, 'store'])->middleware('permission:cities.creer');
     Route::get('/cities/{city}', [CityController::class, 'show'])->middleware('permission:cities.consulter');
     Route::put('/cities/{city}', [CityController::class, 'update'])->middleware('permission:cities.modifier');
@@ -201,9 +233,9 @@ Route::middleware(['auth:sanctum', 'single.session', 'inactivity.logout', 'updat
     Route::get('/categories/trash', [CategoryController::class, 'trash']);
     Route::post('/categories/{category}/restore', [CategoryController::class, 'restore']);
     Route::delete('/categories/{category}/force-delete', [CategoryController::class, 'forceDelete']);
-    Route::apiResource('categories', CategoryController::class);
+    Route::apiResource('categories', CategoryController::class)->middleware('cache.response:reference,3600');
 
-    Route::apiResource('course-categories', CourseCategoryController::class);
+    Route::apiResource('course-categories', CourseCategoryController::class)->middleware('cache.response:reference,3600');
 
     Route::post('/products', [ProductController::class, 'store'])->middleware('permission:products.creer');
     Route::get('/products/trash', [ProductController::class, 'trash'])->middleware('permission:products.consulter');
@@ -227,7 +259,7 @@ Route::middleware(['auth:sanctum', 'single.session', 'inactivity.logout', 'updat
 
     Route::post('/training-sessions', [TrainingSessionController::class, 'store'])->middleware('permission:sessions.creer');
     Route::get('/training-sessions/trash', [TrainingSessionController::class, 'trash'])->middleware('permission:sessions.consulter');
-    Route::get('/reports/training', [TrainingSessionController::class, 'report'])->middleware('permission:sessions.consulter');
+    Route::get('/reports/training', [TrainingSessionController::class, 'report'])->middleware('permission:sessions.consulter')->middleware('cache.response:data,300');
     Route::post('/trainers', [TrainerController::class, 'store'])->middleware('permission:sessions.creer');
     Route::get('/trainers/available-users', [TrainerController::class, 'availableUsers'])->middleware('permission:sessions.consulter');
     // Avant /trainers/{trainer} : « candidates » n'est pas un identifiant.
@@ -235,8 +267,11 @@ Route::middleware(['auth:sanctum', 'single.session', 'inactivity.logout', 'updat
     Route::post('/trainers/{trainer}/link-user', [TrainerController::class, 'linkUser'])->middleware('permission:sessions.modifier');
     Route::get('/trainers', [TrainerController::class, 'index'])->middleware('permission:sessions.consulter');
     // Avant /trainers/{trainer}/stats : sinon « me » serait résolu comme un UUID.
-    Route::get('/trainers/me/stats', [TrainerController::class, 'meStats'])->middleware('permission:sessions.consulter');
-    Route::get('/trainers/{trainer}/stats', [TrainerController::class, 'stats'])->middleware('permission:sessions.consulter');
+    // Accessible à tout compte rattaché à un profil formateur, quel que soit son rôle.
+    Route::get('/trainers/me/stats', [TrainerController::class, 'meStats'])->middleware('cache.response:data,300');
+    Route::get('/trainers/me/realizations', [TrainerRealizationController::class, 'index'])->middleware('trainer');
+    Route::put('/trainers/me/realizations/{execution}', [TrainerRealizationController::class, 'update'])->middleware('trainer');
+    Route::get('/trainers/{trainer}/stats', [TrainerController::class, 'stats'])->middleware('permission:sessions.consulter')->middleware('cache.response:data,300');
     Route::get('/trainers/{trainer}', [TrainerController::class, 'show'])->middleware('permission:sessions.consulter');
     Route::put('/trainers/{trainer}', [TrainerController::class, 'update'])->middleware('permission:sessions.modifier');
     Route::delete('/trainers/{trainer}', [TrainerController::class, 'destroy'])->middleware('permission:sessions.supprimer');
@@ -245,11 +280,14 @@ Route::middleware(['auth:sanctum', 'single.session', 'inactivity.logout', 'updat
     // est un compte client : droit « clients.modifier » (le commercial qui crée les
     // apprenants peut aussi corriger leurs informations).
     Route::put('/learners/{learner}', [LearnerController::class, 'update'])->middleware('permission:clients.modifier');
-    Route::get('/learners/{learner}/stats', [LearnerController::class, 'stats'])->middleware('permission:enrollments.consulter');
+    Route::get('/learners/{learner}/stats', [LearnerController::class, 'stats'])->middleware('permission:enrollments.consulter')->middleware('cache.response:data,300');
 
-    Route::get('/reports/subscriptions', [ReportController::class, 'subscriptions'])->middleware('permission:reports.consulter');
-    Route::get('/reports/customers', [ReportController::class, 'customers'])->middleware('permission:reports.consulter');
-    Route::get('/reports/comparison', [ReportController::class, 'comparison'])->middleware('permission:reports.consulter');
+    Route::get('/reports/subscriptions', [ReportController::class, 'subscriptions'])->middleware('permission:reports.consulter')->middleware('cache.response:data,300');
+    Route::get('/reports/customers', [ReportController::class, 'customers'])->middleware('permission:reports.consulter')->middleware('cache.response:data,300');
+    Route::get('/reports/comparison', [ReportController::class, 'comparison'])->middleware('permission:reports.consulter')->middleware('cache.response:data,300');
+    Route::get('/reports/events', [ReportController::class, 'eventProfitability'])->middleware('permission:reports.consulter')->middleware('cache.response:data,300');
+    Route::get('/training-sessions/{trainingSession}/module-trainers', [CourseModuleController::class, 'sessionTrainers'])->middleware('permission:sessions.consulter');
+    Route::put('/training-sessions/{trainingSession}/module-trainers', [CourseModuleController::class, 'updateSessionTrainers'])->middleware('permission:sessions.modifier');
     Route::get('/training-sessions/{trainingSession}', [TrainingSessionController::class, 'show'])->middleware('permission:sessions.consulter');
     Route::put('/training-sessions/{trainingSession}', [TrainingSessionController::class, 'update'])->middleware('permission:sessions.modifier');
     Route::delete('/training-sessions/{trainingSession}', [TrainingSessionController::class, 'destroy'])->middleware('permission:sessions.supprimer');
@@ -266,6 +304,7 @@ Route::middleware(['auth:sanctum', 'single.session', 'inactivity.logout', 'updat
 
     Route::post('/uploads', [UploadController::class, 'store']);
 
+    Route::get('/clients/cities', [ClientController::class, 'cities'])->middleware('permission:clients.consulter');
     Route::get('/clients/search', [ClientController::class, 'search'])->middleware('permission:clients.consulter');
     Route::get('/clients', [ClientController::class, 'index'])->middleware('permission:clients.consulter');
     Route::post('/clients', [ClientController::class, 'store'])->middleware('permission:clients.creer');
@@ -283,13 +322,13 @@ Route::middleware(['auth:sanctum', 'single.session', 'inactivity.logout', 'updat
 
     Route::get('/commercials/search', [CommercialController::class, 'search'])->middleware('permission:commercials.consulter');
     Route::get('/commercials/available-users', [CommercialController::class, 'availableUsers'])->middleware('permission:commercials.consulter');
-    Route::get('/commercials/ranking', [CommercialController::class, 'ranking'])->middleware('permission:commercials.consulter');
-    Route::get('/commercials/report/options', [CommercialReportController::class, 'options'])->middleware('permission:commercials.reporting');
-    Route::get('/commercials/report', [CommercialReportController::class, 'report'])->middleware('permission:commercials.reporting');
-    Route::get('/commercials/report/detail', [CommercialReportController::class, 'detail'])->middleware('permission:commercials.reporting');
-    Route::get('/sales-tracking', [SalesTrackingController::class, 'index'])->middleware('permission:commercials.reporting');
-    Route::get('/commercials/me/stats', [CommercialController::class, 'meStats']);
-    Route::get('/commercials/{commercial}/stats', [CommercialController::class, 'stats'])->middleware('permission:commercials.consulter');
+    Route::get('/commercials/ranking', [CommercialController::class, 'ranking'])->middleware('permission:commercials.consulter')->middleware('cache.response:data,300');
+    Route::get('/commercials/report/options', [CommercialReportController::class, 'options'])->middleware('permission:commercials.reporting')->middleware('cache.response:data,300');
+    Route::get('/commercials/report', [CommercialReportController::class, 'report'])->middleware('permission:commercials.reporting')->middleware('cache.response:data,300');
+    Route::get('/commercials/report/detail', [CommercialReportController::class, 'detail'])->middleware('permission:commercials.reporting')->middleware('cache.response:data,300');
+    Route::get('/sales-tracking', [SalesTrackingController::class, 'index'])->middleware('permission:commercials.reporting')->middleware('cache.response:data,300');
+    Route::get('/commercials/me/stats', [CommercialController::class, 'meStats'])->middleware('cache.response:data,300');
+    Route::get('/commercials/{commercial}/stats', [CommercialController::class, 'stats'])->middleware('permission:commercials.consulter')->middleware('cache.response:data,300');
     Route::post('/commercials/{commercial}/points', [CommercialController::class, 'adjustPoints'])->middleware('permission:commercials.modifier');
     Route::get('/commercials', [CommercialController::class, 'index'])->middleware('permission:commercials.consulter');
     Route::post('/commercials', [CommercialController::class, 'store'])->middleware('permission:commercials.creer');
@@ -300,8 +339,8 @@ Route::middleware(['auth:sanctum', 'single.session', 'inactivity.logout', 'updat
     Route::get('/employees/search', [CommercialController::class, 'search'])->middleware('permission:employes.consulter')->defaults('intent', 'autocomplete');
     Route::get('/commercials/search', [CommercialController::class, 'search'])->middleware('permission:commercials.consulter')->defaults('intent', 'autocomplete');
     Route::get('/employees/available-users', [CommercialController::class, 'availableUsers'])->middleware('permission:employes.consulter');
-    Route::get('/employees/ranking', [CommercialController::class, 'ranking'])->middleware('permission:employes.consulter');
-    Route::get('/employees/{commercial}/stats', [CommercialController::class, 'stats'])->middleware('permission:employes.consulter');
+    Route::get('/employees/ranking', [CommercialController::class, 'ranking'])->middleware('permission:employes.consulter')->middleware('cache.response:data,300');
+    Route::get('/employees/{commercial}/stats', [CommercialController::class, 'stats'])->middleware('permission:employes.consulter')->middleware('cache.response:data,300');
     Route::post('/employees/{commercial}/points', [CommercialController::class, 'adjustPoints'])->middleware('permission:employes.modifier');
     Route::get('/employees', [CommercialController::class, 'index'])->middleware('permission:employes.consulter');
     Route::post('/employees', [CommercialController::class, 'store'])->middleware('permission:employes.creer');
@@ -366,30 +405,50 @@ Route::middleware(['auth:sanctum', 'single.session', 'inactivity.logout', 'updat
 
     Route::get('/activity-logs', [ActivityLogController::class, 'index'])->middleware('permission:activity-logs.consulter');
 
+    // Centre de sécurité du super-admin (Lot 9 / P6).
+    Route::get('/security/center', SecurityCenterController::class);
+
     Route::get('/settings', [SettingController::class, 'index'])->middleware('permission:settings.modifier');
     Route::put('/settings', [SettingController::class, 'update'])->middleware('permission:settings.modifier');
 
-    Route::get('/stats/overview', [StatsController::class, 'overview'])->middleware('permission:stats.consulter');
-    Route::get('/stats/dashboard', [StatsController::class, 'overview'])->middleware('permission:stats.consulter');
-    Route::get('/stats/group', [StatsController::class, 'group'])->middleware('permission:stats.consulter');
-    Route::get('/stats/training-group', [StatsController::class, 'trainingGroup'])->middleware('permission:stats.consulter');
-    Route::get('/stats/country/{country}', [StatsController::class, 'country'])->middleware('permission:stats.consulter');
-    Route::get('/dashboard', [DashboardController::class, '__invoke'])->middleware('permission:stats.consulter');
-    Route::get('/stats/agency/{agency}', [StatsController::class, 'agency'])->middleware('permission:stats.consulter');
-    Route::get('/stats/monthly-revenue', [StatsController::class, 'monthlyRevenue'])->middleware('permission:stats.consulter');
-    Route::get('/stats/top-commercials', [StatsController::class, 'topCommercials'])->middleware('permission:stats.consulter');
-    Route::get('/stats/sales-by-category', [StatsController::class, 'salesByCategory'])->middleware('permission:stats.consulter');
-    Route::get('/stats/payment-methods', [StatsController::class, 'paymentMethods'])->middleware('permission:stats.consulter');
-    Route::get('/stats/top-products', [StatsController::class, 'topProducts'])->middleware('permission:stats.consulter');
-    Route::get('/stats/top-agencies', [StatsController::class, 'topAgencies'])->middleware('permission:stats.consulter');
+    Route::get('/stats/overview', [StatsController::class, 'overview'])->middleware('permission:stats.consulter')->middleware('cache.response:data,300');
+    Route::get('/stats/dashboard', [StatsController::class, 'overview'])->middleware('permission:stats.consulter')->middleware('cache.response:data,300');
+    Route::get('/stats/group', [StatsController::class, 'group'])->middleware('permission:stats.consulter')->middleware('cache.response:data,300');
+    Route::get('/stats/training-group', [StatsController::class, 'trainingGroup'])->middleware('permission:stats.consulter')->middleware('cache.response:data,300');
+    Route::get('/stats/country/{country}', [StatsController::class, 'country'])->middleware('permission:stats.consulter')->middleware('cache.response:data,300');
+    Route::get('/dashboard', [DashboardController::class, '__invoke'])->middleware('permission:stats.consulter')->middleware('cache.response:data,300');
+    Route::get('/stats/agency/{agency}', [StatsController::class, 'agency'])->middleware('permission:stats.consulter')->middleware('cache.response:data,300');
+    Route::get('/stats/monthly-revenue', [StatsController::class, 'monthlyRevenue'])->middleware('permission:stats.consulter')->middleware('cache.response:data,300');
+    Route::get('/stats/top-commercials', [StatsController::class, 'topCommercials'])->middleware('permission:stats.consulter')->middleware('cache.response:data,300');
+    Route::get('/stats/sales-by-category', [StatsController::class, 'salesByCategory'])->middleware('permission:stats.consulter')->middleware('cache.response:data,300');
+    Route::get('/stats/payment-methods', [StatsController::class, 'paymentMethods'])->middleware('permission:stats.consulter')->middleware('cache.response:data,300');
+    Route::get('/stats/top-products', [StatsController::class, 'topProducts'])->middleware('permission:stats.consulter')->middleware('cache.response:data,300');
+    Route::get('/stats/top-agencies', [StatsController::class, 'topAgencies'])->middleware('permission:stats.consulter')->middleware('cache.response:data,300');
 
+    // Synthèse financière unique (T1.7) : 7 indicateurs + contrôle CA.
+    Route::get('/metrics/summary', [MetricsController::class, 'summary'])->middleware('permission:stats.consulter');
+    Route::get('/metrics/breakdown', [MetricsController::class, 'breakdown'])->middleware('permission:stats.consulter');
+    Route::get('/metrics/details', [MetricsController::class, 'details'])->middleware('permission:stats.consulter');
+
+    Route::get('/payment-methods', [TreasuryController::class, 'paymentMethods']);
+    Route::post('/treasury/accounts', [TreasuryController::class, 'storeAccount'])->middleware('permission:tresories.modifier');
+    Route::put('/treasury/accounts/{account}', [TreasuryController::class, 'updateAccount'])->middleware('permission:tresories.modifier');
     Route::get('/treasury/accounts', [TreasuryController::class, 'indexAccounts'])->middleware('permission:tresories.consulter');
     Route::get('/treasury/accounts/{account}', [TreasuryController::class, 'showAccount'])->middleware('permission:tresories.consulter');
     Route::get('/treasury/transactions', [TreasuryController::class, 'indexTransactions'])->middleware('permission:tresories.consulter');
     Route::post('/treasury/transfer', [TreasuryController::class, 'transfer'])->middleware('permission:tresories.modifier');
 
-    Route::get('/bilans/period', [BilanController::class, 'period'])->middleware('permission:bilans.consulter');
-    Route::get('/bilans', [BilanController::class, 'dailyBilan'])->middleware('permission:bilans.consulter');
+    Route::get('/treasury/closings', [CashClosingController::class, 'index'])->middleware('permission:tresories.consulter');
+    Route::get('/treasury/closings/day', [CashClosingController::class, 'day'])->middleware('permission:tresories.consulter');
+    Route::post('/treasury/closings', [CashClosingController::class, 'store'])->middleware('permission:tresories.modifier');
+    Route::post('/treasury/closings/close-all', [CashClosingController::class, 'closeAll'])->middleware('permission:tresories.modifier');
+    Route::post('/treasury/closings/reopen-all', [CashClosingController::class, 'reopenAll'])->middleware('permission:tresories.modifier');
+    Route::post('/treasury/accounts/{account}/reopen', [CashClosingController::class, 'reopen'])->middleware('permission:tresories.modifier');
+    // Validation des clôtures retirée (11/11) : la caissière clôture simplement.
+    // Route::post('/treasury/closings/{closing}/validate', [CashClosingController::class, 'validateClosing'])->middleware('permission:tresories.modifier');
+
+    Route::get('/bilans/period', [BilanController::class, 'period'])->middleware('permission:bilans.consulter')->middleware('cache.response:data,300');
+    Route::get('/bilans', [BilanController::class, 'dailyBilan'])->middleware('permission:bilans.consulter')->middleware('cache.response:data,300');
 
     Route::get('/subscription-packs', [SubscriptionController::class, 'packsIndex'])->middleware('permission:abonnements.consulter');
     Route::post('/subscription-packs', [SubscriptionController::class, 'packsStore'])->middleware('permission:abonnements.creer');
@@ -422,19 +481,23 @@ Route::middleware(['auth:sanctum', 'single.session', 'inactivity.logout', 'updat
     Route::post('/departments/{department}/users', [UserAssignmentController::class, 'assignUserToDepartment']);
     Route::delete('/departments/{department}/users/{user}', [UserAssignmentController::class, 'removeUserFromDepartment']);
     Route::get('/users/username-suggestion', [UserController::class, 'suggestUsername']);
+    // P15 : liste des vendeurs (tout le staff sauf super-admin), sans filtre d'agence.
+    Route::get('/users/sellers', [UserController::class, 'sellers']);
+    // Fiche d'un utilisateur : ventes, factures, commissions (retour du 03/12).
+    Route::get('/users/{user}/overview', [UserController::class, 'overview'])->middleware('permission:users.consulter');
     Route::apiResource('users', UserController::class)->only(['index', 'store', 'show', 'update', 'destroy']);
 
     Route::get('/users/{user}/role', [UserRoleController::class, 'show']);
     Route::put('/users/{user}/role', [UserRoleController::class, 'update']);
     Route::post('/users/{user}/reset-password', [UserController::class, 'resetPassword']);
 
-    Route::get('/roles', [RoleController::class, 'index']);
+    Route::get('/roles', [RoleController::class, 'index'])->middleware('cache.response:reference,3600');
     Route::post('/roles', [RoleController::class, 'store']);
     Route::put('/roles/{role}', [RoleController::class, 'update']);
     Route::delete('/roles/{role}', [RoleController::class, 'destroy']);
     Route::put('/roles/{role}/permissions', [RoleController::class, 'syncPermissions']);
 
-    Route::get('/permissions', [PermissionController::class, 'index']);
+    Route::get('/permissions', [PermissionController::class, 'index'])->middleware('cache.response:reference,3600');
 
     // === Sprint 3 : Dépenses ===
     Route::get('/expenses', [ExpenseController::class, 'index'])->middleware('permission:depenses.consulter');
@@ -442,12 +505,37 @@ Route::middleware(['auth:sanctum', 'single.session', 'inactivity.logout', 'updat
     Route::get('/expenses/{expense}', [ExpenseController::class, 'show'])->middleware('permission:depenses.consulter');
     Route::put('/expenses/{expense}', [ExpenseController::class, 'update'])->middleware('permission:depenses.modifier');
     Route::delete('/expenses/{expense}', [ExpenseController::class, 'destroy'])->middleware('permission:depenses.supprimer');
-    Route::post('/expenses/{expense}/submit', [ExpenseController::class, 'submit'])->middleware('permission:depenses.modifier');
+    Route::post('/expenses/{expense}/justification', [ExpenseController::class, 'uploadJustification'])->middleware('permission:depenses.consulter');
+    // Créer suffit pour soumettre : la caissière n'a que depenses.creer, et le
+    // circuit veut qu'elle soumette la sortie qu'elle vient de saisir (N20).
+    Route::post('/expenses/{expense}/submit', [ExpenseController::class, 'submit'])->middleware('permission:depenses.creer');
     Route::post('/expenses/{expense}/approve', [ExpenseController::class, 'approve'])->middleware('permission:depenses.valider');
     Route::post('/expenses/{expense}/reject', [ExpenseController::class, 'reject'])->middleware('permission:depenses.valider');
     Route::post('/expenses/{expense}/pay', [ExpenseController::class, 'pay'])->middleware('permission:depenses.encaisser');
     Route::post('/expenses/{expense}/close', [ExpenseController::class, 'close'])->middleware('permission:depenses.modifier');
     Route::post('/expenses/{expense}/reopen', [ExpenseController::class, 'reopen'])->middleware('permission:depenses.modifier');
+    Route::post('/expenses/{expense}/cancel', [ExpenseController::class, 'cancel'])->middleware('permission:depenses.supprimer');
+
+    // === Entrées d'argent hors facture (même circuit que les sorties) ===
+    Route::get('/incomes', [IncomeController::class, 'index'])->middleware('permission:entrees.consulter');
+    Route::post('/incomes', [IncomeController::class, 'store'])->middleware('permission:entrees.creer');
+    Route::get('/incomes/{income}', [IncomeController::class, 'show'])->middleware('permission:entrees.consulter');
+    Route::put('/incomes/{income}', [IncomeController::class, 'update'])->middleware('permission:entrees.modifier');
+    Route::delete('/incomes/{income}', [IncomeController::class, 'destroy'])->middleware('permission:entrees.supprimer');
+    Route::post('/incomes/{income}/justification', [IncomeController::class, 'uploadJustification'])->middleware('permission:entrees.consulter');
+    Route::post('/incomes/{income}/submit', [IncomeController::class, 'submit'])->middleware('permission:entrees.creer');
+    Route::post('/incomes/{income}/approve', [IncomeController::class, 'approve'])->middleware('permission:entrees.valider');
+    Route::post('/incomes/{income}/reject', [IncomeController::class, 'reject'])->middleware('permission:entrees.valider');
+    Route::post('/incomes/{income}/receive', [IncomeController::class, 'receive'])->middleware('permission:entrees.encaisser');
+    Route::post('/incomes/{income}/close', [IncomeController::class, 'close'])->middleware('permission:entrees.modifier');
+    Route::post('/incomes/{income}/reopen', [IncomeController::class, 'reopen'])->middleware('permission:entrees.modifier');
+    Route::post('/incomes/{income}/cancel', [IncomeController::class, 'cancel'])->middleware('permission:entrees.supprimer');
+
+    // === T3.8-T3.11 : Publicité Pekegno (campagnes locales et nationales) ===
+    Route::get('/ad-campaigns', [AdCampaignController::class, 'index'])->middleware('permission:depenses.consulter');
+    Route::post('/ad-campaigns', [AdCampaignController::class, 'store'])->middleware('permission:depenses.creer');
+    Route::put('/ad-campaigns/{adCampaign}', [AdCampaignController::class, 'update'])->middleware('permission:depenses.modifier');
+    Route::delete('/ad-campaigns/{adCampaign}', [AdCampaignController::class, 'destroy'])->middleware('permission:depenses.supprimer');
 
     // === Sprint 3 : Commissions ===
     Route::get('/commission-rules', [CommissionController::class, 'indexRules'])->middleware('permission:commissions.consulter');
@@ -466,7 +554,7 @@ Route::middleware(['auth:sanctum', 'single.session', 'inactivity.logout', 'updat
     Route::post('/commissions/entries/{entry}/pay', [CommissionController::class, 'payEntry'])->middleware('permission:commissions.valider,commissions.encaisser');
     Route::post('/commissions/entries/{entry}/cancel', [CommissionController::class, 'cancelEntry'])->middleware('permission:commissions.valider');
     Route::post('/commissions/seller-profiles/{sellerProfile}/recalculate', [CommissionController::class, 'recalculateSeller'])->middleware('permission:commissions.valider');
-    Route::get('/commission-payments/summary', [CommissionController::class, 'summary'])->middleware('permission:commissions.consulter');
+    Route::get('/commission-payments/summary', [CommissionController::class, 'summary'])->middleware('permission:commissions.consulter')->middleware('cache.response:data,300');
     Route::post('/commission-payments', [CommissionController::class, 'storePayment'])->middleware('permission:commissions.valider,commissions.encaisser');
 
     // === Sprint 4 : CRM — Entreprises ===
@@ -496,6 +584,7 @@ Route::middleware(['auth:sanctum', 'single.session', 'inactivity.logout', 'updat
     Route::delete('/activities/{activity}', [ActivityController::class, 'destroy'])->middleware('permission:activites.supprimer');
 
     // === Sprint 5 : Présences ===
+    Route::get('/attendances/seances', [AttendanceController::class, 'seances'])->middleware('permission:presences.consulter');
     Route::get('/training-sessions/{session}/attendances', [AttendanceController::class, 'index'])->middleware('permission:presences.consulter');
     // presences.modifier OU formateur de la session (vérifié dans le contrôleur) :
     // un commercial / community manager lié à un profil formateur pointe ses sessions.
@@ -506,6 +595,21 @@ Route::middleware(['auth:sanctum', 'single.session', 'inactivity.logout', 'updat
     Route::post('/certificates', [CertificateController::class, 'store'])->middleware('permission:certificats.creer');
     Route::get('/certificates/{certificate}', [CertificateController::class, 'show'])->middleware('permission:certificats.consulter');
     Route::post('/certificates/{certificate}/revoke', [CertificateController::class, 'revoke'])->middleware('permission:certificats.modifier');
+    Route::get('/certificates/{certificate}/pdf', [CertificateController::class, 'pdf'])->middleware('permission:certificats.consulter');
+    // Admissions d'une session (formateur de la session ou responsable, vérifié dans le contrôleur).
+    Route::get('/training-sessions/{session}/admissions', [SessionAdmissionController::class, 'index'])->middleware('permission:presences.consulter');
+    Route::put('/training-sessions/{session}/admissions', [SessionAdmissionController::class, 'update'])->middleware('permission:presences.consulter');
+    Route::post('/training-sessions/{session}/certificates', [SessionAdmissionController::class, 'issue'])->middleware('permission:certificats.creer');
+    Route::get('/training-sessions/{session}/certificates/pdf', [SessionAdmissionController::class, 'pdf'])->middleware('permission:certificats.consulter');
+
+    // Retours de validation des sessions d'une formation (observations et notes 1–5).
+    Route::get('/courses/{course}/session-feedback', [SessionFeedbackController::class, 'index'])->middleware('permission:presences.consulter');
+
+    // Examens QCM d'une formation (académie).
+    Route::get('/courses/{course}/exams', [ExamController::class, 'index'])->middleware('permission:examens.consulter');
+    Route::post('/courses/{course}/exams', [ExamController::class, 'store'])->middleware('permission:examens.creer');
+    Route::put('/exams/{exam}', [ExamController::class, 'update'])->middleware('permission:examens.creer');
+    Route::post('/exams/{exam}/publish', [ExamController::class, 'publish'])->middleware('permission:examens.creer');
 
     // === Sprint 5 : Contrats ===
     // === Agency — Catégories (D2) ===
@@ -538,7 +642,7 @@ Route::middleware(['auth:sanctum', 'single.session', 'inactivity.logout', 'updat
     Route::get('/prestations', [PrestationController::class, 'index'])->middleware('permission:prestations.consulter');
     Route::get('/prestations/tracking', [PrestationController::class, 'tracking'])->middleware('permission:prestations.consulter');
     Route::get('/prestations/tracking/export', [PrestationController::class, 'exportTracking'])->middleware('permission:prestations.exporter');
-    Route::get('/prestations/reviews/summary', [PrestationReviewController::class, 'aggregate'])->middleware('permission:prestations.consulter');
+    Route::get('/prestations/reviews/summary', [PrestationReviewController::class, 'aggregate'])->middleware('permission:prestations.consulter')->middleware('cache.response:data,300');
     Route::get('/prestation-actions/board', [PrestationActionController::class, 'board'])->middleware('permission:prestation-actions.consulter');
     Route::post('/prestations', [PrestationController::class, 'store'])->middleware('permission:prestations.creer');
     Route::get('/prestations/{prestation}', [PrestationController::class, 'show'])->middleware('permission:prestations.consulter');
@@ -572,15 +676,15 @@ Route::middleware(['auth:sanctum', 'single.session', 'inactivity.logout', 'updat
 
     // === Agency — Notes 5★ (lecture seule staff, D5) ===
     Route::get('/prestations/{prestation}/reviews', [PrestationReviewController::class, 'index'])->middleware('permission:prestations.consulter');
-    Route::get('/prestations/{prestation}/reviews/summary', [PrestationReviewController::class, 'summary'])->middleware('permission:prestations.consulter');
+    Route::get('/prestations/{prestation}/reviews/summary', [PrestationReviewController::class, 'summary'])->middleware('permission:prestations.consulter')->middleware('cache.response:data,300');
 
     // === Agency — Équipe client ===
-    Route::get('/client-team-roles', [ClientTeamController::class, 'roles'])->middleware('permission:equipe-client.consulter');
+    Route::get('/client-team-roles', [ClientTeamController::class, 'roles'])->middleware('permission:equipe-client.consulter')->middleware('cache.response:reference,3600');
     Route::post('/client-team-roles', [ClientTeamController::class, 'storeRole'])->middleware('permission:equipe-client.gerer');
     Route::post('/client-team-roles/defaults', [ClientTeamController::class, 'seedDefaultRoles'])->middleware('permission:equipe-client.gerer');
     Route::put('/client-team-roles/{role}', [ClientTeamController::class, 'updateRole'])->middleware('permission:equipe-client.gerer');
     Route::delete('/client-team-roles/{role}', [ClientTeamController::class, 'destroyRole'])->middleware('permission:equipe-client.gerer');
-    Route::get('/client-team', [ClientTeamController::class, 'overview'])->middleware('permission:equipe-client.consulter');
+    Route::get('/client-team', [ClientTeamController::class, 'overview'])->middleware('permission:equipe-client.consulter')->middleware('cache.response:data,300');
     Route::get('/prestations/{prestation}/team', [ClientTeamController::class, 'members'])->middleware('permission:equipe-client.consulter');
     Route::post('/prestations/{prestation}/team', [ClientTeamController::class, 'storeMember'])->middleware('permission:equipe-client.gerer');
     Route::put('/prestation-team-members/{member}', [ClientTeamController::class, 'updateMember'])->middleware('permission:equipe-client.gerer');
@@ -598,7 +702,7 @@ Route::middleware(['auth:sanctum', 'single.session', 'inactivity.logout', 'updat
     Route::get('/team/missions', [ClientTeamController::class, 'missions']);
 
     // === Agency — Rapports, notifications, réglages ===
-    Route::get('/reports/agency', AgencyReportController::class)->middleware('permission:reports.consulter,prestations.consulter');
+    Route::get('/reports/agency', AgencyReportController::class)->middleware('permission:reports.consulter,prestations.consulter')->middleware('cache.response:data,300');
     Route::get('/agency-notifications', [AgencyNotificationController::class, 'index']);
     Route::post('/agency-notifications/read-all', [AgencyNotificationController::class, 'markAllRead']);
     Route::post('/agency-notifications/{notification}/read', [AgencyNotificationController::class, 'markRead']);

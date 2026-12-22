@@ -78,7 +78,10 @@ class FormationEnrollmentController extends Controller
             'training_session_id' => 'nullable|exists:training_sessions,id',
             'amount_paid' => 'nullable|numeric|min:0',
             'notes' => 'nullable|string',
-            'payment_type' => 'nullable|string|in:cash,om,momo,mobile,wave',
+            // P9 : mode de paiement obligatoire dès qu'un montant est encaissé.
+            'payment_type' => [\Illuminate\Validation\Rule::requiredIf(fn () => (float) $request->input('amount_paid', 0) > 0), 'nullable', 'string', \App\Support\PaymentMethods::rule()],
+            // P11 : numéro de transaction obligatoire en mobile money dès qu'un montant est encaissé.
+            'transaction_reference' => \App\Support\TransactionReference::rules(fn () => $request->input('payment_type'), fn () => (float) $request->input('amount_paid', 0) > 0),
             'discount_type' => 'nullable|required_with:discount_value|in:amount,percent',
             'discount_value' => 'nullable|required_with:discount_type|numeric|min:0',
             'proof_file' => ['nullable', 'file', 'image', 'mimes:jpeg,png,gif,webp', 'max:5120'],
@@ -193,6 +196,7 @@ class FormationEnrollmentController extends Controller
                     $validated['payment_type'] ?? 'cash',
                     $amountPaid < (float) $invoice->total_amount,
                     $request->user()->id,
+                    reference: $validated['transaction_reference'] ?? null,
                 );
             }
 
@@ -288,6 +292,17 @@ class FormationEnrollmentController extends Controller
                     $invoice->update(['cancelled_at' => now()]);
                     $invoice->refreshStatus();
                     $invoice->save();
+                    // Paiements, recettes comptables et commissions annulés avec la facture.
+                    app(\App\Services\InvoiceCancellationService::class)->reverseFinancials($invoice, auth()->id());
+
+                    // B8 : la facture quittait la liste sans aucune trace au journal.
+                    $this->logger->log(
+                        'cancelled',
+                        'invoice',
+                        $invoice->id,
+                        "Facture {$invoice->number} annulée avec la suppression de l'inscription",
+                        agencyId: $invoice->agency_id,
+                    );
                 }
             }
         });
@@ -512,8 +527,11 @@ class FormationEnrollmentController extends Controller
                 'invoice_id' => $invoice->id,
                 'submitted_by' => $request->user()->id,
                 'payment_method' => $validated['payment_type'] ?? 'cash',
+                'reference' => $validated['transaction_reference'] ?? null,
                 'file_path' => $path,
-                'status' => PaymentProof::STATUS_PENDING,
+                'status' => $needsValidation ? PaymentProof::STATUS_PENDING : PaymentProof::STATUS_ACCEPTED,
+                'reviewed_by' => $needsValidation ? null : $request->user()->id,
+                'reviewed_at' => $needsValidation ? null : now(),
             ]);
         }
 

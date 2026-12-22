@@ -36,6 +36,7 @@ class Invoice extends Model
         'seller_user_id',
         'created_by',
         'invoice_date',
+        'due_date',
         'payment_type',
         'payer_phone',
         'total_amount',
@@ -55,12 +56,15 @@ class Invoice extends Model
         'cancelled_at',
     ];
 
-    protected $appends = ['balance_due', 'vat_amount', 'agency_snapshot', 'client_label', 'currency_code'];
+    // `is_cancelled` : le front distingue « annulée » de « rejetée » et masque le
+    // bloc « Validée par … » ; sans lui, l'API ne renvoyait que `status`.
+    protected $appends = ['balance_due', 'vat_amount', 'agency_snapshot', 'client_label', 'currency_code', 'is_cancelled'];
 
     protected function casts(): array
     {
         return [
             'invoice_date' => 'datetime',
+            'due_date' => 'date',
             'cancelled_at' => 'datetime',
             'client_was_created' => 'boolean',
             'validated_at' => 'datetime',
@@ -123,6 +127,18 @@ class Invoice extends Model
     {
         return $this->hasMany(CommissionPayment::class);
     }
+
+    /**
+     * P23 (retour du 01/12) : un paiement (preuve) attend la validation de la
+     * caissière. Tant que c'est le cas, aucun autre paiement n'est accepté sur
+     * la vente : sinon le même montant peut être encaissé deux fois.
+     */
+    public function hasPendingPayment(): bool
+    {
+        return $this->paymentProofs()->where('status', PaymentProof::STATUS_PENDING)->exists();
+    }
+
+    public const PENDING_PAYMENT_MESSAGE = 'Un paiement de cette vente attend déjà la validation de la caissière : il doit être validé ou rejeté avant d\'en enregistrer un autre.';
 
     public function paymentProofs(): HasMany
     {

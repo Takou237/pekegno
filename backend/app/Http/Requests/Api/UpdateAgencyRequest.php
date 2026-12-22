@@ -24,6 +24,9 @@ class UpdateAgencyRequest extends FormRequest
             'address' => ['sometimes', 'nullable', 'string'],
             'phone' => ['sometimes', 'nullable', 'string', 'max:50'],
             'email' => ['sometimes', 'nullable', 'email', 'max:255'],
+            // P10 : cachet et signature (PNG sans fond) imprimés sur les factures.
+            'stamp_url' => ['sometimes', 'nullable', 'string', 'max:500'],
+            'signature_url' => ['sometimes', 'nullable', 'string', 'max:500'],
             'activities' => ['sometimes', 'array'],
             'activities.*.type' => ['required', 'string', 'in:agency,academy'],
             'activities.*.is_active' => ['sometimes', 'boolean'],

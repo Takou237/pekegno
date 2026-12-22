@@ -13,7 +13,8 @@ import { actsAsCommercial } from '@/utils/commercialRoles';
  * - responsable-agence → son agence (point d'entrée = l'agence)
  * - responsable-departement → son département (point d'entrée = le département)
  * - caissier → tableau de bord caisse (Caisse du jour)
- * - commercial, community-manager → tableau de bord commercial
+ * - commercial, community-manager → tableau de bord commercial (le community
+ *   manager est un employé qui vend, et garde son suivi de prestations)
  * - formateur → tableau de bord formateur
  * - autres → tableau de bord global
  */
@@ -38,8 +39,8 @@ export function HomeRedirect() {
     return <DepartmentHomeRedirect />;
   }
 
-  // Directeur général rattaché à un pays : son espace est ce pays.
-  if (role === 'direction-generale' && user?.country_id) {
+  // Directeur : son espace est le pays qui lui est attribué.
+  if (role === 'directeur' && user?.country_id) {
     return <Navigate to={`/countries/${user.country_id}`} replace />;
   }
 

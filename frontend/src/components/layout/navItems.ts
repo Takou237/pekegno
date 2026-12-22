@@ -26,12 +26,12 @@ import {
   ClipboardCheck,
   Undo2,
   Warehouse,
-  Landmark,
+  Megaphone,
   Coins,
-  CircleDollarSign,
   DollarSign,
   ScrollText,
   Settings,
+  ShieldCheck,
   Target,
   TrendingUp,
 } from 'lucide-react';
@@ -41,7 +41,7 @@ import { canValidateInvoices } from '@/utils/invoicePermissions';
 import { homeSpace, isGroupLevelPath } from '@/utils/userScope';
 import { actsAsCommercial } from '@/utils/commercialRoles';
 
-export const ADMIN_ROLES = ['super-admin', 'direction-generale'];
+export const ADMIN_ROLES = ['super-admin', 'direction-generale', 'directeur'];
 
 type TranslateFn = ReturnType<typeof useTranslation>['t'];
 
@@ -74,7 +74,7 @@ function myProfileItem(t: TranslateFn): NavItem {
   return { to: '/profile', label: t('nav.myProfile'), icon: UserRound, end: false };
 }
 
-export const INVOICES_ROLES = new Set(['super-admin', 'direction-generale', 'responsable-agence', 'responsable-departement', 'comptable']);
+export const INVOICES_ROLES = new Set(['super-admin', 'direction-generale', 'directeur', 'responsable-agence', 'responsable-departement', 'comptable']);
 
 // « Factures » ne doit pas rester actif sur la page des validations (/invoices/payment-proofs),
 // sinon il serait surligné en même temps que « Paiements à valider ».
@@ -91,9 +91,32 @@ function paymentProofsItem(t: TranslateFn): NavItem {
   return { to: '/invoices/payment-proofs', label: t('nav.paymentProofs'), icon: Receipt, end: false };
 }
 
+/** T3.8-T3.11 — publicité Pekegno : campagnes locales et nationales. */
+function adCampaignsItem(t: TranslateFn): NavItem {
+  return { to: '/ad-campaigns', label: t('nav.adCampaigns'), icon: Megaphone, end: false };
+}
+
+/** T2.11 — caisses du jour : soldes, clôture et validation. */
+function cashClosingsItem(t: TranslateFn): NavItem {
+  return { to: '/treasury/closings', label: t('nav.cashClosings'), icon: ClipboardCheck, end: false };
+}
+
 /** Suivi personnel : prestations et actions liées au connecté (tous les rôles). */
 function trackingItem(t: TranslateFn): NavItem {
   return { to: '/team/tracking', label: t('agencyDept.team.myMissions'), icon: UserCheck, end: true };
+}
+
+/** Espace formateur, accessible à tout compte rattaché à un profil Trainer. */
+function trainerItems(t: TranslateFn): NavItem[] {
+  return [
+    { to: '/formateur', label: t('nav.dashboard'), icon: LayoutDashboard, end: true },
+    { to: '/formateur/formations', label: t('nav.courses'), icon: BookOpen, end: false },
+    { to: '/formateur/apprenants', label: t('nav.learners'), icon: UserCheck, end: false },
+    { to: '/formateur/sessions', label: t('nav.sessions'), icon: CalendarDays, end: false },
+    { to: '/formateur/planning', label: t('nav.planning'), icon: CalendarCheck, end: false },
+    { to: '/formateur/presences', label: t('nav.presences'), icon: ClipboardCheck, end: false },
+    { to: '/formateur/realisations', label: t('nav.realizations'), icon: ClipboardList, end: false },
+  ];
 }
 
 export function getMainItems(t: TranslateFn, roleName: string | null | undefined, agencyId?: string, unpaidBadge?: number, departmentId?: string): NavItem[] {
@@ -122,7 +145,7 @@ export function getMainItems(t: TranslateFn, roleName: string | null | undefined
 
   if (ADMIN_ROLES.includes(roleName ?? '')) {
     // Super-admin : pas de « Mon suivi » (/team/tracking) dans le menu.
-    const tracking = roleName === 'super-admin' ? [] : [trackingItem(t)];
+    const tracking = roleName === 'super-admin' || roleName === 'direction-generale' ? [] : [trackingItem(t)];
     return [
       { to: '/', label: t('nav.dashboard'), icon: LayoutDashboard, end: true },
       ...tracking,
@@ -131,6 +154,10 @@ export function getMainItems(t: TranslateFn, roleName: string | null | undefined
       { to: '/academy', label: t('nav.statAca'), icon: GraduationCap, end: false },
       { to: '/accounting', label: t('nav.accounting'), icon: Calculator, end: false },
       { to: '/bilans', label: t('nav.bilans'), icon: FileText, end: false },
+      adCampaignsItem(t),
+      cashClosingsItem(t),
+      // Dépenses (agences et Administration du pays) : circuit demande →
+      // validation → paiement, justificatif, événement.
       invoiceItem(t),
       { to: '/contracts', label: t('nav.contracts'), icon: FileText, end: false },
       ...(canValidateInvoices(roleName)
@@ -141,9 +168,15 @@ export function getMainItems(t: TranslateFn, roleName: string | null | undefined
       { to: '/invoices/receivables', label: t('nav.receivables'), icon: DollarSign, end: false },
       { to: '/reports/customers', label: t('nav.customersReport'), icon: Users, end: false },
       { to: '/reports/comparison', label: t('nav.comparisonReport'), icon: BarChart3, end: false },
+      { to: '/reports/events', label: t('nav.eventsReport'), icon: Coins, end: false },
       monthlyReportItem(t),
       salesTrackingItem(t),
+      // CRM : pipeline des opportunités de tous les commerciaux.
+      { to: '/opportunities', label: t('nav.opportunities'), icon: Target, end: false },
       { to: '/audit', label: t('nav.audit'), icon: FileText, end: false },
+      ...(roleName === 'super-admin'
+        ? [{ to: '/security', label: t('nav.security'), icon: ShieldCheck, end: false }]
+        : []),
       // Paramètres du groupe : même page que celle du pays (onglets général,
       // catégories comptabilité/services, utilisateurs, privilèges). La page et
       // sa route /settings existent déjà — l'entrée manquait juste au menu.
@@ -163,14 +196,15 @@ export function getMainItems(t: TranslateFn, roleName: string | null | undefined
         : []),
       catalogItem(t),
       { to: '/invoices/receivables', label: t('nav.receivables'), icon: DollarSign, end: false },
-      { to: '/treasury', label: t('nav.treasury'), icon: Landmark, end: false },
-      { to: '/expenses', label: t('nav.expenses'), icon: CircleDollarSign, end: false },
+      cashClosingsItem(t),
+      adCampaignsItem(t),
       { to: '/commissions/rules', label: t('nav.commissionRules'), icon: ScrollText, end: false },
       { to: '/opportunities', label: t('nav.opportunities'), icon: Target, end: false },
       { to: '/companies', label: t('nav.companies'), icon: Building2, end: false },
       { to: '/reports/subscriptions', label: t('nav.subscriptionsReport'), icon: CalendarCheck, end: false },
       { to: '/reports/customers', label: t('nav.customersReport'), icon: Users, end: false },
       { to: '/reports/comparison', label: t('nav.comparisonReport'), icon: BarChart3, end: false },
+      { to: '/reports/events', label: t('nav.eventsReport'), icon: Coins, end: false },
       { to: '/commercials/report', label: t('nav.commercialReport'), icon: BarChart3, end: false },
       monthlyReportItem(t),
     ];
@@ -199,53 +233,42 @@ export function getMainItems(t: TranslateFn, roleName: string | null | undefined
       // Comptabilité de son agence : mêmes actions que l'admin (le backend
       // restreint déjà au périmètre des agences du caissier).
       { to: '/accounting', label: t('nav.accounting'), icon: Calculator, end: false },
+      cashClosingsItem(t),
       { to: '/caissier/commissions', label: t('nav.commissions'), icon: Coins, end: false },
       catalogItem(t),
     ];
   }
 
   if (roleName === 'comptable') {
+    // Comptable : la finance seulement (pas de suivi commercial, CRM ni catalogue).
     return [
       { to: '/', label: t('nav.dashboard'), icon: LayoutDashboard, end: true },
-      trackingItem(t),
-      { to: '/clients', label: t('nav.clients'), icon: Contact, end: false },
-      { to: '/commercials', label: t('nav.commercials'), icon: Briefcase, end: false },
-      invoiceItem(t, unpaidBadge),
-      { to: '/treasury', label: t('nav.treasury'), icon: Landmark, end: false },
-      { to: '/expenses', label: t('nav.expenses'), icon: CircleDollarSign, end: false },
-      { to: '/commissions/rules', label: t('nav.commissionRules'), icon: ScrollText, end: false },
-      { to: '/commissions/entries', label: t('nav.commissionEntries'), icon: ScrollText, end: false },
       { to: '/accounting', label: t('nav.accounting'), icon: Calculator, end: false },
       { to: '/bilans', label: t('nav.bilans'), icon: BarChart3, end: false },
-      { to: '/subscriptions', label: t('nav.subscriptions'), icon: CalendarCheck, end: false },
-      { to: '/reports/subscriptions', label: t('nav.subscriptionsReport'), icon: CalendarCheck, end: false },
-      { to: '/reports/customers', label: t('nav.customersReport'), icon: Users, end: false },
-      { to: '/reports/comparison', label: t('nav.comparisonReport'), icon: BarChart3, end: false },
-      { to: '/commercials/report', label: t('nav.commercialReport'), icon: BarChart3, end: false },
+      cashClosingsItem(t),
+      invoiceItem(t, unpaidBadge),
+      { to: '/invoices/receivables', label: t('nav.receivables'), icon: DollarSign, end: false },
+      { to: '/commissions/entries', label: t('nav.commissionEntries'), icon: ScrollText, end: false },
+      { to: '/commissions/rules', label: t('nav.commissionRules'), icon: ScrollText, end: false },
       monthlyReportItem(t),
-      { to: '/companies', label: t('nav.companies'), icon: Building2, end: false },
-      { to: '/opportunities', label: t('nav.opportunities'), icon: Target, end: false },
-      catalogItem(t),
     ];
   }
 
-  // Le community-manager a le même menu que le commercial (« Mon suivi » inclus),
-  // sans Prospects, Commissions, Rapport mensuel ni Suivi des ventes.
+
+  // Commercial et community-manager : le community manager est un employé qui
+  // vend comme les autres (même menu), en plus du suivi de ses prestations.
   if (actsAsCommercial(roleName)) {
-    const isCommunityManager = roleName === 'community-manager';
     return [
       ...baseItems,
       trackingItem(t),
-      ...(isCommunityManager ? [] : [{ to: '/prospects', label: t('nav.prospects'), icon: Target, end: false }]),
+      { to: '/prospects', label: t('nav.prospects'), icon: Target, end: false },
+      // CRM (MVP §4) : pipeline Nouveau → Gagné / Perdu, avec relances.
+      { to: '/opportunities', label: t('nav.opportunities'), icon: Target, end: false },
       // Commercial : menu Factures SANS pastille rouge (pas de badge impayés).
       invoiceItem(t),
-      ...(isCommunityManager
-        ? []
-        : [
-            { to: '/commercial/commissions', label: t('nav.commissions'), icon: Coins, end: false },
-            monthlyReportItem(t),
-            salesTrackingItem(t),
-          ]),
+      { to: '/commercial/commissions', label: t('nav.commissions'), icon: Coins, end: false },
+      monthlyReportItem(t),
+      salesTrackingItem(t),
       catalogItem(t),
       myProfileItem(t),
     ];
@@ -253,14 +276,8 @@ export function getMainItems(t: TranslateFn, roleName: string | null | undefined
 
   if (roleName === 'formateur') {
     // Espace formateur : uniquement ses formations, ses apprenants, ses
-    // sessions et son planning (pas de Pays/Agence/Département).
-    return [
-      { to: '/formateur', label: t('nav.dashboard'), icon: LayoutDashboard, end: true },
-      { to: '/formateur/formations', label: t('nav.courses'), icon: BookOpen, end: false },
-      { to: '/formateur/apprenants', label: t('nav.learners'), icon: UserCheck, end: false },
-      { to: '/formateur/sessions', label: t('nav.sessions'), icon: CalendarDays, end: false },
-      { to: '/formateur/planning', label: t('nav.planning'), icon: CalendarCheck, end: false },
-    ];
+    // sessions, son planning et ses réalisations studio (pas de Pays/Agence/Département).
+    return trainerItems(t);
   }
 
   return [
@@ -273,7 +290,7 @@ export function getMainItems(t: TranslateFn, roleName: string | null | undefined
 /** Rôles livrés avec une interface dédiée ; tout autre rôle est « personnalisé ». */
 export const BUILT_IN_ROLES = new Set([
   'super-admin',
-  'direction-generale',
+  'direction-generale', 'directeur',
   'responsable-agence',
   'responsable-departement',
   'caissier',
@@ -316,14 +333,15 @@ export function getPermissionItems(t: TranslateFn, permissions: string[]): NavIt
     [has('abonnements.consulter'), { to: '/subscriptions', label: t('nav.subscriptions'), icon: CalendarCheck, end: false }],
     [has('comptabilite.consulter'), { to: '/accounting', label: t('nav.accounting'), icon: Calculator, end: false }],
     [has('bilans.consulter'), { to: '/bilans', label: t('nav.bilans'), icon: BarChart3, end: false }],
-    [has('tresories.consulter'), { to: '/treasury', label: t('nav.treasury'), icon: Landmark, end: false }],
-    [has('depenses.consulter'), { to: '/expenses', label: t('nav.expenses'), icon: CircleDollarSign, end: false }],
+    [has('tresories.consulter'), cashClosingsItem(t)],
+    [has('depenses.consulter'), adCampaignsItem(t)],
     [has('commissions.consulter'), { to: '/commissions/entries', label: t('nav.commissionEntries'), icon: Coins, end: false }],
     [has('entreprises.consulter'), { to: '/companies', label: t('nav.companies'), icon: Building2, end: false }],
     [has('opportunites.consulter'), { to: '/opportunities', label: t('nav.opportunities'), icon: Target, end: false }],
     [has('courses.consulter', 'sessions.consulter'), { to: '/academy', label: t('nav.statAca'), icon: GraduationCap, end: false }],
     [has('reports.consulter'), { to: '/reports/customers', label: t('nav.customersReport'), icon: Users, end: false }],
     [has('reports.consulter'), { to: '/reports/comparison', label: t('nav.comparisonReport'), icon: BarChart3, end: false }],
+    [has('reports.consulter'), { to: '/reports/events', label: t('nav.eventsReport'), icon: Coins, end: false }],
     [has('reports.consulter', 'abonnements.consulter'), { to: '/reports/subscriptions', label: t('nav.subscriptionsReport'), icon: CalendarCheck, end: false }],
     [has('commercials.reporting'), { to: '/commercials/report', label: t('nav.commercialReport'), icon: BarChart3, end: false }],
     [has('commercials.reporting'), monthlyReportItem(t)],
@@ -398,6 +416,8 @@ export function getDepartmentItems(t: TranslateFn, type: DepartmentType, roleNam
         { to: 'courses', label: t('nav.courses'), icon: BookOpen, end: false },
         { to: 'sessions', label: t('nav.sessions'), icon: CalendarDays, end: false },
         { to: 'planning', label: t('nav.planning'), icon: CalendarCheck, end: false },
+        // Présences par séance (MVP §10) : séances de chaque session et appel.
+        { to: 'presences', label: t('nav.presences'), icon: ClipboardCheck, end: false },
         { to: 'trainers', label: t('nav.trainers'), icon: UserCheck, end: false },
         { to: 'invoices', label: t('nav.invoices'), icon: Receipt, end: false },
         ...(canValidateInvoices(roleName)

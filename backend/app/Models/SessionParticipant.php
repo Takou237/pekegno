@@ -17,7 +17,33 @@ class SessionParticipant extends Model
         'training_session_id',
         'formation_enrollment_id',
         'status',
+        'admitted_at',
+        'admitted_by',
+        'admission_mode',
+        'attendance_rate',
     ];
+
+    public const ADMISSION_MANUAL = 'manual';
+
+    public const ADMISSION_ATTENDANCE = 'attendance';
+
+    protected function casts(): array
+    {
+        return [
+            'admitted_at' => 'datetime',
+            'attendance_rate' => 'decimal:2',
+        ];
+    }
+
+    public function isAdmitted(): bool
+    {
+        return $this->admitted_at !== null;
+    }
+
+    public function admittedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'admitted_by');
+    }
 
     public function session(): BelongsTo
     {

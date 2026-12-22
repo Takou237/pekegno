@@ -11,8 +11,9 @@ import type {
   RejectInvoicePayload,
   UpdateInvoicePayload,
 } from '@/types/invoice';
-import type { PaginatedResponse } from '@/types/agency';
+import type { PaginatedResponse, PaginationMeta } from '@/types/agency';
 import type { ProofReviewResponse } from '@/types/invoice';
+import type { ProofRejectionCode } from '@/data/proofRejectionReasons';
 
 export interface InvoiceIndexResponse {
   invoices: PaginatedResponse<Invoice>;
@@ -53,8 +54,10 @@ export const invoicesApi = {
     append('commercial_id', payload.commercial_id);
     append('seller_user_id', payload.seller_user_id);
     append('invoice_date', payload.invoice_date);
+    append('date_override_reason', payload.date_override_reason);
     append('payment_type', payload.payment_type);
     append('payer_phone', payload.payer_phone);
+    append('transaction_reference', payload.transaction_reference);
     append('comment', payload.comment);
     append('advance', payload.advance);
     append('discount', payload.discount);
@@ -102,8 +105,11 @@ export const invoicesApi = {
     return data;
   },
 
-  async cancel(id: string): Promise<Invoice> {
-    const { data } = await client.post<Invoice>(`/invoices/${id}/cancel`);
+  /** B8 : toute annulation exige un motif, journalisé côté serveur. */
+  async cancel(id: string, reason: string): Promise<Invoice> {
+    const { data } = await client.post<Invoice>(`/invoices/${id}/cancel`, {
+      cancellation_reason: reason,
+    });
     return data;
   },
 
@@ -118,7 +124,21 @@ export const invoicesApi = {
   },
 
   async listProofs(params: ProofListParams = {}): Promise<PaginatedResponse<PaymentProof>> {
-    const { data } = await client.get<PaginatedResponse<PaymentProof>>('/payment-proofs', { params });
+    const { data } = await client.get<PaginatedResponse<PaymentProof> & Partial<PaginationMeta>>('/payment-proofs', { params });
+    // Le serveur renvoie le paginateur Laravel « à plat » (current_page, total…
+    // à la racine) : sans cette normalisation, `meta` était absent, la
+    // pagination ne s'affichait jamais et seules 15 preuves étaient visibles.
+    if (!data.meta && data.current_page != null) {
+      return {
+        ...data,
+        meta: {
+          current_page: data.current_page,
+          last_page: data.last_page ?? 1,
+          per_page: data.per_page ?? 15,
+          total: data.total ?? data.data?.length ?? 0,
+        },
+      } as PaginatedResponse<PaymentProof>;
+    }
     return data;
   },
 
@@ -127,8 +147,12 @@ export const invoicesApi = {
     return data;
   },
 
-  async rejectProof(proofId: string, notes: string): Promise<ProofReviewResponse> {
-    const { data } = await client.post<ProofReviewResponse>(`/payment-proofs/${proofId}/reject`, { notes });
+  /** B25 : motif choisi dans une liste fermée, précision libre en complément. */
+  async rejectProof(
+    proofId: string,
+    payload: { rejection_code: ProofRejectionCode; notes?: string }
+  ): Promise<ProofReviewResponse> {
+    const { data } = await client.post<ProofReviewResponse>(`/payment-proofs/${proofId}/reject`, payload);
     return data;
   },
 };

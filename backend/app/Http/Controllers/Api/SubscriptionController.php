@@ -248,7 +248,9 @@ class SubscriptionController extends Controller
             'price_per_month' => ['nullable', 'numeric', 'min:0.01'],
             'status' => ['nullable', 'in:draft,pending,active,suspended'],
             'advance' => ['nullable', 'numeric', 'min:0.01'],
-            'payment_type' => ['nullable', 'in:cash,om,momo,mobile,wave'],
+            // P9 : mode de paiement obligatoire dès qu'une avance est encaissée.
+            'payment_type' => [\Illuminate\Validation\Rule::requiredIf(fn () => (float) $request->input('advance', 0) > 0), 'nullable', 'string', \App\Support\PaymentMethods::rule()],
+            'transaction_reference' => \App\Support\TransactionReference::rules(fn () => $request->input('payment_type'), fn () => (float) $request->input('advance', 0) > 0),
         ]);
 
         $pack = SubscriptionPack::with('packServices.service')->findOrFail($data['subscription_pack_id']);
@@ -289,7 +291,7 @@ class SubscriptionController extends Controller
             ]);
 
             if (! empty($data['advance'])) {
-                $this->paymentService->applyPayment($invoice, (float) $data['advance'], $data['payment_type'] ?? 'cash', true, $request->user()->id);
+                $this->paymentService->applyPayment($invoice, (float) $data['advance'], $data['payment_type'] ?? 'cash', true, $request->user()->id, reference: $data['transaction_reference'] ?? null);
             }
 
             $this->logger->log(
@@ -327,7 +329,9 @@ class SubscriptionController extends Controller
         $data = $request->validate([
             'months' => ['nullable', 'integer', 'min:1', 'max:60'],
             'advance' => ['nullable', 'numeric', 'min:0.01'],
-            'payment_type' => ['nullable', 'in:cash,om,momo,mobile,wave'],
+            // P9 : mode de paiement obligatoire dès qu'une avance est encaissée.
+            'payment_type' => [\Illuminate\Validation\Rule::requiredIf(fn () => (float) $request->input('advance', 0) > 0), 'nullable', 'string', \App\Support\PaymentMethods::rule()],
+            'transaction_reference' => \App\Support\TransactionReference::rules(fn () => $request->input('payment_type'), fn () => (float) $request->input('advance', 0) > 0),
         ]);
 
         $pack = $subscription->pack()->with('packServices.service')->firstOrFail();
@@ -365,7 +369,7 @@ class SubscriptionController extends Controller
             ]);
 
             if (! empty($data['advance'])) {
-                $this->paymentService->applyPayment($invoice, (float) $data['advance'], $data['payment_type'] ?? 'cash', true, $request->user()->id);
+                $this->paymentService->applyPayment($invoice, (float) $data['advance'], $data['payment_type'] ?? 'cash', true, $request->user()->id, reference: $data['transaction_reference'] ?? null);
             }
 
             $this->logger->log(

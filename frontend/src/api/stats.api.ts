@@ -28,7 +28,8 @@ export const statsApi = {
     return data;
   },
 
-  async agency(agencyId: string, params: { from?: string; to?: string } = {}): Promise<AgencyStats> {
+  /** department_id : cartes limitées aux factures et dépenses du département. */
+  async agency(agencyId: string, params: { from?: string; to?: string; department_id?: string } = {}): Promise<AgencyStats> {
     const { data } = await client.get<AgencyStats>(`/stats/agency/${agencyId}`, { params });
     return data;
   },
@@ -45,7 +46,8 @@ export const statsApi = {
     return data;
   },
 
-  async topCommercials(params: { limit?: number; from?: string; to?: string } = {}): Promise<TopCommercial[]> {
+  /** P17 : `agency_id` / `country_id` filtrent sur l'agence de la vente. */
+  async topCommercials(params: { limit?: number; from?: string; to?: string; agency_id?: string; country_id?: string } = {}): Promise<TopCommercial[]> {
     const { data } = await client.get<TopCommercial[]>('/stats/top-commercials', { params });
     return data;
   },

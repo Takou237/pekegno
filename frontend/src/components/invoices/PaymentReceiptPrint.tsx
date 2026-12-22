@@ -1,10 +1,12 @@
 import { formatDateTimeFr } from '@/utils/date';
 import { currencyLabel, formatNumber, numberToWords } from '@/utils/number';
-import type { Invoice, InvoicePayment, PaymentMethod } from '@/types/invoice';
+import type { Invoice, InvoicePayment } from '@/types/invoice';
 import logoUrl from '@/assets/pekegno-logo.png';
 import { BLUE, currencyWords } from '@/components/invoices/InvoicePrint';
+import { paymentMethodName } from '@/components/ui/PaymentMethodOptions';
+import { DocumentSignature } from '@/components/invoices/DocumentSignature';
 
-const METHOD_LABELS: Record<PaymentMethod, string> = {
+const METHOD_LABELS: Record<string, string> = {
   cash: 'Espèces',
   om: 'Orange Money',
   momo: 'MTN Mobile Money',
@@ -30,7 +32,7 @@ export function PaymentReceiptPrint({ invoice, payment }: { invoice: Invoice; pa
   // on départage alors par le numéro de reçu (séquentiel), jamais par l'id (UUID
   // aléatoire) — sinon l'ordre — donc le cumul affiché — change à chaque reçu.
   const payments = [...(invoice.payments ?? [])].sort((a, b) => {
-    const byDate = new Date(a.paid_at ?? 0).getTime() - new Date(b.paid_at ?? 0).getTime();
+    const byDate = new Date(a.received_at ?? a.paid_at ?? 0).getTime() - new Date(b.received_at ?? b.paid_at ?? 0).getTime();
     if (byDate !== 0) return byDate;
     return (a.receipt_number ?? '').localeCompare(b.receipt_number ?? '');
   });
@@ -66,7 +68,7 @@ export function PaymentReceiptPrint({ invoice, payment }: { invoice: Invoice; pa
       <div className="mt-8 text-right">
         <p className="text-lg font-bold" style={{ color: BLUE }}>REÇU DE VERSEMENT {payment.receipt_number ?? ''}</p>
         <p className="text-xs">
-          {formatDateTimeFr(payment.paid_at)} — Facture {invoice.number}
+          {formatDateTimeFr(payment.received_at ?? payment.paid_at)} — Facture {invoice.number}
         </p>
       </div>
 
@@ -90,8 +92,10 @@ export function PaymentReceiptPrint({ invoice, payment }: { invoice: Invoice; pa
       <table className="mt-4 w-full border-collapse border border-gray-800 text-xs">
         <tbody>
           {row('Ordre (#)', `#${order}`)}
-          {row('Date et heure', formatDateTimeFr(payment.paid_at))}
-          {row('Mode de paiement', METHOD_LABELS[payment.payment_method] ?? payment.payment_method)}
+          {row('Reçu le', formatDateTimeFr(payment.received_at ?? payment.paid_at))}
+          {payment.validated_at && row('Validé le', formatDateTimeFr(payment.validated_at))}
+          {row('Mode de paiement', METHOD_LABELS[payment.payment_method] ?? paymentMethodName(payment.payment_method))}
+          {payment.reference && row('N° de transaction', payment.reference)}
           {payment.treasury_account?.name && row('Compte', payment.treasury_account.name)}
           {receiver && row('Encaissé par', receiver)}
           {payment.comment && row('Commentaire', payment.comment)}
@@ -114,11 +118,7 @@ export function PaymentReceiptPrint({ invoice, payment }: { invoice: Invoice; pa
       </p>
 
       <div className="mt-6 flex justify-end">
-        {issuer?.stamp_url ? (
-          <img src={issuer.stamp_url} alt="La Direction" className="h-40 w-auto" />
-        ) : (
-          <p className="mr-16 font-semibold underline">La Direction</p>
-        )}
+        <DocumentSignature issuer={issuer} />
       </div>
 
       {issuer?.footer_lines && (

@@ -114,7 +114,9 @@ export interface SubscribePayload {
   periods: number;
   auto_renew?: boolean;
   advance?: number;
-  payment_type?: 'cash' | 'om' | 'momo' | 'mobile' | 'wave';
+  payment_type?: string;
+  /** P11 : numéro de transaction mobile money. */
+  transaction_reference?: string;
   /** Preuve de paiement (photo) : envoyée en multipart, examinée par le caissier. */
   proof_file?: File;
   /** Remise appliquée à la souscription (montant fixe ou pourcentage). */
@@ -217,6 +219,40 @@ export interface PrestationActionExecution {
   assignee?: PersonRef | null;
   created_at: string;
   updated_at: string;
+}
+
+/** Réalisation studio vue depuis l'espace formateur (action + prestation). */
+export interface TrainerRealization extends PrestationActionExecution {
+  action?: {
+    id: string;
+    prestation_id: string;
+    title: string;
+    type: ActionType;
+    status: ActionStatus;
+    due_date: string | null;
+    prestation?: {
+      id: string;
+      reference: string;
+      name: string;
+      status: PrestationStatus;
+      department_id: string | null;
+      start_date: string | null;
+      end_date: string | null;
+      department?: { id: string; name: string; type: string } | null;
+      client?: PersonRef | null;
+      agency?: { id: string; name: string } | null;
+    } | null;
+  } | null;
+}
+
+export interface TrainerRealizationPage extends LaravelPage<TrainerRealization> {
+  summary: {
+    total: number;
+    todo: number;
+    in_progress: number;
+    done: number;
+    overdue: number;
+  };
 }
 
 export interface WeekSummary {
@@ -445,8 +481,30 @@ export interface AgencyReport {
     revenue: number;
     collected: number;
     pass_through_collected: number;
+    /** T3.12 — budget pub client réellement dépensé sur la période. */
+    pass_through_spent: number;
+    /** T3.12 — reliquat du budget pub client (encaissé − dépensé). */
+    pass_through_remaining: number;
     receivables: number;
     mrr: number;
+    /** T3.11 — résultat d'exploitation avant imputation des campagnes pub Pekegno. */
+    operating_result_before_ads?: number;
+    /** T3.11 — charges publicitaires de l'agence (campagnes locales + quote-part nationale). */
+    ad_costs?: {
+      local_ads: number;
+      national_ads: number;
+      total_ads: number;
+      details: Array<{
+        campaign_id: string;
+        name: string;
+        branch: string;
+        type: 'local' | 'national';
+        allocated_amount: number;
+        ratio: number;
+      }>;
+    };
+    /** T3.11 — résultat d'exploitation après pub. */
+    operating_result_after_ads?: number;
     active_contracts: number;
     contracts_to_renew: number;
     prestations_in_progress: number;

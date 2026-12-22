@@ -39,11 +39,10 @@ class StoreCommercialRequest extends FormRequest
                     return;
                 }
 
-                $allowedRoles = $this->input('kind') === 'employe' ? ['commercial', 'caissier'] : ['commercial'];
                 $user = User::with('role')->find($userId);
 
-                if (! $user || ! in_array($user->role?->name, $allowedRoles, true)) {
-                    $validator->errors()->add('user_id', 'Le compte lié doit avoir le rôle commercial ou caissier.');
+                if (! $user || $user->role?->name === 'client') {
+                    $validator->errors()->add('user_id', 'Le compte lié doit appartenir au personnel (hors client).');
                 }
 
                 if ($user && Commercial::where('user_id', $userId)->exists()) {

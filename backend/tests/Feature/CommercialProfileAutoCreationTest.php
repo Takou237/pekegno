@@ -116,6 +116,8 @@ class CommercialProfileAutoCreationTest extends TestCase
         ])->assertCreated();
 
         $commercialUser = User::where('email', 'nouveau.commercial@example.com')->first();
+        // P3 : le compte neuf change d'abord son mot de passe (sinon 403 PASSWORD_CHANGE_REQUIRED).
+        $commercialUser->update(['is_password_change_required' => false]);
         Sanctum::actingAs($commercialUser);
 
         // C'est exactement l'appel qui échouait en 404 avant le correctif.

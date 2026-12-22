@@ -63,4 +63,47 @@ class Trainer extends Model
         return trim(($this->first_name ?? '').' '.($this->last_name ?? ''))
             ?: ($this->email ?? '');
     }
+
+    public function modules(): HasMany
+    {
+        return $this->hasMany(CourseModule::class);
+    }
+
+    /** Profil formateur du compte connecté (null : pas formateur). */
+    public static function forUser(?User $user): ?self
+    {
+        return $user ? static::where('user_id', $user->id)->first() : null;
+    }
+
+    /** Modules de la formation confiés à ce formateur. */
+    /** Modules qui lui sont confiés dans CETTE session. */
+    public function moduleIdsForSession(TrainingSession $session): array
+    {
+        return SessionModuleTrainer::where('trainer_id', $this->id)
+            ->where('training_session_id', $session->id)
+            ->pluck('course_module_id')
+            ->all();
+    }
+
+    /** Formateur principal de la session (il voit toute la session). */
+    public function isMainTrainerOf(TrainingSession $session): bool
+    {
+        return $session->trainer_id !== null && $session->trainer_id === $this->id;
+    }
+
+    /**
+     * Sessions accessibles : celles qu'il anime, et celles où un module lui
+     * est confié (il n'y voit que son module). Le rattachement se fait par
+     * session : il n'apparaît pas dans les autres sessions de la formation.
+     *
+     * @return array<int, string>
+     */
+    public function accessibleSessionIds(): array
+    {
+        return TrainingSession::query()
+            ->where(fn ($q) => $q->where('trainer_id', $this->id)
+                ->orWhereIn('id', SessionModuleTrainer::where('trainer_id', $this->id)->select('training_session_id')))
+            ->pluck('id')
+            ->all();
+    }
 }

@@ -20,6 +20,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use OpenApi\Attributes as OA;
+use App\Support\PlaceName;
 
 class ClientController extends Controller
 {
@@ -50,6 +51,34 @@ class ClientController extends Controller
     ) {}
 
     /**
+     * Clients existants qui partagent le nom complet ou le téléphone saisi.
+     */
+    private function similarClients(array $data): \Illuminate\Database\Eloquent\Collection
+    {
+        $firstName = mb_strtolower(trim((string) ($data['first_name'] ?? '')));
+        $lastName = mb_strtolower(trim((string) ($data['last_name'] ?? '')));
+        $phone = mb_strtolower(trim((string) ($data['phone'] ?? '')));
+
+        if ($firstName === '' || $lastName === '') {
+            return new \Illuminate\Database\Eloquent\Collection();
+        }
+
+        return User::query()
+            ->whereHas('role', fn ($q) => $q->where('name', 'client'))
+            ->where(function ($query) use ($firstName, $lastName, $phone) {
+                $query->whereRaw('lower(first_name) = ?', [$firstName])
+                    ->whereRaw('lower(last_name) = ?', [$lastName]);
+
+                if ($phone !== '') {
+                    $query->orWhereRaw('lower(trim(phone)) = ?', [$phone]);
+                }
+            })
+            ->orderByDesc('created_at')
+            ->limit(5)
+            ->get();
+    }
+
+    /**
      * Requête de base des clients avec les charges utiles Phase 4
      * (catégorie, localisation, origine) et le périmètre organisationnel.
      */
@@ -67,9 +96,22 @@ class ClientController extends Controller
             ->whereHas('role', fn ($q) => $q->where('name', 'client'));
 
         // Les clients sont globaux : ils ne sont rattachés à aucune agence et
-        // tout le personnel peut les retrouver pour leur vendre (les filtres
+        // le personnel peut les retrouver pour leur vendre (les filtres
         // agency_id / registered_agency_id restent disponibles explicitement).
+        // Exception : un commercial ne voit que les clients qu'il a ajoutés
+        // (cahier §5 : « ne voir que ses clients »).
+        $user = $request?->user();
+        if ($user?->actsAsCommercial()) {
+            $query->where('commercial_user_id', $user->id);
+        }
+
         return $query;
+    }
+
+    /** Un commercial n'accède qu'aux clients qu'il a ajoutés ; les autres rôles à tous. */
+    private function visibleTo(?User $user, User $client): bool
+    {
+        return ! $user?->actsAsCommercial() || $client->commercial_user_id === $user->id;
     }
 
     #[OA\Get(
@@ -116,6 +158,8 @@ class ClientController extends Controller
             ->when($request->client_category_id, fn ($q, $id) => $q->where('client_category_id', $id))
             ->when($request->country_id, fn ($q, $id) => $q->where('country_id', $id))
             ->when($request->city_id, fn ($q, $id) => $q->where('city_id', $id))
+            // Ville saisie en texte libre : toutes ses graphies (Douala, DOUALA…).
+            ->when($request->filled('city'), fn ($q) => $q->whereIn('city', $this->cityVariants($request, (string) $request->input('city'))))
             ->when($request->registered_agency_id, fn ($q, $id) => $q->where('registered_agency_id', $id))
             ->when($request->commercial_user_id, fn ($q, $id) => $q->where('commercial_user_id', $id))
             ->when($request->agency_id, fn ($q, $agencyId) => $q->whereHas('clientInvoices', fn ($q) => $q->where('agency_id', $agencyId)))
@@ -142,6 +186,33 @@ class ClientController extends Controller
         $clientRole = Role::where('name', 'client')->firstOrFail();
         $data = $request->validated();
         $data['country'] = $this->resolveCountryName($data);
+        // Un client ajouté par un commercial lui appartient (il est le seul
+        // commercial à le voir).
+        if ($request->user()?->actsAsCommercial()) {
+            $data['commercial_user_id'] = $request->user()->id;
+        }
+
+        // T8.3 : alerte bloquante à la première saisie quand un client porte le
+        // même nom ou le même téléphone. Le front peut confirmer et renvoyer
+        // allow_duplicate=true.
+        if (! ($data['allow_duplicate'] ?? false)) {
+            $duplicates = $this->similarClients($data);
+
+            if ($duplicates->isNotEmpty()) {
+                return response()->json([
+                    'message' => 'Un client similaire existe déjà (même nom ou même téléphone).',
+                    'duplicate' => true,
+                    'clients' => $duplicates->map(fn (User $client) => [
+                        'id' => $client->id,
+                        'client_number' => $client->client_number,
+                        'first_name' => $client->first_name,
+                        'last_name' => $client->last_name,
+                        'phone' => $client->phone,
+                        'email' => $client->email,
+                    ])->values(),
+                ], 409);
+            }
+        }
 
         // Apprenant inscrit au guichet sans email : email de connexion généré (unique,
         // jamais montré comme "le sien"), modifiable plus tard depuis sa fiche.
@@ -219,7 +290,7 @@ class ClientController extends Controller
     )]
     public function show(Request $request, User $client): JsonResponse
     {
-        if ($client->role?->name !== 'client') {
+        if ($client->role?->name !== 'client' || ! $this->visibleTo($request->user(), $client)) {
             return response()->json(['message' => 'Client non trouvé.'], 404);
         }
 
@@ -248,7 +319,7 @@ class ClientController extends Controller
     )]
     public function history(Request $request, User $client): JsonResponse
     {
-        if ($client->role?->name !== 'client') {
+        if ($client->role?->name !== 'client' || ! $this->visibleTo($request->user(), $client)) {
             return response()->json(['message' => 'Client non trouvé.'], 404);
         }
 
@@ -327,11 +398,15 @@ class ClientController extends Controller
     )]
     public function update(UpdateClientRequest $request, User $client): JsonResponse
     {
-        if ($client->role?->name !== 'client') {
+        if ($client->role?->name !== 'client' || ! $this->visibleTo($request->user(), $client)) {
             return response()->json(['message' => 'Client non trouvé.'], 404);
         }
 
         $data = $request->validated();
+        // Un commercial ne peut pas donner son client à un autre commercial.
+        if ($request->user()?->actsAsCommercial()) {
+            unset($data['commercial_user_id']);
+        }
         if (array_key_exists('country_id', $data)) {
             $data['country'] = $this->resolveCountryName($data) ?? $data['country'] ?? null;
         }
@@ -385,7 +460,7 @@ class ClientController extends Controller
     )]
     public function destroy(Request $request, User $client): JsonResponse
     {
-        if ($client->role?->name !== 'client') {
+        if ($client->role?->name !== 'client' || ! $this->visibleTo($request->user(), $client)) {
             return response()->json(['message' => 'Client non trouvé.'], 404);
         }
 
@@ -423,20 +498,59 @@ class ClientController extends Controller
             new OA\Response(response: 200, description: 'Résultats de recherche'),
         ]
     )]
+    /**
+     * Villes des clients visibles, graphies regroupées (filtre « Ville »).
+     */
+    public function cities(Request $request): JsonResponse
+    {
+        $cities = PlaceName::rank(
+            $this->clientQuery($request)->whereNotNull('city')->where('city', '!=', '')->pluck('city'),
+            ''
+        );
+
+        return response()->json($cities->filter(fn ($c) => $c['name'] !== '')->values());
+    }
+
+    /** Graphies d'une ville présentes sur les fiches clients. */
+    private function cityVariants(Request $request, string $city): array
+    {
+        $key = PlaceName::key($city);
+
+        return $this->clientQuery($request)
+            ->whereNotNull('city')
+            ->distinct()
+            ->pluck('city')
+            ->filter(fn ($value) => PlaceName::key($value) === $key)
+            ->values()
+            ->all();
+    }
+
     public function search(Request $request): JsonResponse
     {
         $q = trim((string) $request->query('q'));
 
-        $clients = $this->clientQuery($request)
-            ->when($q, function ($query) use ($q) {
-                $query->where(function ($query) use ($q) {
-                    $query->whereRaw('lower(first_name) like ?', ['%'.mb_strtolower($q).'%'])
-                        ->orWhereRaw('lower(last_name) like ?', ['%'.mb_strtolower($q).'%'])
-                        ->orWhereRaw('lower(email) like ?', ['%'.mb_strtolower($q).'%'])
-                        ->orWhereRaw('lower(phone) like ?', ['%'.mb_strtolower($q).'%'])
-                        ->orWhereRaw('lower(client_number) like ?', ['%'.mb_strtolower($q).'%']);
+        $user = $request->user();
+        $like = '%'.mb_strtolower($q).'%';
+        $exact = mb_strtolower($q);
+
+        $clients = User::query()
+            ->whereHas('role', fn ($query) => $query->where('name', 'client'))
+            ->when($q, function ($query) use ($like) {
+                $query->where(function ($query) use ($like) {
+                    $query->whereRaw('lower(first_name) like ?', [$like])
+                        ->orWhereRaw('lower(last_name) like ?', [$like])
+                        ->orWhereRaw('lower(email) like ?', [$like])
+                        ->orWhereRaw('lower(phone) like ?', [$like])
+                        ->orWhereRaw('lower(client_number) like ?', [$like]);
                 });
             })
+            // Vente (03/12, décision de Mike) : un commercial peut vendre à n'importe
+            // quel client ; la recherche des formulaires de vente porte sur tous
+            // les clients, les siens en tête. Sa page « Clients » reste limitée à
+            // son portefeuille.
+            ->when($user?->actsAsCommercial(), fn ($query) => $query
+                ->orderByRaw('CASE WHEN commercial_user_id = ? THEN 0 ELSE 1 END', [$user->id]))
+            ->orderBy('last_name')
             ->limit(10)
             ->get(['id', 'first_name', 'last_name', 'email', 'phone', 'client_number']);
 

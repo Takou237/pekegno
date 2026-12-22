@@ -20,6 +20,8 @@ import { useOrgContext } from '@/context/OrgContext';
 import type { PaymentMethod } from '@/types/invoice';
 import type { ServiceSearchItem, SeminarTier } from '@/types/service';
 import { actsAsCommercial } from '@/utils/commercialRoles';
+import { PaymentMethodOptions, requiresPayerPhone as methodNeedsPhone } from '@/components/ui/PaymentMethodOptions';
+import { TransactionReferenceField, transactionReferenceFor } from '@/components/invoices/TransactionReferenceField';
 
 export default function QuickSalePage() {
   const { t } = useTranslation();
@@ -58,6 +60,8 @@ export default function QuickSalePage() {
   // Payment
   const [paymentType, setPaymentType] = useState<'' | PaymentMethod>('cash');
   const [payerPhone, setPayerPhone] = useState('');
+  // P11 : numéro de transaction mobile money.
+  const [transactionReference, setTransactionReference] = useState('');
   const [amountReceived, setAmountReceived] = useState('');
   // Avance déclarée (commercial uniquement) : encaissée par le caissier à la validation.
   const [advance, setAdvance] = useState('');
@@ -89,7 +93,7 @@ export default function QuickSalePage() {
 
   // Un règlement mobile money sans numéro payeur est inexploitable (traçabilité
   // de la transaction) : le champ apparaît et devient obligatoire pour OM / MoMo.
-  const requiresPayerPhone = paymentType === 'om' || paymentType === 'momo' || paymentType === 'wave';
+  const requiresPayerPhone = methodNeedsPhone(paymentType);
 
   /**
    * Vide le formulaire. Appelé après chaque vente enregistrée : le guichet
@@ -105,6 +109,7 @@ export default function QuickSalePage() {
     setSeminarTiers([]);
     setPaymentType('cash');
     setPayerPhone('');
+    setTransactionReference('');
     setAmountReceived('');
     setAdvance('');
     setProofFile(null);
@@ -147,6 +152,10 @@ export default function QuickSalePage() {
       setErrors({ payer_phone: t('invoices.payerPhoneRequired') });
       return;
     }
+    if (requiresPayerPhone && !transactionReference.trim()) {
+      setErrors({ transaction_reference: t('invoices.transactionReferenceRequired') });
+      return;
+    }
     if (!paymentType && !isCommercial) {
       setErrors({ payment_type: t('invoices.quickSelectPaymentType') });
       return;
@@ -178,6 +187,7 @@ export default function QuickSalePage() {
           client_name: freeClientName || undefined,
           payment_type: paymentType || undefined,
           payer_phone: requiresPayerPhone ? payerPhone.trim() : undefined,
+          transaction_reference: transactionReferenceFor(paymentType, transactionReference),
           comment: comment || undefined,
           // L'avance d'un commercial est enregistrée comme avance déclarée
           // (declared_advance) côté backend, appliquée à la validation par le caissier.
@@ -196,6 +206,16 @@ export default function QuickSalePage() {
         // Preuve jointe à la création : le commercial doit toujours en fournir une.
         proofFile as File,
       );
+
+      if (invoice.duplicate_warning) {
+        showToast(
+          t('invoices.duplicateWarning', {
+            number: invoice.duplicate_warning.number,
+            amount: formatCurrency(invoice.duplicate_warning.total_amount),
+          }),
+          'warning'
+        );
+      }
 
       // Un commercial ne peut pas encaisser : sa facture part en attente de validation.
       // Au guichet, l'avance est appliquée directement par la création de la facture.
@@ -372,10 +392,7 @@ export default function QuickSalePage() {
               error={errors.payment_type}
             >
               {isCommercial && <option value="">—</option>}
-              <option value="cash">{t('invoices.paymentCash')}</option>
-              <option value="om">{t('invoices.paymentOm')}</option>
-              <option value="momo">{t('invoices.paymentMomo')}</option>
-              <option value="wave">{t('invoices.paymentWave')}</option>
+              <PaymentMethodOptions agencyId={agencyId} />
             </Select>
             {requiresPayerPhone && (
               <Input
@@ -387,6 +404,7 @@ export default function QuickSalePage() {
                 placeholder="+237 6XX XXX XXX"
               />
             )}
+            <TransactionReferenceField method={paymentType} value={transactionReference} onChange={setTransactionReference} error={errors.transaction_reference} />
             {isCommercial ? (
               <Input
                 label={`${t('invoices.advance')} *`}

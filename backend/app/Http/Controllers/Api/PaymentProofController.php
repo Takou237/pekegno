@@ -17,12 +17,14 @@ use App\Services\InvoiceRejectionNotifier;
 use App\Services\PaymentService;
 use App\Services\ScopeService;
 use App\Support\InvoiceValidators;
+use App\Support\PaymentProofRejectionReason;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use OpenApi\Attributes as OA;
 
@@ -81,7 +83,8 @@ class PaymentProofController extends Controller
                 ->values();
 
         $query = PaymentProof::query()
-            ->with(['invoice:id,number,client_name,total_amount,validation_status,status,agency_id', 'submitter:id,first_name,last_name,email', 'reviewer:id,first_name,last_name,email'])
+            // B19 : client (fiche liée, sinon nom saisi) et montant annoncé visibles.
+            ->with(['invoice:id,number,client_id,client_name,total_amount,declared_advance,amount_paid,validation_status,status,agency_id', 'invoice.client:id,first_name,last_name,email', 'invoice.items:id,invoice_id,label,quantity,line_total,pass_label', 'submitter:id,first_name,last_name,email', 'reviewer:id,first_name,last_name,email'])
             ->when($request->filled('invoice_id'), fn ($q) => $q->where('invoice_id', $request->input('invoice_id')))
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->input('status')))
             ->when($request->filled('agency_id'), fn ($q) => $q->whereHas('invoice', fn ($inner) => $inner->where('agency_id', $request->input('agency_id'))))
@@ -101,6 +104,27 @@ class PaymentProofController extends Controller
             ->orderByDesc('created_at');
 
         return response()->json($query->paginate(min((int) $request->input('per_page', 15), 100)));
+    }
+
+    /**
+     * Sert le fichier de la preuve (image ou PDF) à partir d'une URL signée.
+     * L'autorisation vient de la signature : elle n'est délivrée, côté API, que
+     * dans la sérialisation des preuves auxquelles l'appelant a déjà accès.
+     */
+    public function file(PaymentProof $proof)
+    {
+        $disk = Storage::disk('public');
+
+        abort_unless(
+            $proof->file_path && $disk->exists($proof->file_path),
+            404,
+            'Fichier de preuve introuvable.'
+        );
+
+        return $disk->response($proof->file_path, null, [
+            'Cache-Control' => 'private, max-age=600',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     #[OA\Post(
@@ -124,12 +148,15 @@ class PaymentProofController extends Controller
         abort_if($invoice->validation_status === Invoice::VALIDATION_VALIDATED, 422, 'Cette facture est déjà validée.');
         abort_if($invoice->validation_status === Invoice::VALIDATION_REJECTED, 422, 'Cette facture a été rejetée : elle ne peut plus recevoir de preuve de paiement.');
 
+        abort_if($invoice->hasPendingPayment(), 422, Invoice::PENDING_PAYMENT_MESSAGE);
+
         $data = $request->validate([
             'file' => ['required', 'file', 'image', 'mimes:jpeg,png,gif,webp', 'max:5120'],
             'payment_method' => ['required', 'string', 'max:30'],
             'phone_number_used' => ['nullable', 'string', 'max:30'],
-            'reference' => ['nullable', 'string', 'max:100'],
-        ]);
+            // P11 : numéro de transaction obligatoire en mobile money, jamais réutilisé.
+            'reference' => \App\Support\TransactionReference::rules(fn () => $request->input('payment_method')),
+        ], ['reference.required' => \App\Support\TransactionReference::message()]);
 
         $path = $request->file('file')->store('payment-proofs', 'public');
 
@@ -189,11 +216,12 @@ class PaymentProofController extends Controller
 
         $data = $request->validate([
             'amount' => ['required', 'numeric', 'min:0.01'],
-            'payment_method' => ['required', 'in:cash,om,momo,mobile,wave'],
+            'payment_method' => ['required', 'string', \App\Support\PaymentMethods::rule()],
             'phone_number_used' => ['nullable', 'string', 'max:30'],
-            'reference' => ['nullable', 'string', 'max:100'],
+            // P11 : numéro de transaction obligatoire en mobile money, jamais réutilisé.
+            'reference' => \App\Support\TransactionReference::rules(fn () => $request->input('payment_method')),
             'file' => ['required', 'file', 'image', 'mimes:jpeg,png,gif,webp', 'max:5120'],
-        ]);
+        ], ['reference.required' => \App\Support\TransactionReference::message()]);
 
         $amount = round((float) $data['amount'], 2);
 
@@ -205,14 +233,10 @@ class PaymentProofController extends Controller
 
         // Une seule preuve de règlement en attente à la fois : sinon le caissier
         // pourrait encaisser deux fois le même reste.
-        $alreadyPending = $invoice->paymentProofs()
-            ->where('status', PaymentProof::STATUS_PENDING)
-            ->whereNotNull('amount')
-            ->exists();
-
-        if ($alreadyPending) {
+        // P23 : n'importe quel paiement en attente bloque (pas seulement un reste à payer).
+        if ($invoice->hasPendingPayment()) {
             throw ValidationException::withMessages([
-                'amount' => 'Un règlement du reste à payer est déjà en attente de validation.',
+                'amount' => 'Un règlement est déjà en attente de validation par la caissière.',
             ]);
         }
 
@@ -272,8 +296,8 @@ class PaymentProofController extends Controller
 
     private function ensureCashierAgencyAccess(Invoice $invoice, ?User $user): void
     {
-        // Directeur général rattaché à un pays : factures de ce pays uniquement.
-        if ($user?->role?->name === 'direction-generale') {
+        // Direction : directeur général (tout) ou directeur (factures de ses pays).
+        if (in_array($user?->role?->name, ['direction-generale', 'directeur'], true)) {
             $agencyIds = app(ScopeService::class)->agencyIds($user);
             abort_unless($agencyIds === null || in_array($invoice->agency_id, $agencyIds, true), 404);
 
@@ -331,14 +355,20 @@ class PaymentProofController extends Controller
         requestBody: new OA\RequestBody(
             required: true,
             content: new OA\JsonContent(
-                required: ['notes'],
+                required: ['rejection_code'],
                 properties: [
-                    new OA\Property(property: 'notes', type: 'string', description: 'Motif du rejet de la preuve'),
+                    new OA\Property(
+                        property: 'rejection_code',
+                        type: 'string',
+                        enum: ['expired_date', 'wrong_amount', 'unreadable', 'wrong_recipient', 'other'],
+                        description: 'Motif du rejet (B25). « other » exige une précision dans notes.'
+                    ),
+                    new OA\Property(property: 'notes', type: 'string', description: 'Précision libre (obligatoire pour « other »)'),
                 ]
             )
         ),
         responses: [
-            new OA\Response(response: 200, description: 'Preuve rejetée'),
+            new OA\Response(response: 200, description: 'Preuve rejetée (facture annulée si c\'était le premier paiement)'),
             new OA\Response(response: 422, description: 'Preuve déjà traitée ou motif manquant'),
         ]
     )]
@@ -352,7 +382,21 @@ class PaymentProofController extends Controller
 
         $this->ensureCashierAgencyAccess($proof->invoice, $request->user());
 
-        $request->validate(['notes' => ['required', 'string']]);
+        // B25 : motif choisi dans une liste fermée (dont « Date échue »), le
+        // texte libre restant disponible et obligatoire pour « Autre ».
+        $request->validate([
+            'rejection_code' => ['nullable', 'string', Rule::in(PaymentProofRejectionReason::codes())],
+            'notes' => ['nullable', 'string', 'max:500', 'required_without:rejection_code'],
+        ]);
+
+        if (
+            $request->input('rejection_code') === PaymentProofRejectionReason::OTHER
+            && trim((string) $request->input('notes')) === ''
+        ) {
+            throw ValidationException::withMessages([
+                'notes' => 'Précisez le motif lorsque vous choisissez « Autre ».',
+            ]);
+        }
 
         return $this->review($request, $proof, PaymentProof::STATUS_REJECTED);
     }
@@ -360,13 +404,24 @@ class PaymentProofController extends Controller
     private function review(Request $request, PaymentProof $proof, string $status): JsonResponse
     {
         abort_if($proof->status !== PaymentProof::STATUS_PENDING, 422, 'Cette preuve a déjà été traitée.');
+        if ($status === PaymentProof::STATUS_ACCEPTED) {
+            // Caisse de l'agence clôturée : la preuve attend la réouverture.
+            app(\App\Services\CashClosingService::class)->assertAgencyOpen(Invoice::whereKey($proof->invoice_id)->value('agency_id'));
+        }
 
-        DB::transaction(function () use ($request, $proof, $status) {
+        $rejectionCode = $status === PaymentProof::STATUS_REJECTED
+            ? ($request->input('rejection_code') ?: null)
+            : null;
+        $rejectionNotes = trim((string) $request->input('notes', ''));
+        $rejectionText = PaymentProofRejectionReason::describe($rejectionCode, $rejectionNotes);
+
+        DB::transaction(function () use ($request, $proof, $status, $rejectionCode, $rejectionNotes, $rejectionText) {
             $proof->update([
                 'status' => $status,
                 'reviewed_by' => $request->user()->id,
                 'reviewed_at' => now(),
-                'notes' => $status === PaymentProof::STATUS_REJECTED ? trim((string) $request->input('notes', '')) : null,
+                'rejection_code' => $rejectionCode,
+                'notes' => $status === PaymentProof::STATUS_REJECTED ? ($rejectionNotes ?: null) : null,
             ]);
 
             // Chaînage du workflow : accepter la preuve valide automatiquement la
@@ -376,9 +431,9 @@ class PaymentProofController extends Controller
 
             if ($invoice && $invoice->validation_status === Invoice::VALIDATION_PENDING) {
                 if ($status === PaymentProof::STATUS_ACCEPTED) {
-                    $this->markInvoiceValidated($invoice, $request->user()->id);
+                    $this->markInvoiceValidated($invoice, $request->user()->id, $proof);
                 } else {
-                    $reason = 'Preuve de paiement rejetée : '.trim((string) $request->input('notes', ''));
+                    $reason = 'Preuve de paiement rejetée : '.$rejectionText;
                     $this->markInvoiceRejected($invoice, $request->user()->id, $reason);
                 }
             } elseif (
@@ -392,6 +447,17 @@ class PaymentProofController extends Controller
                 // montant du reste à payer. L'accepter encaisse automatiquement
                 // ce montant — reçu, trésorerie, comptabilité et commissions.
                 $this->applyRemainingPayment($invoice, $proof, $request->user()->id);
+            } elseif (
+                $invoice
+                && $status === PaymentProof::STATUS_REJECTED
+                && $invoice->validation_status === Invoice::VALIDATION_VALIDATED
+                && ! $invoice->is_cancelled
+                && (float) $invoice->amount_paid <= 0
+            ) {
+                // Point 4 : première preuve rejetée sur une facture déjà validée
+                // mais rien d'encaissé — la facture est annulée, comme pour une
+                // facture encore en attente de validation.
+                $this->markInvoiceRejected($invoice, $request->user()->id, 'Preuve de paiement rejetée : '.$rejectionText);
             }
 
             $this->logger->log(
@@ -404,7 +470,12 @@ class PaymentProofController extends Controller
                     $status === PaymentProof::STATUS_ACCEPTED ? 'acceptée' : 'rejetée',
                     $invoice?->number ?? $proof->invoice_id,
                 ),
-                newValues: ['proof' => $proof->id, 'status' => $status],
+                newValues: array_filter([
+                    'proof' => $proof->id,
+                    'status' => $status,
+                    'rejection_code' => $rejectionCode,
+                    'reason' => $rejectionText,
+                ], fn ($value) => $value !== null),
                 request: $request,
             );
         });
@@ -426,7 +497,7 @@ class PaymentProofController extends Controller
         ]);
     }
 
-    private function markInvoiceValidated(Invoice $invoice, string $userId): void
+    private function markInvoiceValidated(Invoice $invoice, string $userId, PaymentProof $acceptedProof): void
     {
         $invoice->update([
             'validation_status' => Invoice::VALIDATION_VALIDATED,
@@ -442,12 +513,15 @@ class PaymentProofController extends Controller
         // (il ne peut pas manier de caisse) : elle est appliquée maintenant, au
         // moment où un super-admin / caissier valide la facture via la preuve.
         if ((float) ($invoice->declared_advance ?? 0) > 0 && (float) $invoice->amount_paid === 0.0) {
+            // B11 : l'argent a été reçu au dépôt de la preuve, pas à sa validation.
             $this->paymentService->applyPayment(
-                $invoice,
-                (float) $invoice->declared_advance,
-                $invoice->payment_type ?? 'cash',
-                true,
-                $userId,
+                invoice: $invoice,
+                amount: (float) $invoice->declared_advance,
+                method: $invoice->payment_type ?? 'cash',
+                isAdvance: true,
+                userId: $userId,
+                receivedAt: $acceptedProof->created_at,
+                reference: $acceptedProof->reference,
             );
         } elseif ($invoice->source === 'client_self' && (float) $invoice->amount_paid === 0.0) {
             // Une commande passée en ligne par le client est réglée intégralement (pas
@@ -456,11 +530,13 @@ class PaymentProofController extends Controller
             $proof = $invoice->paymentProofs()->where('status', PaymentProof::STATUS_ACCEPTED)->latest('reviewed_at')->first();
 
             $this->paymentService->applyPayment(
-                $invoice,
-                (float) $invoice->total_amount,
-                $proof?->payment_method ?? $invoice->payment_type ?? 'cash',
-                false,
-                $userId,
+                invoice: $invoice,
+                amount: (float) $invoice->total_amount,
+                method: $proof?->payment_method ?? $invoice->payment_type ?? 'cash',
+                isAdvance: false,
+                userId: $userId,
+                receivedAt: ($proof ?? $acceptedProof)->created_at,
+                reference: ($proof ?? $acceptedProof)->reference,
             );
         }
 
@@ -497,6 +573,8 @@ class PaymentProofController extends Controller
             method: $proof->payment_method ?: 'cash',
             isAdvance: false,
             userId: $userId,
+            receivedAt: $proof->created_at,
+            reference: $proof->reference,
         );
 
         $this->logger->log(
@@ -526,6 +604,25 @@ class PaymentProofController extends Controller
         ]);
 
         $this->logger->log('rejected', 'invoice', $invoice->id, "Facture {$invoice->number} rejetée : {$reason}");
+
+        // Rejet du premier paiement (rien encaissé) : la facture est annulée, pas
+        // seulement rejetée — elle sort des impayés et des statistiques. Un rejet
+        // du règlement du reste à payer, lui, ne touche pas la facture déjà
+        // partiellement encaissée : seuls la preuve et son futur versement tombent.
+        if ((float) $invoice->amount_paid <= 0) {
+            $invoice->update(['cancelled_at' => now()]);
+            $invoice->refreshStatus();
+            $invoice->save();
+
+            app(\App\Services\InvoiceCancellationService::class)->reverseFinancials($invoice, $userId);
+
+            $this->logger->log(
+                'cancelled',
+                'invoice',
+                $invoice->id,
+                "Facture {$invoice->number} annulée (preuve de paiement rejetée : {$reason})",
+            );
+        }
 
         $this->rejections->notify($invoice, $reason);
 
