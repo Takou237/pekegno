@@ -51,7 +51,7 @@ ALL_ACCOUNTS = [
     ("Chef de département Academy", "Brigitte Ondoa", "michaelkengne7+cd@gmail.com", True, ADMIN,
      "Créer / publier les examens, retours de session, admissions, délivrance des certificats"),
     ("Formateur (formateur de la session démo)", "Eric Tchinda", "mikeyken848+f1@gmail.com", False, ADMIN,
-     "Consulter les examens (sans créer ni publier) — pas encore de lien dans l'espace formateur (voir B6) ; admissions de ses sessions ; pas de délivrance de certificat"),
+     "Consulter les examens (sans créer ni publier) via Formations → Examens ; admissions de ses sessions (Sessions → Admissions &amp; certificats) ; pas de délivrance de certificat"),
     ("Commercial", "Paul Mbida", "kengnem070+v1@gmail.com", False, ADMIN,
      "Retours de session en lecture ; aucun accès aux examens (bonnes réponses), bouton Examens masqué"),
     ("Commercial", "Sarah Nkeng", "kengnem070+v2@gmail.com", False, ADMIN,
@@ -104,7 +104,8 @@ section("A. Retours de session", "Premier parcours : l'apprenante valide la sess
     ("A2", "L'équipe consulte les retours de session", [
         (MICHAEL, [
             "Vérifier en haut : Pays <b>Cameroun</b>, Agence <b>Agence Principale Douala</b>, Département <b>Academy Douala</b>.",
-            "Menu <b>Formations</b> → ouvrir la carte <b>Formation Démo — Examens en ligne</b> → bouton <b>Retours de session</b>.",
+            "Menu <b>Formations</b> → ouvrir la carte <b>Formation Démo — Examens en ligne</b> → onglet <b>Observations</b> : l'observation de Jeanne y figure (section <b>Observations des apprenants</b>, note <b>5 / 5</b>) et le compteur de l'onglet vaut <b>1</b>.",
+            "Sur la même fiche, cliquer le bouton <b>Retours de session</b>.",
         ]),
     ], "Titre <b>Retours de session</b>, sous-titre <b>Formation Démo — Examens en ligne — DEMO-EXAM-001</b>. Quatre indicateurs : <b>Satisfaction moyenne 5.0 / 5</b>, <b>Sessions 1</b>, <b>Validations 1 / 2</b>, <b>Observations 1</b>. Tableau <b>Par session</b> : date <b>18 déc. 2026</b>, formateur <b>Eric Tchinda</b>, validations <b>1 / 2</b>, satisfaction <b>5.0 / 5</b>, non validées <b>Amina Ngo</b>. Section <b>Observations des apprenants</b> : <b>Jeanne Mvondo</b>, <b>5 / 5</b>, date du jour, <b>Session du 18 déc. 2026</b>, texte <b>Formation très claire et pratique, merci !</b>.", ""),
     ("A3", "Amina valide à son tour : agrégation des notes", [
@@ -125,7 +126,7 @@ section("B. Examens côté équipe", "Deuxième parcours : création, relecture,
         (MICHAEL, [
             "Menu <b>Formations</b> → <b>Formation Démo — Examens en ligne</b> → bouton <b>Examens</b>. État initial : message <b>Aucun examen pour cette formation.</b> et bouton <b>Nouvel examen</b>.",
             "Cliquer <b>Nouvel examen</b>. Renseigner : <b>Titre de l'examen</b> = <code>Examen final — Démo</code> ; <b>Durée (minutes)</b> = <code>15</code> ; <b>Score de réussite (%)</b> = <code>60</code> ; <b>Tentatives maximales</b> = <code>2</code>.",
-            "<b>Question 1</b> (Choix unique, <b>Points 2</b>) : énoncé <code>Quelle est la capitale du Cameroun ?</code> ; Choix A <code>Douala</code> ; Choix B <code>Yaoundé</code> ; <b>Ajouter un choix</b> → Choix C <code>Bafoussam</code>. Ne cocher aucun <b>Correct</b>, puis cliquer <b>Enregistrer</b>.",
+            "<b>Question 1</b> (Choix unique) : <b>remplacer la valeur par défaut 1 du champ Points par <code>2</code></b> ; énoncé <code>Quelle est la capitale du Cameroun ?</code> ; Choix A <code>Douala</code> ; Choix B <code>Yaoundé</code> ; <b>Ajouter un choix</b> → Choix C <code>Bafoussam</code>. Ne cocher aucun <b>Correct</b>, puis cliquer <b>Enregistrer</b>.",
             "Attendu intermédiaire : la fenêtre reste ouverte et affiche <b>Question 1 : indiquez au moins une bonne réponse.</b>",
             "Cocher <b>Correct</b> sur le choix B <code>Yaoundé</code> (si vous cochez A puis B, A doit se décocher automatiquement : une seule bonne réponse en choix unique).",
             "Cliquer <b>Ajouter une question</b> → <b>Question 2</b> : énoncé <code>Quelles villes sont au Cameroun ?</code> ; <b>Type de question</b> = <b>Choix multiples</b> ; <b>Points</b> = <code>1</code>.",
@@ -160,8 +161,9 @@ section("B. Examens côté équipe", "Deuxième parcours : création, relecture,
         (ERIC, [
             "Sur la plateforme, se déconnecter de Michael puis se connecter avec Eric Tchinda (pas de 2FA).",
             "Eric arrive dans son espace formateur (<code>/formateur</code>). Ouvrir le menu <b>Formations</b>.",
+            "Sur la carte <b>Formation Démo — Examens en ligne</b>, cliquer le bouton <b>Examens</b>.",
         ]),
-    ], "<b>Anomalie connue (22/12) :</b> l'espace formateur n'a pas encore de bouton <b>Examens</b> ; la fiche formation du département ne lui est pas ouverte. Le serveur lui autorise la consultation des examens (sans création), mais il n'a pas de chemin pour y accéder dans l'interface. Noter le test en KO « lien manquant » tant que ce lien n'est pas ajouté.", "Se reconnecter ensuite avec Michael (code 2FA par e-mail) pour les tests d'admissions."),
+    ], "La page <b>Examens</b> de la formation s'ouvre (adresse <code>/formateur/formations/…/examens</code>) avec la carte <b>Examen final — Démo</b>. Eric peut déplier <b>Voir les 2 question(s)</b>, mais n'a ni <b>Nouvel examen</b>, ni <b>Modifier</b>, ni <b>Publier</b>. Le lien <b>Formations</b> en haut le ramène à la liste de ses formations.", "Se reconnecter ensuite avec Michael (code 2FA par e-mail) pour les tests d'admissions."),
     ("B7", "Admissions : examen non réussi affiché et bloquant", [
         (MICHAEL_NO_TFA, [
             "Menu <b>Certificats</b> → bouton <b>Admissions &amp; certificats</b> → sélectionner la formation <b>Formation Démo — Examens en ligne</b> puis la session du <b>18/12/2026 → 21/12/2026</b> → <b>Confirmer</b>.<br><span class=small>Autre chemin : menu <b>Sessions</b>, puis icône <b>Award</b> (infobulle « Admissions &amp; certificats ») sur la ligne de la session.</span>",
@@ -244,7 +246,10 @@ section("D. Admissions et certificats après réussite", "Quatrième parcours : 
             "Cliquer sur la référence du certificat de Jeanne dans la colonne Certificats (ouvre le PDF dans un nouvel onglet).",
             "Revenir à l'onglet Admissions : les boutons <b>Télécharger tous (PDF)</b> et <b>Imprimer (A4)</b> sont actifs. Cliquer <b>Télécharger tous (PDF)</b>.",
         ]),
-    ], "Toast <b>« 1 certificat(s) délivré(s). »</b> ; compteur <b>Certificats délivrés 1</b> ; bouton <b>Délivrer les certificats (0)</b> désactivé. La colonne Certificats de Jeanne affiche un lien <b>PEK-2026-…</b> (référence unique, format <code>PEK-2026-xxxxx</code>) à la place de « Prêt », sa case Admis est cochée et désactivée. Le PDF individuel et le PDF « Télécharger tous » contiennent le certificat de Jeanne sur <b>1 page</b> (nom, formation, période 18/12/2026 → 21/12/2026, référence). Amina reste inchangée (aucun certificat).", "Le PDF « Télécharger tous » est nommé <code>certificats-Formation-Démo-—-Examens-en-ligne.pdf</code> (espaces remplacés par des tirets) ; un certificat par page."),
+            (JEANNE, [
+            "Sur le site client (session de Jeanne), ouvrir le menu <b>Notifications</b>.",
+        ]),
+    ], "Toast <b>« 1 certificat(s) délivré(s). »</b> ; compteur <b>Certificats délivrés 1</b> ; bouton <b>Délivrer les certificats (0)</b> désactivé. La colonne Certificats de Jeanne affiche un lien <b>PEK-2026-…</b> (référence unique, format <code>PEK-2026-xxxxx</code>) à la place de « Prêt », sa case Admis est cochée et désactivée. Le PDF individuel et le PDF « Télécharger tous » contiennent le certificat de Jeanne sur <b>1 page</b> (nom, formation, période 18/12/2026 → 21/12/2026, référence). Amina reste inchangée (aucun certificat). Côté Jeanne : notification non lue <b>Votre certificat est délivré</b>, texte <b>Certificat PEK-2026-… pour la formation « Formation Démo — Examens en ligne », valable jusqu'au …</b> (3 ans), et lien <b>Voir le certificat</b> qui ouvre la vérification publique (STATUT : VALIDE). Amina n'a pas cette notification.", "Le PDF « Télécharger tous » est nommé <code>certificats-Formation-Démo-—-Examens-en-ligne.pdf</code> (espaces remplacés par des tirets) ; un certificat par page."),
     ("D4", "Vérifier le certificat sur le site public", [
         (terminal_who("Navigateur, sans compte nécessaire :"), [
             "Ouvrir <a href=\"http://localhost:5176\">localhost:5176</a> → lien <b>Vérifier un certificat</b>, saisir <code>Jeanne Mvondo</code> ou la référence <code>PEK-2026-…</code>, puis <b>Authentifier</b> (ou ouvrir directement <code>/verifier-certificat/&lt;référence&gt;</code>).",
@@ -258,7 +263,7 @@ section("D. Admissions et certificats après réussite", "Quatrième parcours : 
     ], "Amina : toujours <b>Non admis</b>, case désactivée, <b>0 / 1 Non réussi —</b>, colonne Certificats avec <b>• Non admis par le formateur.</b> et <b>• Examen non réussi : Examen final — Démo</b>, aucun certificat. Le certificat de Jeanne reste présent (son admission ne peut plus être retirée une fois le certificat délivré).", ""),
     ("D6", "Droits du formateur sur les admissions", [
         (ERIC, [
-            "Se déconnecter de Michael, se connecter en Eric Tchinda (pas de 2FA), ouvrir <b>Certificats</b> → <b>Admissions &amp; certificats</b> → même formation et même session (il est le formateur de la session).",
+            "Se déconnecter de Michael, se connecter en Eric Tchinda (pas de 2FA), ouvrir le menu <b>Sessions</b> de son espace formateur → ligne <b>Formation Démo — Examens en ligne</b> → colonne <b>Actions</b> → lien <b>Admissions &amp; certificats</b> (il est le formateur de la session ; le même lien figure dans le tableau du <b>Tableau de bord</b>).",
         ]),
     ], "Eric peut consulter la page et voit les contrôles d'admission (<b>Cocher ceux à 70 % et plus</b>, <b>Enregistrer les admis</b>) car il est le formateur de la session. Le bouton <b>Délivrer les certificats</b> est absent (il n'a pas la permission <code>certificats.creer</code>). Les boutons <b>Télécharger tous (PDF)</b> et <b>Imprimer (A4)</b> sont présents et actifs puisqu'un certificat est délivré. Les statuts et références sont identiques à ceux vus par Michael.", "Ne modifiez pas les cases ni n'enregistrez en Eric. Se reconnecter en Michael si vous poursuivez la campagne."),
 ])
