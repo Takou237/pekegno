@@ -593,6 +593,8 @@ export default function AccountingPage({ fixedAgencyId, fixedDepartmentId }: { f
                     <td className="px-5 py-3 text-gray-600 dark:text-gray-300">{tx.beneficiary ?? '—'}</td>
                     {canManage && (
                       <td className="px-5 py-3 text-right">
+                        {/* Écriture d'une sortie ou d'une entrée : elle se gère depuis son circuit. */}
+                        {!/^(EXP|ENT)-/.test(tx.reference ?? '') && (
                         <div className="flex justify-end gap-1.5">
                           <button type="button" onClick={() => openEditTx(tx)} className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800" title={t('common.edit')}>
                             <Pencil className="h-4 w-4" />
@@ -601,6 +603,7 @@ export default function AccountingPage({ fixedAgencyId, fixedDepartmentId }: { f
                             <Trash2 className="h-4 w-4" />
                           </button>
                         </div>
+                        )}
                       </td>
                     )}
                   </tr>

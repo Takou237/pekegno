@@ -22,6 +22,8 @@ class IncomeController extends Controller
 {
     private const NO_ID = '00000000-0000-0000-0000-000000000000';
 
+    public const TRANSFER_NOT_INCOME_MESSAGE = "Un approvisionnement depuis une autre caisse ou la banque est un transfert entre caisses, pas une entrée d'argent : utilisez Caisses du jour → Transfert.";
+
     private const RELATIONS = ['agency', 'country:id,name', 'category', 'requestor', 'department'];
 
     public function __construct(private readonly IncomeService $incomeService) {}
@@ -254,7 +256,7 @@ class IncomeController extends Controller
     {
         $category = AccountingCategory::find($categoryId);
         abort_if($category?->type !== 'income', 422, "La catégorie comptable de l'entrée doit être de type recette.");
-        abort_if(AccountingTransaction::looksLikeTransfer($category->name), 422, AccountingTransaction::TRANSFER_NOT_EXPENSE_MESSAGE);
+        abort_if(AccountingTransaction::looksLikeTransfer($category->name), 422, self::TRANSFER_NOT_INCOME_MESSAGE);
     }
 
     /**

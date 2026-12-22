@@ -306,6 +306,11 @@ class AccountingController extends Controller
             422,
             'Cette écriture vient du circuit des dépenses : modifiez la dépense elle-même.'
         );
+        abort_if(
+            $transaction->reference !== null && \App\Models\Income::where('number', $transaction->reference)->exists(),
+            422,
+            "Cette écriture vient du circuit des entrées : modifiez l'entrée elle-même."
+        );
         $this->assertTransactionInScope($request, $transaction);
 
         $data = $request->validate([
@@ -384,6 +389,11 @@ class AccountingController extends Controller
             $transaction->reference !== null && \App\Models\Expense::where('number', $transaction->reference)->exists(),
             422,
             'Cette écriture vient du circuit des dépenses : modifiez la dépense elle-même.'
+        );
+        abort_if(
+            $transaction->reference !== null && \App\Models\Income::where('number', $transaction->reference)->exists(),
+            422,
+            "Cette écriture vient du circuit des entrées : modifiez l'entrée elle-même."
         );
         $this->assertTransactionInScope($request, $transaction);
 

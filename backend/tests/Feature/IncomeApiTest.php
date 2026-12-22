@@ -159,7 +159,7 @@ class IncomeApiTest extends TestCase
         $this->postJson('/api/incomes', $this->payload(['category_id' => $expenseCategory->id]))->assertUnprocessable();
         $this->postJson('/api/incomes', $this->payload(['category_id' => $transferCategory->id]))
             ->assertUnprocessable()
-            ->assertJsonPath('message', AccountingTransaction::TRANSFER_NOT_EXPENSE_MESSAGE);
+            ->assertJsonPath('message', \App\Http\Controllers\Api\IncomeController::TRANSFER_NOT_INCOME_MESSAGE);
         $this->assertSame(0, Income::count());
     }
 
@@ -208,5 +208,27 @@ class IncomeApiTest extends TestCase
         $references = collect($this->getJson('/api/accounting/transactions?type=income&per_page=50')->assertOk()->json('transactions.data'))
             ->pluck('reference');
         $this->assertTrue($references->contains($number));
+    }
+
+    public function test_accounting_entry_of_a_received_income_cannot_be_edited_or_deleted_directly(): void
+    {
+        $chief = $this->user('responsable-agence', $this->douala);
+        $cash = $this->account($this->douala, 'C');
+        $income = $this->income($this->douala, Income::STATUS_SUBMITTED);
+        app(\App\Services\IncomeService::class)->approve($income, $chief->id);
+        app(\App\Services\IncomeService::class)->receive($income->fresh(), $cash->id, $this->cashier->id);
+        $entry = AccountingTransaction::where('reference', $income->number)->firstOrFail();
+        $balance = fn () => app(\App\Services\TreasuryService::class)->balanceFor($cash->fresh());
+        $this->assertSame(12000.0, $balance());
+
+        Sanctum::actingAs($chief);
+        $this->putJson("/api/accounting/transactions/{$entry->id}", [
+            'type' => 'income', 'label' => $entry->label, 'amount' => 12000,
+            'transacted_at' => '2026-12-22', 'note' => 'Note modifiée', 'treasury_account_id' => $cash->id,
+        ])->assertUnprocessable()->assertJsonPath('message', "Cette écriture vient du circuit des entrées : modifiez l'entrée elle-même.");
+        $this->deleteJson("/api/accounting/transactions/{$entry->id}")->assertUnprocessable();
+
+        $this->assertSame(12000.0, $balance());
+        $this->assertNotNull($entry->fresh());
     }
 }
