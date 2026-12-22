@@ -53,7 +53,7 @@ import { courseBasePrice, resolveEnrollmentDiscount } from '@/utils/enrollmentDi
 import { useAgencyCurrency } from '@/hooks/useAgencyCurrency';
 import { currentLocale } from '@/i18n';
 import { useAuth } from '@/hooks/useAuth';
-import { canDeleteSessions } from '@/utils/academyPermissions';
+import { canDeleteSessions, canViewExams, canViewSessionFeedback } from '@/utils/academyPermissions';
 import type { Department } from '@/types/department';
 import SessionInfoCard from '@/components/academy/SessionInfoCard';
 import SessionModuleTrainersModal from '@/components/academy/SessionModuleTrainersModal';
@@ -579,20 +579,24 @@ export default function CourseDetailPage() {
           </div>
         </div>
         <div className="flex flex-wrap gap-3">
-          <Link
-            to={`/departments/${departmentId}/courses/${courseId}/feedback`}
-            className="inline-flex items-center justify-center gap-2 rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
-          >
-            <MessageSquare className="h-4 w-4" />
-            {t('feedback.title')}
-          </Link>
-          <Link
-            to={`/departments/${departmentId}/courses/${courseId}/exams`}
-            className="inline-flex items-center justify-center gap-2 rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
-          >
-            <ClipboardList className="h-4 w-4" />
-            {t('examsPage.title')}
-          </Link>
+          {canViewSessionFeedback(user) && (
+            <Link
+              to={`/departments/${departmentId}/courses/${courseId}/feedback`}
+              className="inline-flex items-center justify-center gap-2 rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
+            >
+              <MessageSquare className="h-4 w-4" />
+              {t('feedback.title')}
+            </Link>
+          )}
+          {canViewExams(user) && (
+            <Link
+              to={`/departments/${departmentId}/courses/${courseId}/exams`}
+              className="inline-flex items-center justify-center gap-2 rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
+            >
+              <ClipboardList className="h-4 w-4" />
+              {t('examsPage.title')}
+            </Link>
+          )}
           <Button variant="outline" onClick={() => openEnroll()}>
             <UserPlus className="h-4 w-4" />
             {t('academy.newEnrollment')}
