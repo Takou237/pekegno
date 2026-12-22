@@ -60,6 +60,7 @@ use App\Http\Controllers\Api\CourseModuleController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\DepartmentController;
 use App\Http\Controllers\Api\ExpenseController;
+use App\Http\Controllers\Api\IncomeController;
 use App\Http\Controllers\Api\ExportController;
 use App\Http\Controllers\Api\FormationEnrollmentController;
 use App\Http\Controllers\Api\InvoiceController;
@@ -504,6 +505,21 @@ Route::middleware(['auth:sanctum', 'single.session', 'inactivity.logout', 'updat
     Route::post('/expenses/{expense}/close', [ExpenseController::class, 'close'])->middleware('permission:depenses.modifier');
     Route::post('/expenses/{expense}/reopen', [ExpenseController::class, 'reopen'])->middleware('permission:depenses.modifier');
     Route::post('/expenses/{expense}/cancel', [ExpenseController::class, 'cancel'])->middleware('permission:depenses.supprimer');
+
+    // === Entrées d'argent hors facture (même circuit que les sorties) ===
+    Route::get('/incomes', [IncomeController::class, 'index'])->middleware('permission:entrees.consulter');
+    Route::post('/incomes', [IncomeController::class, 'store'])->middleware('permission:entrees.creer');
+    Route::get('/incomes/{income}', [IncomeController::class, 'show'])->middleware('permission:entrees.consulter');
+    Route::put('/incomes/{income}', [IncomeController::class, 'update'])->middleware('permission:entrees.modifier');
+    Route::delete('/incomes/{income}', [IncomeController::class, 'destroy'])->middleware('permission:entrees.supprimer');
+    Route::post('/incomes/{income}/justification', [IncomeController::class, 'uploadJustification'])->middleware('permission:entrees.consulter');
+    Route::post('/incomes/{income}/submit', [IncomeController::class, 'submit'])->middleware('permission:entrees.creer');
+    Route::post('/incomes/{income}/approve', [IncomeController::class, 'approve'])->middleware('permission:entrees.valider');
+    Route::post('/incomes/{income}/reject', [IncomeController::class, 'reject'])->middleware('permission:entrees.valider');
+    Route::post('/incomes/{income}/receive', [IncomeController::class, 'receive'])->middleware('permission:entrees.encaisser');
+    Route::post('/incomes/{income}/close', [IncomeController::class, 'close'])->middleware('permission:entrees.modifier');
+    Route::post('/incomes/{income}/reopen', [IncomeController::class, 'reopen'])->middleware('permission:entrees.modifier');
+    Route::post('/incomes/{income}/cancel', [IncomeController::class, 'cancel'])->middleware('permission:entrees.supprimer');
 
     // === T3.8-T3.11 : Publicité Pekegno (campagnes locales et nationales) ===
     Route::get('/ad-campaigns', [AdCampaignController::class, 'index'])->middleware('permission:depenses.consulter');
