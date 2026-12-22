@@ -203,6 +203,34 @@ class CertificateAdmissionTest extends TestCase
         Carbon::setTestNow();
     }
 
+    public function test_the_certified_learner_is_notified_in_the_client_portal(): void
+    {
+        $this->actingAs($this->admin)->putJson($this->url(), ['mode' => 'attendance', 'threshold' => 70])->assertOk();
+        $this->actingAs($this->admin)->postJson($this->url('certificates'))->assertOk();
+        $this->actingAs($this->admin)->postJson($this->url('certificates'))->assertOk();
+
+        $certificate = Certificate::where('enrollment_id', $this->enrollments['awa']->id)->firstOrFail();
+
+        $response = $this->actingAsClient($this->learners['awa'])->getJson('/api/client/notifications')->assertOk();
+        $response->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.type', 'certificate_issued')
+            ->assertJsonPath('data.0.entity_id', $certificate->id)
+            ->assertJsonPath('unread_count', 1);
+        $this->assertStringContainsString($certificate->number, $response->json('data.0.body'));
+        $this->assertStringContainsString('Community Management', $response->json('data.0.body'));
+
+        $this->actingAsClient($this->learners['lea'])->getJson('/api/client/notifications')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+    }
+
+    private function actingAsClient(User $client): static
+    {
+        $client->withAccessToken($client->createToken('client-token')->accessToken);
+
+        return $this->actingAs($client, 'sanctum');
+    }
+
     public function test_a_certified_learner_stays_admitted_when_the_criterion_changes(): void
     {
         $this->actingAs($this->admin)->putJson($this->url(), ['mode' => 'attendance', 'threshold' => 70]);

@@ -246,7 +246,7 @@ class CertificateService
         // Deux délivrances simultanées peuvent viser le même numéro : on réessaie.
         for ($attempt = 1; ; $attempt++) {
             try {
-                return DB::transaction(fn () => Certificate::create([
+                $certificate = DB::transaction(fn () => Certificate::create([
                     'enrollment_id' => $enrollment->id,
                     'training_session_id' => $session?->id,
                     'number' => Certificate::generateNextNumber((int) $issuedOn->format('Y')),
@@ -257,12 +257,38 @@ class CertificateService
                     'status' => Certificate::STATUS_ISSUED,
                     'created_by' => $by->id,
                 ]));
+                break;
             } catch (QueryException $e) {
                 if ($attempt >= 3) {
                     throw $e;
                 }
             }
         }
+
+        $this->notifyLearner($enrollment, $certificate);
+
+        return $certificate;
+    }
+
+    /** Notification du portail client : l'apprenant voit son certificat délivré. */
+    private function notifyLearner(FormationEnrollment $enrollment, Certificate $certificate): void
+    {
+        if (! $enrollment->learner_user_id) {
+            return;
+        }
+
+        $courseName = $enrollment->course?->name ?? 'votre formation';
+
+        app(AgencyNotifier::class)->notify(
+            $enrollment->learner_user_id,
+            'certificate_issued',
+            'Votre certificat est délivré',
+            "Certificat {$certificate->number} pour la formation « {$courseName} », valable jusqu'au {$certificate->expires_on->format('d/m/Y')}.",
+            'certificate',
+            $certificate->id,
+            ['number' => $certificate->number],
+            'certificate_issued:'.$certificate->id,
+        );
     }
 
     /** Adresse publique de vérification (cible du QR code). */

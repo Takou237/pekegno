@@ -231,6 +231,7 @@ export default {
     notifications: 'Notifications',
     noNotifications: 'Aucune notification.',
     markAllRead: 'Tout marquer comme lu',
+    viewCertificate: 'Voir le certificat',
     status: {
       validated: 'Validée',
       in_progress: 'En cours',
