@@ -584,7 +584,7 @@ export default function AcademyLearnerDetailPage({ asTrainer = false }: { asTrai
                   <span className="text-xs font-semibold text-brand-600 dark:text-brand-300">
                     {course.progress_percent}%
                     <span className="ml-1 font-normal text-gray-400">
-                      ({course.completed_sessions}/{course.total_sessions})
+                      {t('academy.progressSeances', { present: course.completed_slots, total: course.total_slots })}
                     </span>
                   </span>
                 </div>

@@ -2923,6 +2923,7 @@ export default {
     observations: 'Observations',
     noObservations: 'Aucune observation.',
     trainerObservations: 'Observations de l’équipe',
+    progressSeances: '({{present}}/{{total}} séances)',
     addObservationPlaceholder: 'Ajouter une observation…',
     trainersUnique: 'Formateurs distincts',
     learner: 'Apprenant',

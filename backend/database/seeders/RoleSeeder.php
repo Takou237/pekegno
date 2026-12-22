@@ -239,7 +239,9 @@ class RoleSeeder extends Seeder
                 $p('presences', ['consulter', 'modifier']),
                 $p('modules', ['consulter']),
                 $p('vendeurs', ['consulter']),
-                $p('examens', ['consulter']),
+                // Écriture limitée aux formations qu'il anime (ExamController).
+                $p('examens', ['consulter', 'creer']),
+                $p('certificats', ['consulter']),
             ),
         ];
 

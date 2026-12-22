@@ -2912,6 +2912,7 @@ export default {
     observations: 'Observations',
     noObservations: 'No observations.',
     trainerObservations: 'Staff observations',
+    progressSeances: '({{present}}/{{total}} sessions)',
     addObservationPlaceholder: 'Add an observation…',
     trainersUnique: 'Distinct trainers',
     learner: 'Learner',

@@ -495,7 +495,6 @@ export interface CourseProgressItem {
   course_code: string;
   total_modules: number;
   total_sessions: number;
-  completed_sessions: number;
   total_slots: number;
   completed_slots: number;
   progress_percent: number;

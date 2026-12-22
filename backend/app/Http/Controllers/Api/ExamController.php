@@ -7,6 +7,8 @@ use App\Http\Requests\Api\StoreExamRequest;
 use App\Models\Course;
 use App\Models\Exam;
 use App\Models\ExamQuestion;
+use App\Models\Trainer;
+use App\Models\TrainingSession;
 use App\Services\ActivityLogger;
 use App\Services\ScopeService;
 use Illuminate\Http\JsonResponse;
@@ -57,6 +59,7 @@ class ExamController extends Controller
     public function store(StoreExamRequest $request, Course $course): JsonResponse
     {
         $this->assertCourseInScope($request, $course);
+        $this->assertTrainerTeaches($request, $course);
         $data = $request->validated();
 
         $exam = DB::transaction(function () use ($data, $course, $request) {
@@ -101,6 +104,7 @@ class ExamController extends Controller
     {
         $exam->loadMissing('course');
         $this->assertCourseInScope($request, $exam->course);
+        $this->assertTrainerTeaches($request, $exam->course);
 
         if ($exam->status !== Exam::STATUS_DRAFT) {
             return response()->json([
@@ -154,6 +158,7 @@ class ExamController extends Controller
     {
         $exam->loadMissing('course');
         $this->assertCourseInScope($request, $exam->course);
+        $this->assertTrainerTeaches($request, $exam->course);
 
         $exam->load('questions.choices');
 
@@ -225,6 +230,26 @@ class ExamController extends Controller
 
         if ($agencyIds !== null && $course->agency_id !== null && ! in_array($course->agency_id, $agencyIds, true)) {
             abort(403, "Cette formation n'est pas dans votre périmètre.");
+        }
+    }
+
+    /**
+     * Le formateur n'écrit que les examens des formations qu'il anime (session
+     * ou module confié) ; l'encadrement n'a pas cette limite.
+     */
+    private function assertTrainerTeaches(Request $request, Course $course): void
+    {
+        if ($request->user()?->role?->name !== 'formateur') {
+            return;
+        }
+
+        $trainer = Trainer::forUser($request->user());
+        $teaches = $trainer !== null && TrainingSession::whereIn('id', $trainer->accessibleSessionIds())
+            ->where('course_id', $course->id)
+            ->exists();
+
+        if (! $teaches) {
+            abort(403, "Vous n'animez pas cette formation.");
         }
     }
 
