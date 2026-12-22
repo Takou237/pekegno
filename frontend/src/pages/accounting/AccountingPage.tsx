@@ -32,6 +32,7 @@ import { businessToday, formatDateTimeFr } from '@/utils/date';
 import { PeriodPresets } from '@/components/ui/PeriodPresets';
 import { CatalogRevenueTab } from '@/components/accounting/CatalogRevenueTab';
 import ExpenseListPage from '@/pages/expenses/ExpenseListPage';
+import IncomeListPage from '@/pages/incomes/IncomeListPage';
 
 export default function AccountingPage({ fixedAgencyId, fixedDepartmentId }: { fixedAgencyId?: string; fixedDepartmentId?: string }) {
   const { agencyId: routeAgencyId, countryId: routeCountryId } = useParams<{ agencyId?: string; countryId?: string }>();
@@ -63,10 +64,13 @@ export default function AccountingPage({ fixedAgencyId, fixedDepartmentId }: { f
   // Caissier : scope forcé à son agence d'affectation (primaire puis première).
   const isCaissier = currentUser?.role?.name === 'caissier';
   // Onglets : écritures comptables / comptabilité par produit (catalogue).
-  const [view, setView] = useState<'entries' | 'expenses' | 'catalog'>('entries');
+  const [view, setView] = useState<'entries' | 'expenses' | 'incomes' | 'catalog'>('entries');
   // Une transaction de type Sortie suit le circuit des sorties (onglet « Sorties à valider »).
   const [expenseSignal, setExpenseSignal] = useState(0);
   const [expensePrefill, setExpensePrefill] = useState<{ amount?: string; expense_date?: string; note?: string; category_id?: string }>({});
+  // Une transaction de type Entrée suit le circuit des entrées (onglet « Entrées à valider »).
+  const [incomeSignal, setIncomeSignal] = useState(0);
+  const [incomePrefill, setIncomePrefill] = useState<{ amount?: string; income_date?: string; note?: string; category_id?: string }>({});
   const caissierAgencyId =
     currentUser?.assignments?.find((a) => a.pivot?.is_primary)?.id ??
     currentUser?.assignments?.[0]?.id ??
@@ -77,7 +81,8 @@ export default function AccountingPage({ fixedAgencyId, fixedDepartmentId }: { f
   const [txOpen, setTxOpen] = useState(false);
   const [editTx, setEditTx] = useState<AccountingTransaction | null>(null);
   const [txForm, setTxForm] = useState({
-    type: 'income' as AccountingType,
+    // Vide à la création : choisir Entrée ou Sortie ouvre le circuit correspondant.
+    type: 'income' as AccountingType | '',
     label: '',
     amount: '',
     category_id: '',
@@ -114,6 +119,10 @@ export default function AccountingPage({ fixedAgencyId, fixedDepartmentId }: { f
   const canManage = ['super-admin', 'direction-generale', 'directeur', 'responsable-agence', 'comptable'].includes(
     currentUser?.role?.name ?? ''
   );
+  const hasPermission = (permission: string) =>
+    ['super-admin', 'direction-generale'].includes(currentUser?.role?.name ?? '') || Boolean(currentUser?.permissions?.includes(permission));
+  // La caissière saisit ses entrées et sorties par les circuits (entrees.creer / depenses.creer).
+  const canCreateTransaction = canManage || hasPermission('entrees.creer') || hasPermission('depenses.creer');
 
   useEffect(() => {
     if (!isGlobalContext || isCaissier) return;
@@ -199,7 +208,7 @@ export default function AccountingPage({ fixedAgencyId, fixedDepartmentId }: { f
   function openCreateTx() {
     setEditTx(null);
     setTxForm({
-      type: 'income',
+      type: '',
       label: '',
       amount: '',
       category_id: '',
@@ -236,7 +245,7 @@ export default function AccountingPage({ fixedAgencyId, fixedDepartmentId }: { f
     setTxErrors({});
     try {
       const payload: AccountingTransactionPayload = {
-        type: txForm.type,
+        type: txForm.type as AccountingType,
         label: txForm.label.trim(),
         amount: Number(txForm.amount),
         category_id: txForm.category_id || null,
@@ -406,19 +415,21 @@ export default function AccountingPage({ fixedAgencyId, fixedDepartmentId }: { f
                 <Banknote className="h-4 w-4" />
                 {t('accounting.payCommission')}
               </Button>
-              <Button onClick={openCreateTx}>
-                <Plus className="h-4 w-4" />
-                {t('accounting.newTransaction')}
-              </Button>
             </>
+          )}
+          {canCreateTransaction && (
+            <Button onClick={openCreateTx}>
+              <Plus className="h-4 w-4" />
+              {t('accounting.newTransaction')}
+            </Button>
           )}
         </div>
       </div>
 
       <div className="flex w-full gap-1 overflow-x-auto rounded-xl border border-gray-200 bg-gray-50 p-1 dark:border-gray-700 dark:bg-gray-800 sm:w-fit">
-        {(['entries', 'expenses', 'catalog'] as const)
-          // Onglet du circuit des sorties : réservé à qui peut consulter les dépenses.
-          .filter((key) => key !== 'expenses' || ['super-admin', 'direction-generale'].includes(currentUser?.role?.name ?? '') || Boolean(currentUser?.permissions?.includes('depenses.consulter')))
+        {(['entries', 'expenses', 'incomes', 'catalog'] as const)
+          // Onglets des circuits : réservés à qui peut consulter les sorties / les entrées.
+          .filter((key) => (key !== 'expenses' || hasPermission('depenses.consulter')) && (key !== 'incomes' || hasPermission('entrees.consulter')))
           .map((key) => (
           <button
             key={key}
@@ -437,6 +448,8 @@ export default function AccountingPage({ fixedAgencyId, fixedDepartmentId }: { f
 
       {view === 'expenses' ? (
         <ExpenseListPage embedded createSignal={expenseSignal} prefill={expensePrefill} />
+      ) : view === 'incomes' ? (
+        <IncomeListPage embedded createSignal={incomeSignal} prefill={incomePrefill} />
       ) : view === 'catalog' ? (
         <CatalogRevenueTab agencyId={agencyId || agencyFilter || undefined} />
       ) : (
@@ -619,8 +632,17 @@ export default function AccountingPage({ fixedAgencyId, fixedDepartmentId }: { f
                 setExpenseSignal((n) => n + 1);
                 return;
               }
+              // Nouvelle Entrée : circuit des entrées (validation puis encaissement en caisse).
+              if (type === 'income' && !editTx) {
+                setIncomePrefill({ amount: txForm.amount, income_date: txForm.transacted_at, note: txForm.label || txForm.note });
+                setTxOpen(false);
+                setView('incomes');
+                setIncomeSignal((n) => n + 1);
+                return;
+              }
               setTxForm((f) => ({ ...f, type }));
             }}>
+              {!editTx && <option value="">—</option>}
               <option value="income">{t('accounting.typeIncome')}</option>
               <option value="expense">{t('accounting.typeExpense')}</option>
             </Select>
