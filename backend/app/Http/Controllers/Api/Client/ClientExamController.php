@@ -111,7 +111,7 @@ class ClientExamController extends Controller
             ->get();
 
         foreach ($previous as $attempt) {
-            if ($attempt->deadline_at && now()->greaterThan($attempt->deadline_at)) {
+            if ($attempt->isPastSubmissionWindow()) {
                 $attempt->update([
                     'score' => 0,
                     'passed' => false,
@@ -237,7 +237,7 @@ class ClientExamController extends Controller
             'answers.*.choice_ids.*' => ['uuid'],
         ]);
 
-        if ($attempt->deadline_at && now()->greaterThan($attempt->deadline_at)) {
+        if ($attempt->isPastSubmissionWindow()) {
             $attempt->update([
                 'score' => 0,
                 'passed' => false,

@@ -12,6 +12,12 @@ class ExamAttempt extends Model
 {
     use HasFactory, HasUuids;
 
+    /**
+     * La page de l'examen remet les réponses quand le compte à rebours atteint
+     * 00:00 : la requête arrive après la limite (latence, horloge du poste).
+     */
+    public const SUBMISSION_GRACE_SECONDS = 30;
+
     protected $fillable = [
         'exam_id',
         'learner_user_id',
@@ -43,6 +49,12 @@ class ExamAttempt extends Model
     public function learner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'learner_user_id');
+    }
+
+    public function isPastSubmissionWindow(): bool
+    {
+        return $this->deadline_at !== null
+            && now()->greaterThan($this->deadline_at->copy()->addSeconds(self::SUBMISSION_GRACE_SECONDS));
     }
 
     public function answers(): HasMany

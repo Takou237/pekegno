@@ -190,6 +190,29 @@ class ClientExamTest extends TestCase
         Carbon::setTestNow();
     }
 
+    public function test_auto_submission_arriving_just_after_deadline_is_graded(): void
+    {
+        Carbon::setTestNow(now());
+        $attempt = $this->startAttempt();
+
+        Carbon::setTestNow(now()->addMinutes($this->exam->duration_minutes)->addSeconds(10));
+
+        $result = $this->postJson("/api/client/exam-attempts/{$attempt['id']}/submit", [
+            'answers' => [
+                ['question_id' => $this->single->id, 'choice_ids' => [$this->choices['single_good']->id]],
+                ['question_id' => $this->multiple->id, 'choice_ids' => [
+                    $this->choices['multi_a']->id,
+                    $this->choices['multi_b']->id,
+                ]],
+            ],
+        ])->assertOk()->json();
+
+        $this->assertEquals(100, $result['score']);
+        $this->assertTrue($result['passed']);
+
+        Carbon::setTestNow();
+    }
+
     public function test_cannot_resubmit_or_submit_another_learner_attempt(): void
     {
         $attempt = $this->startAttempt();
