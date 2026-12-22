@@ -16,7 +16,8 @@ def esc(s):
 
 
 def staff_who(email, name, role, tfa=False, action="Se connecter"):
-    extra = " — code 2FA à récupérer avec <code>doc/recette/local.sh mails michaelkengne7@gmail.com</code> (dernier code)" if tfa else " — pas de 2FA"
+    inbox = email.split("@")[0].split("+")[0] + "@gmail.com"
+    extra = f" — code 2FA envoyé par e-mail (boîte <code>{inbox}</code>)" if tfa else " — pas de 2FA"
     return (f'<div class="who"><span class="tag">{action} — plateforme</span> {role} · <b>{name}</b> — '
             f'<b>{email}</b> / <code>{PWD}</code> sur <a href="{ADMIN}">localhost:5175</a>{extra}</div>')
 
@@ -50,19 +51,19 @@ ALL_ACCOUNTS = [
     ("Chef de département Academy", "Brigitte Ondoa", "michaelkengne7+cd@gmail.com", True, ADMIN,
      "Créer / publier les examens, retours de session, admissions, délivrance des certificats"),
     ("Formateur (formateur de la session démo)", "Eric Tchinda", "mikeyken848+f1@gmail.com", False, ADMIN,
-     "Consulter les examens (sans créer ni publier), retours de session, admissions de ses sessions ; pas de délivrance de certificat"),
+     "Consulter les examens (sans créer ni publier) — pas encore de lien dans l'espace formateur (voir B6) ; admissions de ses sessions ; pas de délivrance de certificat"),
     ("Commercial", "Paul Mbida", "kengnem070+v1@gmail.com", False, ADMIN,
-     "Consulter les examens et les retours de session ; ni création d'examen, ni certificat"),
+     "Retours de session en lecture ; aucun accès aux examens (bonnes réponses), bouton Examens masqué"),
     ("Commercial", "Sarah Nkeng", "kengnem070+v2@gmail.com", False, ADMIN,
-     "Consulter les examens et les retours de session ; ni création d'examen, ni certificat"),
+     "Retours de session en lecture ; aucun accès aux examens (bonnes réponses), bouton Examens masqué"),
     ("Commercial (1re connexion)", "Hervé Kamga", "kengnem070+nv@gmail.com", False, ADMIN,
      "Changement de mot de passe imposé à la 1re connexion ; ensuite mêmes droits que les commerciaux"),
     ("Community manager", "Linda Abena", "mikeyken848+cm@gmail.com", False, ADMIN,
-     "Consulter les examens et les retours de session ; ni création d'examen, ni certificat"),
+     "Retours de session en lecture ; aucun accès aux examens (bonnes réponses), bouton Examens masqué"),
     ("Caissière", "Mikey Ken", "mikeyken848@gmail.com", True, ADMIN,
-     "Aucun droit sur les examens ni les retours de session : le serveur refuse l'accès (voir F3)"),
+     "Aucun droit sur les examens ni les retours de session : boutons masqués, accès refusé par le serveur (voir F3)"),
     ("Comptable", "Carole Ngo Bassa", "mikeyken848+cpt@gmail.com", True, ADMIN,
-     "Aucun droit sur les examens ni les retours de session : le serveur refuse l'accès (voir F3)"),
+     "Aucun droit sur les examens ni les retours de session : boutons masqués, accès refusé par le serveur (voir F3)"),
     ("Apprenante (cliente CL-00001)", "Jeanne Mvondo", "michaelkengne7+cl@gmail.com", False, CLIENT,
      "Espace apprenant : Mes sessions (validation + observation), Mes examens, fiche apprenant"),
     ("Apprenante (cliente CL-00002)", "Amina Ngo", "michaelkengne7+cl2@gmail.com", False, CLIENT,
@@ -158,9 +159,9 @@ section("B. Examens côté équipe", "Deuxième parcours : création, relecture,
     ("B6", "Droits du formateur : consultation seule des examens", [
         (ERIC, [
             "Sur la plateforme, se déconnecter de Michael puis se connecter avec Eric Tchinda (pas de 2FA).",
-            "Choisir <b>Academy Douala</b> si demandé, puis <b>Formations</b> → <b>Formation Démo — Examens en ligne</b> → <b>Examens</b>.",
+            "Eric arrive dans son espace formateur (<code>/formateur</code>). Ouvrir le menu <b>Formations</b>.",
         ]),
-    ], "L'examen <b>Examen final — Démo</b> est visible, badge <b>Publié</b>, avec <b>Voir les 2 question(s)</b>. Aucun bouton <b>Nouvel examen</b>, <b>Modifier</b> ou <b>Publier</b> n'est proposé : le formateur a seulement <code>examens.consulter</code> (créer exige <code>examens.creer</code>).", "Se reconnecter ensuite avec Michael (code 2FA via <code>local.sh mails</code>) pour les tests d'admissions."),
+    ], "<b>Anomalie connue (22/12) :</b> l'espace formateur n'a pas encore de bouton <b>Examens</b> ; la fiche formation du département ne lui est pas ouverte. Le serveur lui autorise la consultation des examens (sans création), mais il n'a pas de chemin pour y accéder dans l'interface. Noter le test en KO « lien manquant » tant que ce lien n'est pas ajouté.", "Se reconnecter ensuite avec Michael (code 2FA par e-mail) pour les tests d'admissions."),
     ("B7", "Admissions : examen non réussi affiché et bloquant", [
         (MICHAEL_NO_TFA, [
             "Menu <b>Certificats</b> → bouton <b>Admissions &amp; certificats</b> → sélectionner la formation <b>Formation Démo — Examens en ligne</b> puis la session du <b>18/12/2026 → 21/12/2026</b> → <b>Confirmer</b>.<br><span class=small>Autre chemin : menu <b>Sessions</b>, puis icône <b>Award</b> (infobulle « Admissions &amp; certificats ») sur la ligne de la session.</span>",
@@ -295,20 +296,22 @@ F_CAROLE = staff_who("mikeyken848+cpt@gmail.com", "Carole Ngo Bassa", "Comptable
 section("F. Droits par rôle (optionnel, lecture seule)", "Contrôles rapides avec les autres comptes du tableau des identifiants. Ne rien créer ni enregistrer : ces tests ne modifient pas la base et peuvent se faire à tout moment après B5.", [
     ("F1", "Chef de département : gestion complète des examens", [
         (F_BRIGITTE, [
-            "Se connecter (code 2FA : <code>doc/recette/local.sh mails michaelkengne7+cd@gmail.com</code>).",
+            "Se connecter (code 2FA reçu par e-mail dans <code>michaelkengne7@gmail.com</code>).",
             "<b>Formations</b> → <b>Formation Démo — Examens en ligne</b> → <b>Examens</b>, puis revenir et ouvrir <b>Retours de session</b>.",
         ]),
     ], "Page Examens : bouton <b>Nouvel examen</b> présent (ne pas cliquer), examen <b>Examen final — Démo</b> badge <b>Publié</b> sans Modifier/Publier. Page Retours de session : mêmes chiffres que ceux vus par Michael.", ""),
-    ("F2", "Commercial : consultation seule", [
+    ("F2", "Commercial : pas d'accès aux examens", [
         (F_PAUL, [
-            "Se connecter (pas de 2FA), puis ouvrir si possible <b>Formations</b> → <b>Formation Démo — Examens en ligne</b> → <b>Examens</b> et <b>Retours de session</b>.",
+            "Se connecter (pas de 2FA), puis <b>Formations</b> → <b>Formation Démo — Examens en ligne</b>.",
+            "Ouvrir <b>Retours de session</b>.",
+            "Revenir sur la fiche, puis saisir à la main l'adresse de la fiche suivie de <code>/exams</code> dans la barre d'adresse.",
         ]),
-    ], "Si la fiche formation est accessible depuis son menu : examens et retours visibles en lecture seule, <b>aucun</b> bouton Nouvel examen / Modifier / Publier. Vérifié côté serveur : lecture autorisée, création d'examen refusée.", "Si le menu ne propose pas la fiche formation à un commercial, noter simplement « non accessible » : ce n'est pas une anomalie."),
+    ], "Sur la fiche : bouton <b>Retours de session</b> présent, <b>aucun</b> bouton <b>Examens</b>. La page Retours de session s'affiche (lecture). Par l'adresse directe <code>/exams</code>, aucun examen ni aucune bonne réponse ne s'affiche : le serveur refuse l'accès.", "Les commerciaux et community managers sont en contact avec les apprenants : ils ne doivent jamais voir les bonnes réponses."),
     ("F3", "Comptable : aucun accès aux examens", [
         (F_CAROLE, [
-            "Se connecter (code 2FA : <code>doc/recette/local.sh mails mikeyken848+cpt@gmail.com</code>) et, si la fiche formation est accessible, cliquer <b>Examens</b> puis <b>Retours de session</b>.",
+            "Se connecter (code 2FA reçu par e-mail dans <code>mikeyken848@gmail.com</code>) et, si la fiche formation est accessible, l'ouvrir.",
         ]),
-    ], "Aucun contenu d'examen ni aucune observation ne s'affiche (le serveur refuse l'accès). Les boutons <b>Examens</b> et <b>Retours de session</b> peuvent rester visibles sur la fiche : limite connue de l'interface, signalée.", ""),
+    ], "Ni bouton <b>Examens</b>, ni bouton <b>Retours de session</b> sur la fiche formation.", ""),
 ])
 
 
@@ -361,15 +364,13 @@ def render():
 <div class=box style="page-break-inside:auto"><b>Identifiants de connexion de tous les comptes de recette — mot de passe commun : <code>Pekegno@2026</code></b><br>
 <span class=small>On se connecte avec l'<b>e-mail</b> (pas avec un nom d'utilisateur). Plateforme = <a href="http://localhost:5175">localhost:5175</a>, site client = <a href="http://localhost:5176">localhost:5176</a>. Les 14 comptes ci-dessous ont été vérifiés le 22/12/2026 sur la base de recette : tous acceptent <code>Pekegno@2026</code>. Les tests A à E utilisent surtout <b>Michael</b>, <b>Eric</b>, <b>Jeanne</b> et <b>Amina</b> ; les autres comptes servent à contrôler les droits (section F).</span>
 """ + accounts_table() + """
-<span class=small>Les adresses <code>+v1</code>, <code>+cl</code>, <code>+cl2</code>… sont des alias Gmail : elles arrivent dans la boîte principale (<code>kengnem070@gmail.com</code>, <code>michaelkengne7@gmail.com</code> ou <code>mikeyken848@gmail.com</code>). En recette locale avec <code>MAIL=log</code>, aucun e-mail ne part : tout est écrit dans le journal.</span></div>
-<div class=warn><b>Code 2FA (Michael, Mike, Daniel, Alain, Brigitte, Mikey, Carole).</b> L'application de recette tourne avec <code>MAIL=log</code> : le code n'est pas envoyé par e-mail. Après avoir cliqué sur « Recevoir le code » à la connexion, récupérer le <b>dernier</b> code du compte concerné avec :<br>
-<code>doc/recette/local.sh mails &lt;e-mail du compte&gt;</code> (ex. <code>doc/recette/local.sh mails michaelkengne7@gmail.com</code>)<br>
-Si la recette a été relancée sans <code>MAIL=log</code>, les e-mails partent réellement vers la boîte Gmail principale du compte. Toujours utiliser <b>localhost</b> dans le navigateur (pas 127.0.0.1).</div>""")
+<span class=small>Les adresses <code>+v1</code>, <code>+cl</code>, <code>+cl2</code>… sont des alias Gmail : elles arrivent dans la boîte principale (<code>kengnem070@gmail.com</code>, <code>michaelkengne7@gmail.com</code> ou <code>mikeyken848@gmail.com</code>). Les e-mails de la recette partent réellement vers ces boîtes (sauf si l'API est lancée avec <code>MAIL=log</code>).</span></div>
+<div class=warn><b>Code 2FA (Michael, Mike, Daniel, Alain, Brigitte, Mikey, Carole).</b> L'API de recette envoie les e-mails pour de vrai (SMTP Gmail, expéditeur <code>mikeyken848@gmail.com</code>) : après « Se connecter », le code à 6 chiffres arrive dans la boîte Gmail principale du compte (regarder aussi dans <b>Spam</b> et <b>Promotions</b>). Le code expire vite : utiliser le <b>dernier</b> reçu.<br>Dépannage : si l'API a été relancée avec <code>MAIL=log</code>, aucun e-mail ne part ; le code se lit alors avec <code>doc/recette/local.sh mails &lt;e-mail du compte&gt;</code>. Pour revenir à l'envoi réel : <code>doc/recette/local.sh start</code> (sans <code>MAIL=log</code>). Toujours utiliser <b>localhost</b> dans le navigateur (pas 127.0.0.1).</div>""")
 
     out.append("""<h2>0. Préparation et jeu de données</h2>
 <div class=info><b>État actuel.</b> La base de recette est déjà initialisée avec le jeu de données ci-dessous et l'application est lancée (5175, 5176, 8010). Aucune commande n'est nécessaire pour commencer : ouvrir <a href="http://localhost:5175">localhost:5175</a> et se connecter en Michael.</div>
 <div class=box><b>Pour rejouer la campagne depuis zéro</b> (à ne pas faire pendant la campagne) : dans le dossier du projet,
-<pre>doc/recette/local.sh reset\nMAIL=log doc/recette/local.sh start\ndoc/recette/seed_examens.sh</pre>
+<pre>doc/recette/local.sh reset\ndoc/recette/local.sh start\ndoc/recette/seed_examens.sh</pre>
 <code>reset</code> recrée la base de démonstration et les 13 comptes ; <code>seed_examens.sh</code> ajoute la formation de test, la session, les deux apprenantes, les présences et les factures. Le script est <b>idempotent</b> : relancé sur une base déjà semée, il affiche « Données déjà présentes » et ne duplique rien. Si l'application tourne déjà, <code>start</code> ne relance pas les serveurs sur les ports occupés.</div>
 <div class=danger><b>Attention au reset.</b> <code>doc/recette/local.sh reset</code> efface vos examens, tentatives, validations de session, admissions et certificats et régénère les identifiants internes. Ne l'utilisez qu'entre deux campagnes complètes. Les chemins de navigation de ce support n'utilisent que des noms (formation, session, comptes), jamais d'identifiants.</div>
 <div class=box><b>Jeu de données « examens »</b><table>
