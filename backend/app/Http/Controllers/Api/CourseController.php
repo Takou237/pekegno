@@ -55,7 +55,7 @@ class CourseController extends Controller
         parameters: [
             new OA\Parameter(name: 'search', in: 'query', description: 'Recherche par nom, code ou description', schema: new OA\Schema(type: 'string')),
             new OA\Parameter(name: 'mode', in: 'query', schema: new OA\Schema(type: 'string', enum: ['online', 'in_person', 'mixed'])),
-            new OA\Parameter(name: 'categories', in: 'query', description: 'Filtrer par catégories (un ou plusieurs ids)', schema: new OA\Schema(type: 'array', items: new OA\Schema(type: 'string', format: 'uuid'))),
+            new OA\Parameter(name: 'categories', in: 'query', description: 'Filtrer par catégories (un ou plusieurs ids)', schema: new OA\Schema(type: 'array', items: new OA\Items(type: 'string', format: 'uuid'))),
             new OA\Parameter(name: 'promotion', in: 'query', description: 'Filtre promotion : "active" (promotion en cours) ou "none" (aucune promotion en cours)', schema: new OA\Schema(type: 'string', enum: ['active', 'none'])),
             new OA\Parameter(name: 'agency_id', in: 'query', description: 'Disponibilité : cours de l\'agence + cours globaux', schema: new OA\Schema(type: 'string', format: 'uuid')),
             new OA\Parameter(name: 'country_id', in: 'query', description: 'Pays : cours des agences du pays + cours globaux', schema: new OA\Schema(type: 'string', format: 'uuid')),

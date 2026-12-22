@@ -82,6 +82,7 @@ class RoleSeeder extends Seeder
                 $p('prestations', ['consulter', 'creer', 'modifier', 'supprimer', 'valider', 'exporter']),
                 $p('prestation-actions', ['consulter', 'creer', 'modifier', 'supprimer']),
                 $p('equipe-client', ['consulter', 'gerer']),
+                $p('examens', ['consulter', 'creer']),
             ),
             'responsable-departement' => array_merge(
                 $p('prospects', ['consulter', 'creer', 'modifier', 'supprimer']),
@@ -122,6 +123,7 @@ class RoleSeeder extends Seeder
                 $p('prestations', ['consulter', 'creer', 'modifier', 'exporter']),
                 $p('prestation-actions', ['consulter', 'creer', 'modifier', 'supprimer']),
                 $p('equipe-client', ['consulter', 'gerer']),
+                $p('examens', ['consulter', 'creer']),
             ),
             'commercial' => array_merge(
                 $p('prospects', ['consulter', 'creer', 'modifier', 'supprimer']),
@@ -237,6 +239,9 @@ class RoleSeeder extends Seeder
                 $p('presences', ['consulter', 'modifier']),
                 $p('modules', ['consulter']),
                 $p('vendeurs', ['consulter']),
+                // Écriture limitée aux formations qu'il anime (ExamController).
+                $p('examens', ['consulter', 'creer']),
+                $p('certificats', ['consulter']),
             ),
         ];
 

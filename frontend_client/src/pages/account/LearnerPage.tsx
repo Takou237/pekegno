@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { clientApi } from '@/api/client.api';
 import { useToast } from '@/context/ToastContext';
 import type { LearnerProfile, Attendance, LearnerObservation, CourseModule } from '@/types';
@@ -82,6 +83,31 @@ export default function LearnerPage() {
           <CheckCircle size={20} />
           <span className="text-sm font-medium">{presentCount} / {attendances.length} presences</span>
         </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <Link to="/mon-compte/sessions" className="bg-white rounded-xl p-6 shadow-sm border border-gray-100 hover:border-brand-200 transition-colors">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-lg bg-brand-50 text-brand-600 flex items-center justify-center shrink-0">
+              <CheckCircle size={20} />
+            </div>
+            <div>
+              <h3 className="font-semibold text-gray-900">{t('account.validateSessionsLink')}</h3>
+              <p className="text-sm text-gray-500">{t('account.validateSessionsDesc')}</p>
+            </div>
+          </div>
+        </Link>
+        <Link to="/mon-compte/examens" className="bg-white rounded-xl p-6 shadow-sm border border-gray-100 hover:border-brand-200 transition-colors">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-lg bg-brand-50 text-brand-600 flex items-center justify-center shrink-0">
+              <CheckCircle size={20} />
+            </div>
+            <div>
+              <h3 className="font-semibold text-gray-900">{t('account.takeExamsLink')}</h3>
+              <p className="text-sm text-gray-500">{t('account.takeExamsDesc')}</p>
+            </div>
+          </div>
+        </Link>
       </div>
 
       {(profile?.courses ?? []).length > 0 && (

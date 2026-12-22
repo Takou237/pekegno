@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\Attendance;
 use App\Models\Certificate;
+use App\Models\Exam;
+use App\Models\ExamAttempt;
 use App\Models\Country;
 use App\Models\FormationEnrollment;
 use App\Models\SessionParticipant;
@@ -30,6 +32,9 @@ class CertificateService
 {
     /** Statuts d'appel comptés comme présence (« late » : anciennes saisies). */
     private const PRESENT_STATUSES = [Attendance::STATUS_PRESENT, 'late'];
+
+    /** @var array<string, list<array{exam: Exam, best: float|null, passed: bool}>> */
+    private array $examResultsCache = [];
 
     /**
      * Présences de chaque apprenant sur la session : séances où il est présent,
@@ -89,6 +94,89 @@ class CertificateService
     }
 
     /**
+     * Réussite aux examens publiés de la formation de l'inscription : meilleur
+     * score par examen (null si jamais tenté) et verdict global. Aucun examen
+     * publié = critère ignoré (all_passed vrai).
+     *
+     * @return array{published: int, passed: int, best_scores: array<string, float|null>, all_passed: bool}
+     */
+    public function examStatus(FormationEnrollment $enrollment): array
+    {
+        $results = $this->examResults($enrollment);
+        $bestScores = [];
+        $passed = 0;
+
+        foreach ($results as $result) {
+            $bestScores[$result['exam']->id] = $result['best'];
+            if ($result['passed']) {
+                $passed++;
+            }
+        }
+
+        return [
+            'published' => count($results),
+            'passed' => $passed,
+            'best_scores' => $bestScores,
+            'all_passed' => $passed === count($results),
+        ];
+    }
+
+    /**
+     * @return list<string> raisons « Examen non réussi : {titre} » par examen manqué
+     */
+    public function examBlockers(FormationEnrollment $enrollment): array
+    {
+        $reasons = [];
+        foreach ($this->examResults($enrollment) as $result) {
+            if (! $result['passed']) {
+                $reasons[] = 'Examen non réussi : '.$result['exam']->title;
+            }
+        }
+
+        return $reasons;
+    }
+
+    /**
+     * @return list<array{exam: Exam, best: float|null, passed: bool}>
+     */
+    private function examResults(FormationEnrollment $enrollment): array
+    {
+        $key = $enrollment->learner_user_id.'|'.$enrollment->course_id;
+        if (array_key_exists($key, $this->examResultsCache)) {
+            return $this->examResultsCache[$key];
+        }
+
+        $exams = Exam::where('course_id', $enrollment->course_id)
+            ->where('status', Exam::STATUS_PUBLISHED)
+            ->orderBy('title')
+            ->get(['id', 'title', 'pass_score']);
+
+        if ($exams->isEmpty()) {
+            return $this->examResultsCache[$key] = [];
+        }
+
+        $attempts = ExamAttempt::where('learner_user_id', $enrollment->learner_user_id)
+            ->whereIn('exam_id', $exams->pluck('id'))
+            ->get(['exam_id', 'score']);
+
+        $results = [];
+        foreach ($exams as $exam) {
+            $scores = $attempts->where('exam_id', $exam->id)
+                ->pluck('score')
+                ->filter(fn ($score) => $score !== null);
+            $best = $scores->isEmpty() ? null : (float) $scores->max();
+
+            $results[] = [
+                'exam' => $exam,
+                'best' => $best,
+                'passed' => $best !== null && $best >= (float) $exam->pass_score,
+            ];
+        }
+
+        return $this->examResultsCache[$key] = $results;
+    }
+
+    /**
      * Procédure de délivrance du certificat (retour du 08/12) : admis par le
      * formateur, formation soldée et parcours « formation terminée ».
      *
@@ -102,6 +190,8 @@ class CertificateService
         if (! $admitted) {
             $reasons[] = "Non admis par le formateur.";
         }
+
+        $reasons = array_merge($reasons, $this->examBlockers($enrollment));
 
         $invoice = $enrollment->invoice;
         if ($invoice) {
@@ -156,7 +246,7 @@ class CertificateService
         // Deux délivrances simultanées peuvent viser le même numéro : on réessaie.
         for ($attempt = 1; ; $attempt++) {
             try {
-                return DB::transaction(fn () => Certificate::create([
+                $certificate = DB::transaction(fn () => Certificate::create([
                     'enrollment_id' => $enrollment->id,
                     'training_session_id' => $session?->id,
                     'number' => Certificate::generateNextNumber((int) $issuedOn->format('Y')),
@@ -167,12 +257,38 @@ class CertificateService
                     'status' => Certificate::STATUS_ISSUED,
                     'created_by' => $by->id,
                 ]));
+                break;
             } catch (QueryException $e) {
                 if ($attempt >= 3) {
                     throw $e;
                 }
             }
         }
+
+        $this->notifyLearner($enrollment, $certificate);
+
+        return $certificate;
+    }
+
+    /** Notification du portail client : l'apprenant voit son certificat délivré. */
+    private function notifyLearner(FormationEnrollment $enrollment, Certificate $certificate): void
+    {
+        if (! $enrollment->learner_user_id) {
+            return;
+        }
+
+        $courseName = $enrollment->course?->name ?? 'votre formation';
+
+        app(AgencyNotifier::class)->notify(
+            $enrollment->learner_user_id,
+            'certificate_issued',
+            'Votre certificat est délivré',
+            "Certificat {$certificate->number} pour la formation « {$courseName} », valable jusqu'au {$certificate->expires_on->format('d/m/Y')}.",
+            'certificate',
+            $certificate->id,
+            ['number' => $certificate->number],
+            'certificate_issued:'.$certificate->id,
+        );
     }
 
     /** Adresse publique de vérification (cible du QR code). */

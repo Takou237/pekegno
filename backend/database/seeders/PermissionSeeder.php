@@ -53,6 +53,7 @@ class PermissionSeeder extends Seeder
         'prestations' => ['consulter', 'creer', 'modifier', 'supprimer', 'valider', 'exporter'],
         'prestation-actions' => ['consulter', 'creer', 'modifier', 'supprimer'],
         'equipe-client' => ['consulter', 'gerer'],
+        'examens' => ['consulter', 'creer'],
     ];
 
     private const ACTION_LABELS = [
@@ -113,6 +114,7 @@ class PermissionSeeder extends Seeder
         'prestations' => 'les prestations Agency',
         'prestation-actions' => 'les actions des prestations',
         'equipe-client' => "l'équipe client Agency",
+        'examens' => 'les examens',
     ];
 
     public static function permissionNames(): array

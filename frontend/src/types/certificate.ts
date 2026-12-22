@@ -43,6 +43,12 @@ export interface AdmissionRow {
   admission_blockers?: string[];
   /** Procédure 08/12 : raisons qui empêchent le certificat (non admis, non soldée, pas terminée). */
   certificate_blockers?: string[];
+  exam_status?: {
+    published: number;
+    passed: number;
+    best_scores: Record<string, number | null>;
+    all_passed: boolean;
+  };
   admitted_at: string | null;
   admitted_by: string | null;
   admission_mode: 'manual' | 'attendance' | null;

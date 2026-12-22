@@ -1,11 +1,12 @@
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/context/AuthContext';
-import { LayoutDashboard, ShoppingCart, FileText, GraduationCap, BookOpen, UserCircle, LogOut, Menu, X, Globe, Store, Briefcase, Bell } from 'lucide-react';
+import { LayoutDashboard, ShoppingCart, FileText, GraduationCap, BookOpen, UserCircle, LogOut, Menu, X, Globe, Store, Briefcase, Bell, ClipboardCheck, FileQuestion } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { agencyApi } from '@/api/agency.api';
 import { applyLanguage, detectInitialLanguage } from '@/i18n';
 import logoUrl from '@/assets/pekegno-logo.png';
+import { LEARNER_SPACE_ONLY } from '@/config';
 
 const navItems = [
   { to: '/mon-compte', icon: LayoutDashboard, labelKey: 'account.dashboard', exact: true },
@@ -13,6 +14,8 @@ const navItems = [
   { to: '/mon-compte/factures', icon: FileText, labelKey: 'account.invoices' },
   { to: '/mon-compte/formations', icon: GraduationCap, labelKey: 'account.formations' },
   { to: '/mon-compte/fiche-apprenant', icon: BookOpen, labelKey: 'account.learner' },
+  { to: '/mon-compte/sessions', icon: ClipboardCheck, labelKey: 'account.sessions' },
+  { to: '/mon-compte/examens', icon: FileQuestion, labelKey: 'account.exams' },
   { to: '/mon-compte/prestations', icon: Briefcase, labelKey: 'agency.myPrestations' },
   { to: '/mon-compte/notifications', icon: Bell, labelKey: 'agency.notifications' },
   { to: '/mon-compte/profil', icon: UserCircle, labelKey: 'account.profile' },
@@ -97,9 +100,11 @@ export default function AccountLayout() {
               <span className="absolute -right-1.5 -top-1.5 min-w-4 rounded-full bg-error-500 px-1 text-center text-[10px] font-semibold leading-4 text-white">{unread}</span>
             )}
           </Link>
-          <Link to="/" className="flex items-center gap-1.5 text-sm font-medium text-brand-600 hover:text-brand-700">
-            <Store size={16} /> {t('account.backToCatalog')}
-          </Link>
+          {!LEARNER_SPACE_ONLY && (
+            <Link to="/" className="flex items-center gap-1.5 text-sm font-medium text-brand-600 hover:text-brand-700">
+              <Store size={16} /> {t('account.backToCatalog')}
+            </Link>
+          )}
           <div className="relative">
             <button onClick={() => applyLanguage(lang === 'fr' ? 'en' : 'fr')} className="flex items-center gap-1 text-sm text-gray-500">
               <Globe size={16} /> {lang.toUpperCase()}

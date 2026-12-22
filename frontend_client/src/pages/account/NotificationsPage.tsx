@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { Bell } from 'lucide-react';
 import { agencyApi, type ClientNotification } from '@/api/agency.api';
 import { formatDate } from '@/utils';
@@ -43,6 +44,14 @@ export default function NotificationsPage() {
               <div className="min-w-0">
                 <p className={`text-sm ${n.read_at ? 'text-gray-600' : 'font-semibold text-gray-900'}`}>{n.title}</p>
                 {n.body && <p className="text-sm text-gray-500 mt-0.5">{n.body}</p>}
+                {n.type === 'certificate_issued' && n.data?.number && (
+                  <Link
+                    to={`/verifier-certificat/${encodeURIComponent(n.data.number)}`}
+                    className="inline-block text-sm font-medium text-brand-600 hover:underline mt-1"
+                  >
+                    {t('agency.viewCertificate')}
+                  </Link>
+                )}
                 <p className="text-xs text-gray-400 mt-1">{formatDate(n.created_at)}</p>
               </div>
             </li>

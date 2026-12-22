@@ -35,11 +35,13 @@ use App\Http\Controllers\Api\CashClosingController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\CertificateController;
 use App\Http\Controllers\Api\SessionAdmissionController;
+use App\Http\Controllers\Api\SessionFeedbackController;
 use App\Http\Controllers\Api\CityController;
 use App\Http\Controllers\Api\Client\CartController;
 use App\Http\Controllers\Api\Client\ClientAttendanceController;
 use App\Http\Controllers\Api\Client\ClientCheckoutController;
 use App\Http\Controllers\Api\Client\ClientEnrollmentController;
+use App\Http\Controllers\Api\Client\ClientExamController;
 use App\Http\Controllers\Api\Client\ClientInvoiceController;
 use App\Http\Controllers\Api\Client\ClientLearnerController;
 use App\Http\Controllers\Api\Client\ClientLearnerObservationController;
@@ -47,6 +49,7 @@ use App\Http\Controllers\Api\Client\ClientOfferSubscriptionController;
 use App\Http\Controllers\Api\Client\ClientOrderController;
 use App\Http\Controllers\Api\Client\ClientPackageSubscriptionController;
 use App\Http\Controllers\Api\Client\ClientPrestationController;
+use App\Http\Controllers\Api\Client\ClientSessionValidationController;
 use App\Http\Controllers\Api\ClientController;
 use App\Http\Controllers\Api\CommercialController;
 use App\Http\Controllers\Api\CommercialReportController;
@@ -58,6 +61,7 @@ use App\Http\Controllers\Api\CourseCategoryController;
 use App\Http\Controllers\Api\CourseController;
 use App\Http\Controllers\Api\CourseModuleController;
 use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\ExamController;
 use App\Http\Controllers\Api\DepartmentController;
 use App\Http\Controllers\Api\ExpenseController;
 use App\Http\Controllers\Api\ExportController;
@@ -175,6 +179,12 @@ Route::middleware(['auth:sanctum', 'portal:client'])->group(function () {
     Route::post('/client/notifications/{notification}/read', [AgencyNotificationController::class, 'markRead']);
     Route::get('/client/observations', [ClientLearnerObservationController::class, 'index']);
     Route::post('/client/observations', [ClientLearnerObservationController::class, 'store']);
+    Route::get('/client/session-validations', [ClientSessionValidationController::class, 'index']);
+    Route::post('/client/session-validations', [ClientSessionValidationController::class, 'store']);
+    Route::get('/client/exams', [ClientExamController::class, 'index']);
+    Route::post('/client/exams/{exam}/attempts', [ClientExamController::class, 'startAttempt']);
+    Route::get('/client/exam-attempts/{attempt}', [ClientExamController::class, 'showAttempt']);
+    Route::post('/client/exam-attempts/{attempt}/submit', [ClientExamController::class, 'submit']);
 
     // 2FA par email du portail client (auto-activation, renvoi, désactivation).
     // Le défi de connexion lui-même reste public : /auth/2fa/login et
@@ -575,6 +585,15 @@ Route::middleware(['auth:sanctum', 'single.session', 'inactivity.logout', 'updat
     Route::put('/training-sessions/{session}/admissions', [SessionAdmissionController::class, 'update'])->middleware('permission:presences.consulter');
     Route::post('/training-sessions/{session}/certificates', [SessionAdmissionController::class, 'issue'])->middleware('permission:certificats.creer');
     Route::get('/training-sessions/{session}/certificates/pdf', [SessionAdmissionController::class, 'pdf'])->middleware('permission:certificats.consulter');
+
+    // Retours de validation des sessions d'une formation (observations et notes 1–5).
+    Route::get('/courses/{course}/session-feedback', [SessionFeedbackController::class, 'index'])->middleware('permission:presences.consulter');
+
+    // Examens QCM d'une formation (académie).
+    Route::get('/courses/{course}/exams', [ExamController::class, 'index'])->middleware('permission:examens.consulter');
+    Route::post('/courses/{course}/exams', [ExamController::class, 'store'])->middleware('permission:examens.creer');
+    Route::put('/exams/{exam}', [ExamController::class, 'update'])->middleware('permission:examens.creer');
+    Route::post('/exams/{exam}/publish', [ExamController::class, 'publish'])->middleware('permission:examens.creer');
 
     // === Sprint 5 : Contrats ===
     // === Agency — Catégories (D2) ===

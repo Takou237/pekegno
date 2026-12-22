@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { applyLanguage, detectInitialLanguage } from '@/i18n';
 import type { SupportedLanguage } from '@/i18n';
 import logoUrl from '@/assets/pekegno-logo.png';
-import { CERTIFICATES_ONLY } from '@/config';
+import { CERTIFICATES_ONLY, LEARNER_SPACE_ONLY } from '@/config';
 
 export default function PublicLayout() {
   const { t } = useTranslation();
@@ -43,14 +43,16 @@ export default function PublicLayout() {
               </div>
 
               {!CERTIFICATES_ONLY && (<>
-              <Link to="/panier" aria-label={t('nav.cart')} className="relative flex items-center text-gray-600 hover:text-brand-600 transition-colors">
-                <ShoppingCart size={22} />
-                {count > 0 && (
-                  <span className="absolute -top-2 -right-2 min-w-[18px] h-[18px] px-1 inline-flex items-center justify-center rounded-full bg-brand-600 text-white text-xs font-semibold">
-                    {count > 99 ? '99+' : count}
-                  </span>
-                )}
-              </Link>
+              {!LEARNER_SPACE_ONLY && (
+                <Link to="/panier" aria-label={t('nav.cart')} className="relative flex items-center text-gray-600 hover:text-brand-600 transition-colors">
+                  <ShoppingCart size={22} />
+                  {count > 0 && (
+                    <span className="absolute -top-2 -right-2 min-w-[18px] h-[18px] px-1 inline-flex items-center justify-center rounded-full bg-brand-600 text-white text-xs font-semibold">
+                      {count > 99 ? '99+' : count}
+                    </span>
+                  )}
+                </Link>
+              )}
 
               {isAuthenticated ? (
                 <div className="flex items-center gap-4 pl-4 border-l border-gray-200">
@@ -82,9 +84,11 @@ export default function PublicLayout() {
               <ShieldCheck size={16} /> {t('certificate.verifyLink')}
             </Link>
             {!CERTIFICATES_ONLY && (<>
-            <Link to="/panier" className="flex items-center gap-2 text-sm font-medium text-gray-700" onClick={() => setMobileOpen(false)}>
-              <ShoppingCart size={16} /> {t('nav.cart')}{count > 0 ? ` (${count})` : ''}
-            </Link>
+            {!LEARNER_SPACE_ONLY && (
+              <Link to="/panier" className="flex items-center gap-2 text-sm font-medium text-gray-700" onClick={() => setMobileOpen(false)}>
+                <ShoppingCart size={16} /> {t('nav.cart')}{count > 0 ? ` (${count})` : ''}
+              </Link>
+            )}
             {isAuthenticated ? (
               <>
                 <Link to="/mon-compte" className="block text-sm font-medium text-gray-700" onClick={() => setMobileOpen(false)}>{t('nav.myAccount')}</Link>

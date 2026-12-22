@@ -79,7 +79,7 @@ export function TrainerSessionsTable({
                 <th className="pb-2 pr-4 font-medium">{t('academy.sessionDate')}</th>
                 <th className="pb-2 pr-4 font-medium">{t('academy.enrollmentsCount')}</th>
                 <th className="pb-2 pr-4 font-medium">{t('common.status')}</th>
-                <th className="pb-2 font-medium">{t('academy.attendanceSheet')}</th>
+                <th className="pb-2 font-medium">{t('common.actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
