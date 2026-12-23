@@ -507,7 +507,7 @@ export default function AcademyLearnerDetailPage({ asTrainer = false }: { asTrai
           tone="bg-sky-50 text-sky-600 dark:bg-sky-500/10 dark:text-sky-400"
         />
         <StatCard
-          label={t('academy.totalPaid')}
+          label={t('academy.learnerPaid')}
           value={formatCurrency(stats.total_paid)}
           hint={t('academy.totalInvoicedHint', { amount: formatCurrency(stats.total_invoiced) })}
           icon={<Wallet className="h-5 w-5" />}

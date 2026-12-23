@@ -372,7 +372,6 @@ export default {
     nextQuestion: "Next question",
     correctionTitle: "Correction: {{title}}",
     attemptNumber: "Attempt #{{number}}",
-    backToExams: "Back to exams",
     resultPoints: "Score: {{earned}} / {{total}} points ({{score}}%)",
     legendCorrect: "Correct answer",
     legendWrong: "Your wrong answer",

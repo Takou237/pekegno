@@ -3207,7 +3207,7 @@ export default {
     categoryService: 'Service',
     coursesTaken: 'Courses taken',
     totalInvested: 'Total invested',
-    totalPaid: 'Paid',
+    learnerPaid: 'Paid',
     totalInvoicedHint: 'Invoiced: {{amount}}',
     enrolledOn: 'Enrolled on',
     enrollmentsCompleted: 'Completed enrollments',

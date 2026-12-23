@@ -372,7 +372,6 @@ export default {
     nextQuestion: "Question suivante",
     correctionTitle: "Correction : {{title}}",
     attemptNumber: "Tentative n° {{number}}",
-    backToExams: "Retour aux examens",
     resultPoints: "Score : {{earned}} / {{total}} points ({{score}} %)",
     legendCorrect: "Bonne réponse",
     legendWrong: "Votre réponse fausse",
