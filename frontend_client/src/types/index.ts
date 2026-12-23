@@ -494,18 +494,31 @@ export interface ExamOpenAttempt {
   deadline_at: string | null;
 }
 
+export interface ExamAttemptSummary {
+  id: string;
+  attempt_number: number;
+  score: number | null;
+  passed: boolean;
+  submitted_at: string | null;
+}
+
 export interface Exam {
   id: string;
   course_id: string;
   course_name: string | null;
   title: string;
-  duration_minutes: number;
+  /** null = examen sans limite de durée */
+  duration_minutes: number | null;
+  /** true = questions chronométrées, une à la fois, sans retour */
+  sequential: boolean;
   pass_score: number;
   max_attempts: number;
   questions_count: number;
   attempts_used: number;
   best_score: number | null;
   passed: boolean;
+  correction_available: boolean;
+  attempts: ExamAttemptSummary[];
   open_attempt: ExamOpenAttempt | null;
 }
 
@@ -513,6 +526,7 @@ export interface ExamAttemptChoice {
   id: string;
   position: number;
   label: string;
+  images: string[];
 }
 
 export interface ExamAttemptQuestion {
@@ -521,6 +535,8 @@ export interface ExamAttemptQuestion {
   prompt: string;
   type: 'single' | 'multiple';
   points: number;
+  time_limit_seconds: number | null;
+  images: string[];
   choices: ExamAttemptChoice[];
 }
 
@@ -531,14 +547,65 @@ export interface ExamAttempt {
   attempt_number: number;
   started_at: string | null;
   deadline_at: string | null;
-  duration_minutes: number;
+  duration_minutes: number | null;
   pass_score: number;
+  sequential: boolean;
+  questions_count: number;
+  /** Examen séquentiel : position (1…N) de la question en cours */
+  current_position?: number;
+  question_deadline_at?: string | null;
+  /** Examen séquentiel : seulement la question en cours */
   questions: ExamAttemptQuestion[];
+}
+
+export interface ExamAnswerResponse {
+  finished: boolean;
+  message?: string;
+  attempt?: ExamAttempt;
+  result?: ExamSubmitResult;
+}
+
+export interface ExamCorrectionChoice {
+  id: string;
+  position: number;
+  label: string;
+  images: string[];
+  is_correct: boolean;
+  chosen: boolean;
+}
+
+export interface ExamCorrectionQuestion {
+  id: string;
+  position: number;
+  prompt: string;
+  type: 'single' | 'multiple';
+  points: number;
+  images: string[];
+  earned: number;
+  answered: boolean;
+  choices: ExamCorrectionChoice[];
+}
+
+export interface ExamCorrection {
+  id: string;
+  exam_id: string;
+  title: string;
+  attempt_number: number;
+  score: number;
+  passed: boolean;
+  pass_score: number;
+  earned_points: number;
+  total_points: number;
+  submitted_at: string | null;
+  questions: ExamCorrectionQuestion[];
 }
 
 export interface ExamSubmitResult {
   id: string;
   score: number;
   passed: boolean;
+  earned_points?: number;
+  total_points?: number;
   submitted_at: string | null;
+  correction_available?: boolean;
 }

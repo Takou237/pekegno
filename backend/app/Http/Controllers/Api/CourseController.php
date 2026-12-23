@@ -301,7 +301,7 @@ class CourseController extends Controller
             $row = $source->only([
                 'name', 'description', 'objective', 'prerequisites', 'mode',
                 'price', 'duration_hours', 'duration_type', 'duration_months',
-                'cover_image', 'presentation_video', 'is_active', 'is_public',
+                'cover_image', 'presentation_video', 'is_active', 'is_public', 'exam_required_for_certificate',
             ]);
             $row['code'] = Course::generateCode();
             $row['agency_id'] = $agencyId;

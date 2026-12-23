@@ -185,7 +185,9 @@ Route::middleware(['auth:sanctum', 'portal:client'])->group(function () {
     Route::get('/client/exams', [ClientExamController::class, 'index']);
     Route::post('/client/exams/{exam}/attempts', [ClientExamController::class, 'startAttempt']);
     Route::get('/client/exam-attempts/{attempt}', [ClientExamController::class, 'showAttempt']);
+    Route::post('/client/exam-attempts/{attempt}/answer', [ClientExamController::class, 'answer']);
     Route::post('/client/exam-attempts/{attempt}/submit', [ClientExamController::class, 'submit']);
+    Route::get('/client/exam-attempts/{attempt}/correction', [ClientExamController::class, 'correction']);
 
     // 2FA par email du portail client (auto-activation, renvoi, désactivation).
     // Le défi de connexion lui-même reste public : /auth/2fa/login et
@@ -610,6 +612,8 @@ Route::middleware(['auth:sanctum', 'single.session', 'inactivity.logout', 'updat
     Route::post('/courses/{course}/exams', [ExamController::class, 'store'])->middleware('permission:examens.creer');
     Route::put('/exams/{exam}', [ExamController::class, 'update'])->middleware('permission:examens.creer');
     Route::post('/exams/{exam}/publish', [ExamController::class, 'publish'])->middleware('permission:examens.creer');
+    Route::get('/exams/{exam}/results', [\App\Http\Controllers\Api\ExamResultsController::class, 'index'])->middleware('permission:examens.consulter');
+    Route::get('/exam-attempts/{attempt}/review', [\App\Http\Controllers\Api\ExamResultsController::class, 'review'])->middleware('permission:examens.consulter');
 
     // === Sprint 5 : Contrats ===
     // === Agency — Catégories (D2) ===

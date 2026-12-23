@@ -48,6 +48,8 @@ export interface AdmissionRow {
     passed: number;
     best_scores: Record<string, number | null>;
     all_passed: boolean;
+    /** false = case « examen obligatoire » décochée : notes affichées, non bloquantes */
+    required?: boolean;
   };
   admitted_at: string | null;
   admitted_by: string | null;
