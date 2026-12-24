@@ -34,6 +34,7 @@ class StoreCourseRequest extends FormRequest
             'target_country_ids.*' => ['string', 'exists:countries,id'],
             'is_active' => ['sometimes', 'boolean'],
             'is_public' => ['sometimes', 'boolean'],
+            'exam_required_for_certificate' => ['sometimes', 'boolean'],
         ];
     }
 }

@@ -21,6 +21,7 @@ class Exam extends Model
         'course_id',
         'title',
         'duration_minutes',
+        'default_question_seconds',
         'pass_score',
         'max_attempts',
         'status',
@@ -36,6 +37,7 @@ class Exam extends Model
     {
         return [
             'duration_minutes' => 'integer',
+            'default_question_seconds' => 'integer',
             'pass_score' => 'decimal:2',
             'max_attempts' => 'integer',
         ];
@@ -49,6 +51,31 @@ class Exam extends Model
     public function questions(): HasMany
     {
         return $this->hasMany(ExamQuestion::class)->orderBy('position');
+    }
+
+    /**
+     * Déroulé question par question (réunion du 23/12) : dès qu'une question a
+     * un temps imparti, l'apprenant voit une question à la fois et ne revient
+     * pas en arrière.
+     */
+    public function isSequential(): bool
+    {
+        if ($this->default_question_seconds !== null) {
+            return true;
+        }
+
+        $this->loadMissing('questions');
+
+        return $this->questions->contains(fn (ExamQuestion $q) => $q->time_limit_seconds !== null);
+    }
+
+    /**
+     * Temps imparti à une question : le sien s'il est renseigné (prioritaire),
+     * sinon le temps par question de l'examen, sinon aucun.
+     */
+    public function questionTimeLimit(ExamQuestion $question): ?int
+    {
+        return $question->time_limit_seconds ?? $this->default_question_seconds;
     }
 
     public function attempts(): HasMany

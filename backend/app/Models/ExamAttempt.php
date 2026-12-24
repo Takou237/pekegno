@@ -18,6 +18,12 @@ class ExamAttempt extends Model
      */
     public const SUBMISSION_GRACE_SECONDS = 30;
 
+    /**
+     * Même tolérance pour le temps d'une question, plus courte : la page passe
+     * à la question suivante à 00:00, la réponse arrive juste après.
+     */
+    public const QUESTION_GRACE_SECONDS = 10;
+
     protected $fillable = [
         'exam_id',
         'learner_user_id',
@@ -27,6 +33,8 @@ class ExamAttempt extends Model
         'submitted_at',
         'score',
         'passed',
+        'current_position',
+        'question_started_at',
     ];
 
     protected function casts(): array
@@ -38,6 +46,8 @@ class ExamAttempt extends Model
             'submitted_at' => 'datetime',
             'score' => 'decimal:2',
             'passed' => 'boolean',
+            'current_position' => 'integer',
+            'question_started_at' => 'datetime',
         ];
     }
 

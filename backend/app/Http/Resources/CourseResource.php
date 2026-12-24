@@ -40,6 +40,7 @@ class CourseResource extends JsonResource
             'availability' => $this->agency_id ? 'agency' : 'global',
             'is_active' => $this->is_active,
             'is_public' => (bool) $this->is_public,
+            'exam_required_for_certificate' => $this->exam_required_for_certificate === null ? true : (bool) $this->exam_required_for_certificate,
             'sessions_count' => $this->whenCounted('sessions'),
             'modules_count' => $this->whenCounted('modules'),
             'formation_enrollments_count' => $this->whenCounted('formationEnrollments'),

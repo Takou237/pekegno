@@ -34,6 +34,7 @@ class Course extends Model
         'is_active',
         'is_public',
         'slug',
+        'exam_required_for_certificate',
     ];
 
     protected function casts(): array
@@ -44,6 +45,7 @@ class Course extends Model
             'duration_months' => 'integer',
             'is_active' => 'boolean',
             'is_public' => 'boolean',
+            'exam_required_for_certificate' => 'boolean',
         ];
     }
 

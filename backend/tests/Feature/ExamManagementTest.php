@@ -159,6 +159,28 @@ class ExamManagementTest extends TestCase
         $this->assertSame('Nouvelle question ?', $updated['questions'][0]['prompt']);
     }
 
+    public function test_exam_saves_optional_duration_question_times_and_images(): void
+    {
+        $payload = $this->payload(['duration_minutes' => null, 'default_question_seconds' => 45]);
+        $payload['questions'][0]['time_limit_seconds'] = 20;
+        $payload['questions'][0]['images'] = ['https://exemple.test/q.png'];
+        $payload['questions'][0]['choices'][1]['images'] = ['https://exemple.test/c.png'];
+
+        $created = $this->postJson("/api/courses/{$this->course->id}/exams", $payload)->assertStatus(201)->json();
+
+        $this->assertNull($created['duration_minutes']);
+        $this->assertSame(45, $created['default_question_seconds']);
+        $this->assertSame(20, $created['questions'][0]['time_limit_seconds']);
+        $this->assertNull($created['questions'][1]['time_limit_seconds']);
+        $this->assertSame(['https://exemple.test/q.png'], $created['questions'][0]['images']);
+        $this->assertSame(['https://exemple.test/c.png'], $created['questions'][0]['choices'][1]['images']);
+
+        $bad = $this->payload();
+        $bad['questions'][0]['images'] = ['javascript:alert(1)'];
+        $this->postJson("/api/courses/{$this->course->id}/exams", $bad)->assertStatus(422);
+        $this->postJson("/api/courses/{$this->course->id}/exams", $this->payload(['default_question_seconds' => 2]))->assertStatus(422);
+    }
+
     public function test_user_without_permission_cannot_manage_exams(): void
     {
         $user = User::factory()->create();
