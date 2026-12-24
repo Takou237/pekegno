@@ -102,6 +102,7 @@ export interface ExamChoice {
   id: string;
   position: number;
   label: string;
+  images: string[];
   is_correct: boolean;
 }
 
@@ -111,6 +112,8 @@ export interface ExamQuestion {
   prompt: string;
   type: ExamQuestionType;
   points: number;
+  time_limit_seconds: number | null;
+  images: string[];
   choices: ExamChoice[];
 }
 
@@ -118,7 +121,8 @@ export interface Exam {
   id: string;
   course_id: string;
   title: string;
-  duration_minutes: number;
+  duration_minutes: number | null;
+  default_question_seconds: number | null;
   pass_score: number;
   max_attempts: number;
   status: ExamStatus;
@@ -129,21 +133,119 @@ export interface Exam {
 export interface ExamChoicePayload {
   label: string;
   is_correct: boolean;
+  images?: string[];
 }
 
 export interface ExamQuestionPayload {
   prompt: string;
   type: ExamQuestionType;
   points?: number;
+  time_limit_seconds?: number | null;
+  images?: string[];
   choices: ExamChoicePayload[];
 }
 
 export interface ExamPayload {
   title: string;
-  duration_minutes: number;
+  duration_minutes: number | null;
+  default_question_seconds?: number | null;
   pass_score?: number;
   max_attempts?: number;
   questions: ExamQuestionPayload[];
+}
+
+export type ExamLearnerStatus = 'passed' | 'failed' | 'in_progress' | 'not_taken';
+
+export interface ExamResultAttempt {
+  id: string;
+  attempt_number: number;
+  score: number | null;
+  earned_points: number | null;
+  passed: boolean | null;
+  started_at: string | null;
+  submitted_at: string | null;
+}
+
+export interface ExamResultLearner {
+  enrollment_id: string;
+  enrollment_status: string;
+  learner: { id: string | null; name: string; email: string | null };
+  sessions: { id: string; label: string }[];
+  status: ExamLearnerStatus;
+  attempts_used: number;
+  max_attempts: number;
+  best_score: number | null;
+  best_points: number | null;
+  last_attempt_at: string | null;
+  attempts: ExamResultAttempt[];
+}
+
+export interface ExamResultQuestion {
+  id: string;
+  position: number;
+  prompt: string;
+  type: ExamQuestionType;
+  points: number;
+  copies: number;
+  answered: number;
+  correct_rate: number | null;
+  average_earned: number | null;
+}
+
+export interface ExamResults {
+  exam: {
+    id: string;
+    title: string;
+    course_id: string;
+    course_name: string | null;
+    status: ExamStatus;
+    pass_score: number;
+    max_attempts: number;
+    total_points: number;
+    questions_count: number;
+  };
+  sessions: { id: string; label: string }[];
+  stats: {
+    enrolled: number;
+    taken: number;
+    passed: number;
+    failed: number;
+    in_progress: number;
+    not_taken: number;
+    pass_rate: number | null;
+    average_best_score: number | null;
+    average_best_points: number | null;
+    submitted_attempts: number;
+  };
+  questions: ExamResultQuestion[];
+  learners: ExamResultLearner[];
+}
+
+export interface ExamAttemptReview {
+  id: string;
+  exam_id: string;
+  title: string;
+  learner: { id: string | null; name: string; email: string | null };
+  attempt_number: number;
+  in_progress: boolean;
+  score: number | null;
+  passed: boolean | null;
+  pass_score: number;
+  earned_points: number;
+  total_points: number;
+  started_at: string | null;
+  submitted_at: string | null;
+  questions: {
+    id: string;
+    position: number;
+    prompt: string;
+    type: ExamQuestionType;
+    points: number;
+    images: string[];
+    earned: number;
+    answered: boolean;
+    choices: { id: string; position: number; label: string; images: string[]; is_correct: boolean; chosen: boolean }[];
+  }[];
 }
 
 export const academyApi = {
@@ -455,6 +557,18 @@ export const academyApi = {
 
   async publishExam(examId: string): Promise<Exam> {
     const { data } = await client.post<Exam>(`/exams/${examId}/publish`);
+    return data;
+  },
+
+  async examResults(examId: string, trainingSessionId?: string): Promise<ExamResults> {
+    const { data } = await client.get<ExamResults>(`/exams/${examId}/results`, {
+      params: trainingSessionId ? { training_session_id: trainingSessionId } : undefined,
+    });
+    return data;
+  },
+
+  async examAttemptReview(attemptId: string): Promise<ExamAttemptReview> {
+    const { data } = await client.get<ExamAttemptReview>(`/exam-attempts/${attemptId}/review`);
     return data;
   },
 };

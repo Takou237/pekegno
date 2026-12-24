@@ -1,5 +1,5 @@
 import { client } from './client';
-import type { Order, Invoice, FormationEnrollment, Attendance, LearnerObservation, LearnerProfile, PaginatedResponse, PaymentProof, Cart, SessionValidation, SessionValidationItem, Exam, ExamAttempt, ExamSubmitResult } from '@/types';
+import type { Order, Invoice, FormationEnrollment, Attendance, LearnerObservation, LearnerProfile, PaginatedResponse, PaymentProof, Cart, SessionValidation, SessionValidationItem, Exam, ExamAttempt, ExamSubmitResult, ExamAnswerResponse, ExamCorrection } from '@/types';
 import type { ClientPrestation } from './agency.api';
 
 export interface CheckoutLine {
@@ -204,6 +204,19 @@ export const clientApi = {
     payload: { answers: { question_id: string; choice_ids: string[] }[] },
   ): Promise<ExamSubmitResult> {
     const { data } = await client.post(`/client/exam-attempts/${attemptId}/submit`, payload);
+    return data;
+  },
+
+  async answerExamQuestion(
+    attemptId: string,
+    payload: { question_id: string; choice_ids: string[] },
+  ): Promise<ExamAnswerResponse> {
+    const { data } = await client.post(`/client/exam-attempts/${attemptId}/answer`, payload);
+    return data;
+  },
+
+  async getExamCorrection(attemptId: string): Promise<ExamCorrection> {
+    const { data } = await client.get(`/client/exam-attempts/${attemptId}/correction`);
     return data;
   },
 };

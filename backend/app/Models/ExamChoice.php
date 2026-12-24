@@ -16,6 +16,7 @@ class ExamChoice extends Model
         'position',
         'label',
         'is_correct',
+        'images',
     ];
 
     protected function casts(): array
@@ -23,6 +24,7 @@ class ExamChoice extends Model
         return [
             'position' => 'integer',
             'is_correct' => 'boolean',
+            'images' => 'array',
         ];
     }
 

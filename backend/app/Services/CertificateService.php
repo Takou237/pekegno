@@ -31,7 +31,7 @@ use Illuminate\Support\Facades\Storage;
 class CertificateService
 {
     /** Statuts d'appel comptés comme présence (« late » : anciennes saisies). */
-    private const PRESENT_STATUSES = [Attendance::STATUS_PRESENT, 'late'];
+    public const PRESENT_STATUSES = [Attendance::STATUS_PRESENT, 'late'];
 
     /** @var array<string, list<array{exam: Exam, best: float|null, passed: bool}>> */
     private array $examResultsCache = [];
@@ -98,11 +98,15 @@ class CertificateService
      * score par examen (null si jamais tenté) et verdict global. Aucun examen
      * publié = critère ignoré (all_passed vrai).
      *
-     * @return array{published: int, passed: int, best_scores: array<string, float|null>, all_passed: bool}
+     * Examen facultatif (case décochée sur la formation) : les notes restent
+     * affichées, mais all_passed est vrai et required faux.
+     *
+     * @return array{published: int, passed: int, best_scores: array<string, float|null>, all_passed: bool, required: bool}
      */
     public function examStatus(FormationEnrollment $enrollment): array
     {
-        $results = $this->examResults($enrollment);
+        $results = $this->allExamResults($enrollment);
+        $required = $this->examRequired($enrollment);
         $bestScores = [];
         $passed = 0;
 
@@ -117,7 +121,8 @@ class CertificateService
             'published' => count($results),
             'passed' => $passed,
             'best_scores' => $bestScores,
-            'all_passed' => $passed === count($results),
+            'all_passed' => ! $required || $passed === count($results),
+            'required' => $required,
         ];
     }
 
@@ -140,6 +145,24 @@ class CertificateService
      * @return list<array{exam: Exam, best: float|null, passed: bool}>
      */
     private function examResults(FormationEnrollment $enrollment): array
+    {
+        // Case « examen obligatoire pour le certificat » décochée sur la
+        // formation (réunion du 23/12) : ses examens ne bloquent ni
+        // l'admission ni le certificat.
+        return $this->examRequired($enrollment) ? $this->allExamResults($enrollment) : [];
+    }
+
+    private function examRequired(FormationEnrollment $enrollment): bool
+    {
+        $enrollment->loadMissing('course');
+
+        return ! ($enrollment->course && $enrollment->course->exam_required_for_certificate === false);
+    }
+
+    /**
+     * @return list<array{exam: Exam, best: float|null, passed: bool}>
+     */
+    private function allExamResults(FormationEnrollment $enrollment): array
     {
         $key = $enrollment->learner_user_id.'|'.$enrollment->course_id;
         if (array_key_exists($key, $this->examResultsCache)) {

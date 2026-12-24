@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Check, ClipboardList, Pencil, Plus, Send, Trash2 } from 'lucide-react';
+import { ArrowLeft, BarChart3, Check, ClipboardList, Pencil, Plus, Send, Trash2 } from 'lucide-react';
 import {
   academyApi,
   type Exam,
@@ -21,22 +21,27 @@ import { Select } from '@/components/ui/Select';
 import { Alert } from '@/components/ui/Alert';
 import { Checkbox } from '@/components/ui/Checkbox';
 import { SkeletonTable } from '@/components/ui/Skeleton';
+import { ExamImagesField } from '@/components/academy/ExamImagesField';
 
 interface ChoiceFormState {
   label: string;
   is_correct: boolean;
+  images: string[];
 }
 
 interface QuestionFormState {
   prompt: string;
   type: ExamQuestionType;
   points: string;
+  time_limit_seconds: string;
+  images: string[];
   choices: ChoiceFormState[];
 }
 
 interface ExamFormState {
   title: string;
   duration_minutes: string;
+  default_question_seconds: string;
   pass_score: string;
   max_attempts: string;
   questions: QuestionFormState[];
@@ -47,9 +52,11 @@ function emptyQuestion(): QuestionFormState {
     prompt: '',
     type: 'single',
     points: '1',
+    time_limit_seconds: '',
+    images: [],
     choices: [
-      { label: '', is_correct: false },
-      { label: '', is_correct: false },
+      { label: '', is_correct: false, images: [] },
+      { label: '', is_correct: false, images: [] },
     ],
   };
 }
@@ -58,6 +65,7 @@ function emptyForm(): ExamFormState {
   return {
     title: '',
     duration_minutes: '30',
+    default_question_seconds: '',
     pass_score: '50',
     max_attempts: '1',
     questions: [emptyQuestion()],
@@ -119,16 +127,20 @@ export default function CourseExamsPage() {
     setEditing(exam);
     setForm({
       title: exam.title,
-      duration_minutes: String(exam.duration_minutes),
+      duration_minutes: exam.duration_minutes === null ? '' : String(exam.duration_minutes),
+      default_question_seconds: exam.default_question_seconds === null ? '' : String(exam.default_question_seconds),
       pass_score: String(exam.pass_score),
       max_attempts: String(exam.max_attempts),
       questions: exam.questions.map((question) => ({
         prompt: question.prompt,
         type: question.type,
         points: String(question.points),
+        time_limit_seconds: question.time_limit_seconds === null ? '' : String(question.time_limit_seconds),
+        images: question.images ?? [],
         choices: question.choices.map((choice) => ({
           label: choice.label,
           is_correct: choice.is_correct,
+          images: choice.images ?? [],
         })),
       })),
     });
@@ -213,7 +225,7 @@ export default function CourseExamsPage() {
       ...prev,
       questions: prev.questions.map((question, qIndex) =>
         qIndex === questionIndex
-          ? { ...question, choices: [...question.choices, { label: '', is_correct: false }] }
+          ? { ...question, choices: [...question.choices, { label: '', is_correct: false, images: [] }] }
           : question,
       ),
     }));
@@ -235,7 +247,8 @@ export default function CourseExamsPage() {
     if (!courseId) return;
 
     const title = form.title.trim();
-    const duration = Number(form.duration_minutes);
+    // Durée facultative (réunion du 23/12) : vide = pas de chrono global.
+    const duration = form.duration_minutes.trim() === '' ? null : Number(form.duration_minutes);
     const passScore = form.pass_score.trim() === '' ? undefined : Number(form.pass_score);
     const maxAttempts = form.max_attempts.trim() === '' ? undefined : Number(form.max_attempts);
 
@@ -243,7 +256,16 @@ export default function CourseExamsPage() {
       setFormError(t('examsPage.titleRequired'));
       return;
     }
-    if (!Number.isInteger(duration) || duration < 1) {
+    const defaultQuestionSeconds =
+      form.default_question_seconds.trim() === '' ? null : Number(form.default_question_seconds);
+    if (
+      defaultQuestionSeconds !== null &&
+      (!Number.isInteger(defaultQuestionSeconds) || defaultQuestionSeconds < 5 || defaultQuestionSeconds > 3600)
+    ) {
+      setFormError(t('examsPage.timeLimitInvalid'));
+      return;
+    }
+    if (duration !== null && (!Number.isInteger(duration) || duration < 1)) {
       setFormError(t('examsPage.durationInvalid'));
       return;
     }
@@ -288,11 +310,26 @@ export default function CourseExamsPage() {
       prompt: question.prompt.trim(),
       type: question.type,
       points: question.points.trim() === '' ? undefined : Number(question.points),
+      time_limit_seconds: question.time_limit_seconds.trim() === '' ? null : Number(question.time_limit_seconds),
+      images: question.images,
       choices: question.choices.map((choice) => ({
         label: choice.label.trim(),
         is_correct: choice.is_correct,
+        images: choice.images,
       })),
     }));
+
+    const timeInvalid = questions.some(
+      (question) =>
+        question.time_limit_seconds !== null &&
+        (!Number.isInteger(question.time_limit_seconds) ||
+          question.time_limit_seconds < 5 ||
+          question.time_limit_seconds > 3600),
+    );
+    if (timeInvalid) {
+      setFormError(t('examsPage.timeLimitInvalid'));
+      return;
+    }
 
     const pointsInvalid = questions.some(
       (question) => question.points !== undefined && (!Number.isInteger(question.points) || question.points < 1),
@@ -305,6 +342,7 @@ export default function CourseExamsPage() {
     const payload: ExamPayload = {
       title,
       duration_minutes: duration,
+      default_question_seconds: defaultQuestionSeconds,
       pass_score: passScore,
       max_attempts: maxAttempts,
       questions,
@@ -411,7 +449,7 @@ export default function CourseExamsPage() {
                       </Badge>
                     </div>
                     <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                      {t('examsPage.meta', {
+                      {t(exam.duration_minutes === null ? 'examsPage.metaNoDuration' : 'examsPage.meta', {
                         duration: exam.duration_minutes,
                         score: exam.pass_score,
                         attempts: exam.max_attempts,
@@ -419,8 +457,16 @@ export default function CourseExamsPage() {
                       })}
                     </p>
                   </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Link
+                      to={`${pathname.replace(/\/$/, '')}/${exam.id}/${/\/exams\/?$/.test(pathname) ? 'results' : 'resultats'}`}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
+                    >
+                      <BarChart3 className="h-4 w-4" />
+                      {t('examResults.open')}
+                    </Link>
                   {canManage && !published && (
-                    <div className="flex flex-wrap gap-2">
+                    <>
                       <Button variant="outline" size="sm" onClick={() => openEdit(exam)}>
                         <Pencil className="h-4 w-4" />
                         {t('common.edit')}
@@ -433,8 +479,9 @@ export default function CourseExamsPage() {
                         <Send className="h-4 w-4" />
                         {t('examsPage.publish')}
                       </Button>
-                    </div>
+                    </>
                   )}
+                  </div>
                 </div>
 
                 {publishErrors[exam.id] && (
@@ -462,8 +509,22 @@ export default function CourseExamsPage() {
                               ? t('examsPage.typeSingle')
                               : t('examsPage.typeMultiple')}{' '}
                             · {question.points} {t('examsPage.pointShort')}
+                            {(question.time_limit_seconds ?? exam.default_question_seconds) !== null &&
+                              ` · ${t('examsPage.secondsShort', { count: question.time_limit_seconds ?? exam.default_question_seconds ?? 0 })}`}
                           </span>
                         </div>
+                        {question.images.length > 0 && (
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            {question.images.map((url, index) => (
+                              <img
+                                key={`${url}-${index}`}
+                                src={url}
+                                alt=""
+                                className="h-16 w-24 rounded-lg border border-gray-200 object-cover dark:border-gray-700"
+                              />
+                            ))}
+                          </div>
+                        )}
                         <ul className="mt-2 flex flex-col gap-1">
                           {question.choices.map((choice) => (
                             <li key={choice.id} className="flex items-center gap-2 text-gray-600 dark:text-gray-300">
@@ -471,6 +532,14 @@ export default function CourseExamsPage() {
                               <span className={choice.is_correct ? 'font-medium text-green-700 dark:text-green-400' : ''}>
                                 {choice.label}
                               </span>
+                              {choice.images.map((url, index) => (
+                                <img
+                                  key={`${url}-${index}`}
+                                  src={url}
+                                  alt=""
+                                  className="h-8 w-12 rounded border border-gray-200 object-cover dark:border-gray-700"
+                                />
+                              ))}
                             </li>
                           ))}
                         </ul>
@@ -501,12 +570,23 @@ export default function CourseExamsPage() {
               />
             </div>
             <Input
-              label={t('examsPage.duration')}
+              label={t('examsPage.durationOptional')}
               type="number"
               min={1}
               value={form.duration_minutes}
+              placeholder={t('examsPage.noLimit')}
+              hint={t('examsPage.durationHint')}
               onChange={(event) => setForm((prev) => ({ ...prev, duration_minutes: event.target.value }))}
-              required
+            />
+            <Input
+              label={t('examsPage.defaultQuestionTime')}
+              type="number"
+              min={5}
+              max={3600}
+              value={form.default_question_seconds}
+              placeholder={t('examsPage.noLimit')}
+              hint={t('examsPage.defaultQuestionTimeHint')}
+              onChange={(event) => setForm((prev) => ({ ...prev, default_question_seconds: event.target.value }))}
             />
             <Input
               label={t('examsPage.passScore')}
@@ -532,6 +612,8 @@ export default function CourseExamsPage() {
               {t('examsPage.addQuestion')}
             </Button>
           </div>
+
+          <p className="-mt-2 text-xs text-gray-500 dark:text-gray-400">{t('examsPage.timeLimitHint')}</p>
 
           {form.questions.map((question, qIndex) => (
             <div
@@ -569,9 +651,13 @@ export default function CourseExamsPage() {
                     className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-gray-800 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100"
                     required
                   />
+                  <ExamImagesField
+                    images={question.images}
+                    onChange={(images) => updateQuestion(qIndex, { images })}
+                  />
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <Select
                     label={t('examsPage.questionType')}
                     value={question.type}
@@ -587,6 +673,19 @@ export default function CourseExamsPage() {
                     value={question.points}
                     onChange={(event) => updateQuestion(qIndex, { points: event.target.value })}
                   />
+                  <Input
+                    label={t('examsPage.timeLimit')}
+                    type="number"
+                    min={5}
+                    max={3600}
+                    value={question.time_limit_seconds}
+                    placeholder={
+                      form.default_question_seconds.trim() !== ''
+                        ? t('examsPage.examDefaultPlaceholder', { count: Number(form.default_question_seconds) })
+                        : t('examsPage.noLimit')
+                    }
+                    onChange={(event) => updateQuestion(qIndex, { time_limit_seconds: event.target.value })}
+                  />
                 </div>
 
                 <div>
@@ -601,7 +700,7 @@ export default function CourseExamsPage() {
                   </div>
                   <div className="flex flex-col gap-2">
                     {question.choices.map((choice, cIndex) => (
-                      <div key={cIndex} className="flex items-end gap-2">
+                      <div key={cIndex} className="flex flex-wrap items-end gap-2">
                         <div className="min-w-0 flex-1">
                           <Input
                             placeholder={t('examsPage.choiceLabel', { letter: String.fromCharCode(65 + cIndex) })}
@@ -627,6 +726,13 @@ export default function CourseExamsPage() {
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
+                        <div className="basis-full">
+                          <ExamImagesField
+                            compact
+                            images={choice.images}
+                            onChange={(images) => updateChoice(qIndex, cIndex, { images })}
+                          />
+                        </div>
                       </div>
                     ))}
                   </div>

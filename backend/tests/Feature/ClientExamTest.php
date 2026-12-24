@@ -152,7 +152,7 @@ class ClientExamTest extends TestCase
         $this->assertTrue($result['passed']);
     }
 
-    public function test_multiple_question_is_all_or_nothing(): void
+    public function test_multiple_question_gives_partial_points(): void
     {
         $attempt = $this->startAttempt();
 
@@ -163,8 +163,11 @@ class ClientExamTest extends TestCase
             ],
         ])->assertOk()->json();
 
-        // 2 points sur 3 = 66.67 % → réussi (seuil 50) mais la multiple n'est pas comptée.
-        $this->assertEquals(66.67, $result['score']);
+        // Réunion du 23/12 : points partiels. 1 bonne réponse sur 2 → 0,5 point
+        // sur la multiple ; 2,5 points sur 3 = 83,33 %.
+        $this->assertEquals(83.33, $result['score']);
+        $this->assertEquals(2.5, $result['earned_points']);
+        $this->assertSame(3, $result['total_points']);
         $this->assertTrue($result['passed']);
     }
 

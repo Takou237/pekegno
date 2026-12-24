@@ -12,6 +12,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
+import { Checkbox } from '@/components/ui/Checkbox';
 import { CourseCategoryFormModal } from '@/components/courseCategories/CourseCategoryFormModal';
 import { CountryDeployPicker } from '@/components/countries/CountryDeployPicker';
 import { courseModeLabel } from '@/utils/courseMode';
@@ -32,6 +33,7 @@ interface FormState {
   cover_image: string | null;
   presentation_video: string;
   is_active: boolean;
+  exam_required_for_certificate: boolean;
   target_country_ids: string[];
 }
 
@@ -49,6 +51,7 @@ const emptyForm: FormState = {
   cover_image: null,
   presentation_video: '',
   is_active: true,
+  exam_required_for_certificate: true,
   target_country_ids: [],
 };
 
@@ -67,6 +70,7 @@ function formFromCourse(course: Course): FormState {
     cover_image: course.cover_image ?? null,
     presentation_video: course.presentation_video ?? '',
     is_active: course.is_active,
+    exam_required_for_certificate: course.exam_required_for_certificate ?? true,
     target_country_ids: [],
   };
 }
@@ -205,6 +209,7 @@ export function CourseFormModal({
       agency_id: editing ? editing.agency_id ?? agencyId : agencyId,
       is_active: form.is_active,
       is_public: true,
+      exam_required_for_certificate: form.exam_required_for_certificate,
       // Modification : liste complète pré-chargée — même vide, pour que
       // décocher supprime les copies des pays décochés.
       ...(editing
@@ -446,6 +451,15 @@ export function CourseFormModal({
             {fieldErrors.cover_image && (
               <p className="text-sm text-error-500">{fieldErrors.cover_image}</p>
             )}
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <Checkbox
+              label={t('academy.examRequiredForCertificate')}
+              checked={form.exam_required_for_certificate}
+              onChange={(e) => setForm((prev) => ({ ...prev, exam_required_for_certificate: e.target.checked }))}
+            />
+            <p className="text-xs text-gray-500 dark:text-gray-400">{t('academy.examRequiredForCertificateHint')}</p>
           </div>
 
           {!editing ? (

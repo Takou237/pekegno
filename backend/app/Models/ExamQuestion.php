@@ -22,6 +22,8 @@ class ExamQuestion extends Model
         'prompt',
         'type',
         'points',
+        'time_limit_seconds',
+        'images',
     ];
 
     protected $attributes = [
@@ -34,6 +36,8 @@ class ExamQuestion extends Model
         return [
             'position' => 'integer',
             'points' => 'integer',
+            'time_limit_seconds' => 'integer',
+            'images' => 'array',
         ];
     }
 

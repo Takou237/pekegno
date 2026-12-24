@@ -167,6 +167,7 @@ export interface Course {
   availability: 'agency' | 'global';
   is_active: boolean;
   is_public: boolean;
+  exam_required_for_certificate?: boolean;
   sessions_count?: number;
   modules_count?: number;
   formation_enrollments_count?: number;
@@ -215,6 +216,7 @@ export interface CoursePayload {
   category_ids?: string[];
   is_active?: boolean;
   is_public?: boolean;
+  exam_required_for_certificate?: boolean;
   target_country_ids?: string[];
 }
 
@@ -452,6 +454,7 @@ export interface LearnerEnrollmentItem {
   course?: { id: string; name: string; code: string } | null;
   trainer?: string | null;
   start_at: string | null;
+  enrolled_at?: string | null;
   status: EnrollmentStatus;
   attendance: boolean;
 }
@@ -481,7 +484,8 @@ export interface LearnerStats {
     sessions_upcoming: number;
     attendance_count: number;
     completion_rate: number;
-    total_invested: number;
+    total_invoiced: number;
+    total_paid: number;
     hours_completed: number;
     courses_progress: CourseProgressItem[];
   };

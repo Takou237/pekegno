@@ -307,11 +307,15 @@ export default function SessionAdmissionsPage() {
                             <span className="text-xs text-gray-600 dark:text-gray-300">
                               {examStatus.passed} / {examStatus.published}
                             </span>
-                            <Badge variant={examStatus.all_passed ? 'success' : 'warning'}>
-                              {examStatus.all_passed
-                                ? t('admissions.examsPassed')
-                                : t('admissions.examsNotPassed')}
-                            </Badge>
+                            {examStatus.required === false ? (
+                              <Badge variant="neutral">{t('admissions.examOptional')}</Badge>
+                            ) : (
+                              <Badge variant={examStatus.all_passed ? 'success' : 'warning'}>
+                                {examStatus.all_passed
+                                  ? t('admissions.examsPassed')
+                                  : t('admissions.examsNotPassed')}
+                              </Badge>
+                            )}
                             <span className="text-[11px] text-gray-400">
                               {Object.values(examStatus.best_scores ?? {})
                                 .map((score) => (score === null ? '—' : `${Math.round(score)} %`))

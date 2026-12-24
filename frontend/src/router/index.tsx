@@ -137,6 +137,7 @@ const CourseModulesPage = lazyWithRetry(() => import('@/pages/academy/CourseModu
 const CourseDetailPage = lazyWithRetry(() => import('@/pages/academy/CourseDetailPage'));
 const CourseFeedbackPage = lazyWithRetry(() => import('@/pages/academy/CourseFeedbackPage'));
 const CourseExamsPage = lazyWithRetry(() => import('@/pages/academy/CourseExamsPage'));
+const ExamResultsPage = lazyWithRetry(() => import('@/pages/academy/ExamResultsPage'));
 const FormationEnrollmentPage = lazyWithRetry(() => import('@/pages/academy/FormationEnrollmentPage'));
 const SellerProfilesPage = lazyWithRetry(() => import('@/pages/academy/SellerProfilesPage'));
 const AcademyProspectsPage = lazyWithRetry(() => import('@/pages/academy/AcademyProspectsPage'));
@@ -249,6 +250,7 @@ export const router = createBrowserRouter([
               { index: true, element: page(<TrainerOverviewPage />, dashboard) },
               { path: 'formations', element: page(<TrainerCoursesPage />, cards) },
               { path: 'formations/:courseId/examens', element: page(<CourseExamsPage />, table) },
+              { path: 'formations/:courseId/examens/:examId/resultats', element: page(<ExamResultsPage />, table) },
               { path: 'apprenants', element: page(<TrainerLearnersPage />, table) },
               { path: 'apprenants/:learnerId', element: page(<AcademyLearnerDetailPage asTrainer />, detail) },
               { path: 'sessions', element: page(<TrainerSessionsPage />, table) },
@@ -268,6 +270,7 @@ export const router = createBrowserRouter([
               { index: true, element: page(<TrainerOverviewPage />, dashboard) },
               { path: 'formations', element: page(<TrainerCoursesPage />, cards) },
               { path: 'formations/:courseId/examens', element: page(<CourseExamsPage />, table) },
+              { path: 'formations/:courseId/examens/:examId/resultats', element: page(<ExamResultsPage />, table) },
               { path: 'apprenants', element: page(<TrainerLearnersPage />, table) },
               { path: 'apprenants/:learnerId', element: page(<AcademyLearnerDetailPage asTrainer />, detail) },
               { path: 'sessions', element: page(<TrainerSessionsPage />, table) },
@@ -441,6 +444,7 @@ export const router = createBrowserRouter([
           { path: 'courses/:courseId/modules', element: page(<CourseModulesPage />, table) },
           { path: 'courses/:courseId/feedback', element: page(<CourseFeedbackPage />, table) },
           { path: 'courses/:courseId/exams', element: page(<CourseExamsPage />, table) },
+          { path: 'courses/:courseId/exams/:examId/results', element: page(<ExamResultsPage />, table) },
           { path: 'sessions', element: page(<AcademySessionsPage />, table) },
           { path: 'sessions/:sessionId/attendances', element: page(<AttendanceSheetPage />, table) },
           { path: 'sessions/:sessionId/admissions', element: page(<SessionAdmissionsPage />, table) },

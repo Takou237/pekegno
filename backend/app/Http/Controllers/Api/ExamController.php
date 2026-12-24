@@ -66,7 +66,8 @@ class ExamController extends Controller
             $exam = Exam::create([
                 'course_id' => $course->id,
                 'title' => $data['title'],
-                'duration_minutes' => $data['duration_minutes'],
+                'duration_minutes' => $data['duration_minutes'] ?? null,
+                'default_question_seconds' => $data['default_question_seconds'] ?? null,
                 'pass_score' => $data['pass_score'] ?? 50,
                 'max_attempts' => $data['max_attempts'] ?? 1,
                 'status' => Exam::STATUS_DRAFT,
@@ -117,7 +118,8 @@ class ExamController extends Controller
         DB::transaction(function () use ($exam, $data, $request) {
             $exam->update([
                 'title' => $data['title'],
-                'duration_minutes' => $data['duration_minutes'],
+                'duration_minutes' => $data['duration_minutes'] ?? null,
+                'default_question_seconds' => $data['default_question_seconds'] ?? null,
                 'pass_score' => $data['pass_score'] ?? $exam->pass_score,
                 'max_attempts' => $data['max_attempts'] ?? $exam->max_attempts,
             ]);
@@ -208,6 +210,8 @@ class ExamController extends Controller
                 'prompt' => $questionData['prompt'],
                 'type' => $questionData['type'],
                 'points' => $questionData['points'] ?? 1,
+                'time_limit_seconds' => $questionData['time_limit_seconds'] ?? null,
+                'images' => array_values($questionData['images'] ?? []) ?: null,
             ]);
 
             foreach (array_values($questionData['choices']) as $cIndex => $choiceData) {
@@ -215,6 +219,7 @@ class ExamController extends Controller
                     'position' => $cIndex + 1,
                     'label' => $choiceData['label'],
                     'is_correct' => (bool) ($choiceData['is_correct'] ?? false),
+                    'images' => array_values($choiceData['images'] ?? []) ?: null,
                 ]);
             }
         }
@@ -261,6 +266,7 @@ class ExamController extends Controller
             'course_id' => $exam->course_id,
             'title' => $exam->title,
             'duration_minutes' => $exam->duration_minutes,
+            'default_question_seconds' => $exam->default_question_seconds,
             'pass_score' => (float) $exam->pass_score,
             'max_attempts' => $exam->max_attempts,
             'status' => $exam->status,
@@ -270,10 +276,13 @@ class ExamController extends Controller
                 'prompt' => $question->prompt,
                 'type' => $question->type,
                 'points' => $question->points,
+                'time_limit_seconds' => $question->time_limit_seconds,
+                'images' => $question->images ?? [],
                 'choices' => $question->choices->map(fn ($choice) => [
                     'id' => $choice->id,
                     'position' => $choice->position,
                     'label' => $choice->label,
+                    'images' => $choice->images ?? [],
                     'is_correct' => $choice->is_correct,
                 ])->values()->all(),
             ])->values()->all(),

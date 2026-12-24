@@ -428,40 +428,34 @@ class LearnerController extends Controller
             ->with(['session.course', 'session.agency', 'session.trainer', 'formationEnrollment'])
             ->get();
 
-        $enrolled = $participants->where('status', 'enrolled')->count();
-        $cancelled = $participants->where('status', 'cancelled')->count();
-        $completed = $participants->filter(fn ($p) => $p->formationEnrollment?->status === 'completed')->count();
-        $attended = \App\Models\Attendance::where('learner_user_id', $learner->id)
-            ->where('status', 'present')
-            ->when(
-                $request->filled('course_id'),
-                fn ($q) => $q->whereHas('trainingSession', fn ($sq) => $sq->where('course_id', $request->input('course_id'))),
-            )
+        // Inscriptions (une par formation suivie), pas lignes de session : un
+        // report de session ne compte pas deux fois.
+        $enrollments = $participants->pluck('formationEnrollment')->filter()->unique('id')->values();
+        $cancelled = $enrollments->where('status', \App\Models\FormationEnrollment::STATUS_CANCELLED)->count();
+        $completed = $enrollments->where('status', \App\Models\FormationEnrollment::STATUS_COMPLETED)->count();
+        $enrolled = $enrollments->count() - $cancelled - $completed;
+        $activeEnrollments = $enrollments->where('status', '!=', \App\Models\FormationEnrollment::STATUS_CANCELLED);
+
+        // Présences et heures : seulement les sessions visibles par l'appelant
+        // (périmètre formateur / agence, filtre de formation), retards compris
+        // comme pour la progression et les admissions.
+        $visibleSessionIds = $participants->pluck('training_session_id')->unique()->values();
+        $presentRows = \App\Models\Attendance::where('learner_user_id', $learner->id)
+            ->whereIn('training_session_id', $visibleSessionIds)
+            ->whereIn('status', \App\Services\CertificateService::PRESENT_STATUSES)
+            ->with(['courseModule:id,duration_hours', 'trainingSession:id,status,course_id', 'trainingSession.course:id,duration_hours'])
+            ->get();
+
+        // Une présence = une séance (session, date, module), comptée une fois.
+        $attended = $presentRows
+            ->unique(fn ($a) => $a->training_session_id.'|'.$a->session_date?->toDateString().'|'.$a->course_module_id)
             ->count();
 
-        // Total investi : prix effectif des sessions non annulées.
-        $sessions = $participants->reject(fn ($p) => $p->status === 'cancelled')
-            ->pluck('session')
-            ->filter();
-
-        $invested = $sessions
-            ->sum(function ($session) {
-                return in_array($session->status, ['planned', 'ongoing', 'completed'], true)
-                    ? (float) $session->effective_price
-                    : 0.0;
-            });
-
-        // Heures de formation acquises : somme des durées des modules suivis avec
-        // présence (les anciennes présences sans module comptent la durée du cours
-        // lorsqu'un créneau horaire équivalent était validé via la session).
-        $hoursCompleted = \App\Models\Attendance::where('learner_user_id', $learner->id)
-            ->where('status', 'present')
-            ->when(
-                $request->filled('course_id'),
-                fn ($q) => $q->whereHas('trainingSession', fn ($sq) => $sq->where('course_id', $request->input('course_id'))),
-            )
-            ->with(['courseModule', 'trainingSession.course'])
-            ->get()
+        // Heures acquises : durée de chaque module suivi, une fois par session ;
+        // les anciennes présences sans module valent une fois la durée de la
+        // formation, si la session est terminée.
+        $hoursCompleted = $presentRows
+            ->unique(fn ($a) => $a->training_session_id.'|'.($a->course_module_id ?? 'session'))
             ->sum(function ($attendance) {
                 if ($attendance->course_module_id) {
                     return (float) ($attendance->courseModule?->duration_hours ?? 0);
@@ -471,6 +465,20 @@ class LearnerController extends Controller
                     ? (float) ($attendance->trainingSession?->course?->duration_hours ?? 0)
                     : 0.0;
             });
+
+        // Montants réels des factures des inscriptions (une facture comptée
+        // une fois) : facturé hors factures annulées, payé sur factures validées.
+        $invoices = \App\Models\Invoice::whereIn('id', $activeEnrollments->pluck('invoice_id')->filter()->unique())
+            ->whereNull('cancelled_at')
+            ->get(['id', 'total_amount', 'amount_paid', 'validation_status', 'cancelled_at']);
+        $invoiced = (float) $invoices->sum(fn ($i) => (float) $i->total_amount);
+        $paid = (float) $invoices
+            ->where('validation_status', \App\Models\Invoice::VALIDATION_VALIDATED)
+            ->sum(fn ($i) => (float) $i->amount_paid);
+
+        $sessions = $participants->reject(fn ($p) => $p->status === 'cancelled')
+            ->pluck('session')
+            ->filter();
 
         $upcoming = $participants
             ->filter(
@@ -538,20 +546,22 @@ class LearnerController extends Controller
                 'created_at' => $learner->created_at?->toISOString(),
             ],
             'stats' => [
-                'enrollments_total' => $participants->count(),
+                'enrollments_total' => $enrollments->count(),
                 'enrollments_by_status' => [
                     'enrolled' => $enrolled,
                     'completed' => $completed,
                     'cancelled' => $cancelled,
                 ],
-                'courses_unique' => $sessions->pluck('course_id')->unique()->count(),
+                'courses_unique' => $activeEnrollments->pluck('course_id')->unique()->count(),
                 'trainers_unique' => $sessions->pluck('trainer_id')->filter()->unique()->count(),
                 'sessions_upcoming' => $upcoming->count(),
                 'attendance_count' => $attended,
-                'completion_rate' => $participants->count() > 0
-                    ? round($completed / $participants->count() * 100, 1)
+                // Terminées sur inscriptions non annulées.
+                'completion_rate' => $enrollments->count() - $cancelled > 0
+                    ? round($completed / ($enrollments->count() - $cancelled) * 100, 1)
                     : 0.0,
-                'total_invested' => round($invested, 2),
+                'total_invoiced' => round($invoiced, 2),
+                'total_paid' => round($paid, 2),
                 'hours_completed' => round($hoursCompleted, 1),
                 'courses_progress' => $coursesProgress,
             ],
@@ -567,7 +577,7 @@ class LearnerController extends Controller
         $attended = $session !== null && $enrollment
             ? \App\Models\Attendance::where('training_session_id', $session->id)
                 ->where('learner_user_id', $enrollment->learner_user_id)
-                ->where('status', 'present')
+                ->whereIn('status', \App\Services\CertificateService::PRESENT_STATUSES)
                 ->exists()
             : false;
 
@@ -582,6 +592,7 @@ class LearnerController extends Controller
                 ? trim(($session->trainer->first_name ?? '').' '.($session->trainer->last_name ?? ''))
                 : null,
             'start_at' => $session?->start_at?->toISOString(),
+            'enrolled_at' => ($enrollment?->enrolled_at ?? $participant->created_at)?->toISOString(),
             'status' => $enrollment?->status ?? $participant->status,
             'attendance' => $attended,
         ];
